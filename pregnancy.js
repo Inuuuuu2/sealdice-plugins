@@ -1,0 +1,1267 @@
+// ==UserScript==
+// @name         怀孕模拟
+// @author       Inuuuuu2
+// @version      1.0.0
+// @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大。发送 .怀孕帮助 查看玩法。
+// @timestamp    2026-12-07
+// @license      MIT
+// @sealVersion  1.4.6
+// ==/UserScript==
+
+(function () {
+  const EXT_NAME = 'pregnancy';
+  const VERSION = '1.0.0';
+  const HOUR = 3600 * 1000;
+  const MIN = 60 * 1000;
+  const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
+  const STAT_NAME = { body: '体质', smart: '智力', charm: '魅力', luck: '幸运' };
+  const STAT_CAP = 100;
+  const ADULT_AGE = 18;
+
+  // ======================= 文案与数据（想改台词就改这里） =======================
+
+  // 孕期里宝宝的大小（周数上限 → 比喻）
+  const SIZES = [
+    [4, '一颗芝麻'],
+    [8, '一颗树莓'],
+    [12, '一颗柠檬'],
+    [16, '一个牛油果'],
+    [20, '一根香蕉'],
+    [24, '一根玉米'],
+    [28, '一个茄子'],
+    [32, '一颗椰子'],
+    [36, '一个哈密瓜'],
+    [40, '一个小西瓜'],
+  ];
+
+  // 对方同意后，怀上的那一刻（不写露骨内容）
+  const CONCEIVE_LINES = [
+    '几周后，{carrier} 盯着验孕棒上的两道杠，愣了足足一分钟。',
+    '某天早上，{carrier} 闻到煎蛋的味道突然一阵反胃——去医院一查，真的有了！',
+    '{carrier} 最近总是犯困、想吃酸的。{partner} 默默买回一盒验孕棒：两道杠！',
+    '{carrier} 做了一个梦，梦里有个小团子扑进怀里喊人。醒来一查——梦成真了。',
+  ];
+
+  // .怀孕 随缘 的原因。bonus = 宝宝初始属性加成，trait = 特殊天赋
+  const SOLO_CAUSES = [
+    { text: '喝了一口子母河的水' },
+    { text: '梦见吞下了一颗星星', bonus: { luck: 8 }, trait: '星辰之子' },
+    { text: '吃了一颗会发光的桃子', bonus: { body: 8 }, trait: '仙桃宝宝' },
+    { text: '被一只送子鹳认错了门' },
+    { text: '在许愿池许愿时，把“想发财”说成了“想发崽”', bonus: { luck: 5 } },
+    { text: '被雷劈了一下（毫发无伤）', bonus: { body: 5 }, trait: '静电体质' },
+    { text: '熬夜刷了三百集育儿综艺', bonus: { smart: 5 } },
+    { text: '打坐时走火入魔，结出了一枚道胎', bonus: { smart: 8 }, trait: '道胎' },
+    { text: '十连出金太开心，笑着笑着肚子就大了', bonus: { luck: 5 } },
+    { text: '半夜收到一个没有寄件人的快递，里面只有一张纸条：“恭喜”' },
+    { text: '对着月亮许了个愿，月亮当真了', bonus: { charm: 5 } },
+  ];
+
+  // .安胎 四种方式
+  const CARE = {
+    营养: {
+      icon: '🍲',
+      stat: 'body',
+      lines: [
+        '炖了一锅排骨汤，喝得干干净净。',
+        '半夜突然想吃{crave}，{helper}冒着寒风去买了回来。',
+        '认真吃完了一整盘蔬菜，虽然脸上写满了不情愿。',
+        '吃了一大碗{crave}，宝宝好像很满意地翻了个身。',
+        '把孕妇奶粉冲出了奶茶的味道，喝出了幸福感。',
+      ],
+    },
+    胎教: {
+      icon: '📖',
+      stat: 'smart',
+      lines: [
+        '对着肚子念了一首唐诗：“床前明月光……”宝宝好像跟着动了一下。',
+        '放了一整晚古典音乐，结果自己先睡着了。',
+        '给宝宝讲睡前故事，讲到一半发现是恐怖故事，赶紧换了。',
+        '用英语和肚子打招呼：“Hello baby!”肚子：……',
+        '给宝宝读了一页数学课本，宝宝踢了一脚表示抗议。',
+        '把群聊记录念给宝宝听，宝宝提前感受到了这个群的气氛。',
+        '翻开《修仙从入门到飞升》读了三页，宝宝的灵根好像亮了一下（大概）。',
+      ],
+    },
+    散步: {
+      icon: '🌳',
+      stat: 'charm',
+      extra: 'body',
+      lines: [
+        '扶着腰在小区里慢慢走了三圈，晒得暖洋洋的。',
+        '去公园散步，被路过的老奶奶夸：“这肚子一看就是个漂亮宝宝。”',
+        '在阳台上做了一套孕期瑜伽，姿势很标准（自认为）。',
+        '逛了一下午母婴店，买了一堆暂时用不上的小衣服。',
+        '去拍了一组孕期写真，摄影师说这是今年最上镜的一组。',
+      ],
+    },
+    许愿: {
+      icon: '🌠',
+      stat: 'luck',
+      lines: [
+        '对着流星许愿：希望宝宝健健康康。流星好像眨了一下眼。',
+        '转发了一条锦鲤，评论区第一个被抽中的就是自己。',
+        '往许愿池扔了一枚硬币，正中池子中央。',
+        '把愿望写在纸条上，叠成千纸鹤挂在了床头。',
+        '求了一支签：上上签，“此子不凡”。',
+      ],
+    },
+  };
+  const CARE_ALIAS = { 吃饭: '营养', 吃: '营养', 补: '营养', 进补: '营养', 读书: '胎教', 音乐: '胎教', 听歌: '胎教', 运动: '散步', 晒太阳: '散步', 瑜伽: '散步', 祈福: '许愿', 拜拜: '许愿' };
+  const CRAVES = ['螺蛳粉', '酸黄瓜蘸巧克力', '冰西瓜', '麻辣小龙虾', '草莓蛋糕', '烤红薯', '酸辣粉', '腌杨梅', '炸酱面', '芒果冰沙'];
+
+  // 孕期反应（按孕早/中/晚期）
+  const SYMPTOMS = {
+    early: ['孕吐了一早上，闻到一点油烟味就想吐。', '今天特别困，坐着都能睡着。', '突然很想哭，又说不出为什么。', '只想吃酸的，冰箱里的柠檬全被啃光了。'],
+    mid: ['肚子明显显怀了，裤子扣不上了。', '感觉到一下轻轻的胎动，像小鱼在吐泡泡。', '胃口变得特别好，一顿能吃三碗饭。', '照镜子时发现自己气色特别好。'],
+    late: ['腰酸得厉害，翻个身要分三步。', '一晚上起夜五次，宝宝在压膀胱。', '宝宝在肚子里打了一套组合拳。', '脚肿了，鞋子都穿不进去。'],
+  };
+
+  // 安胎时的小惊喜
+  const CARE_BONUS = [
+    { text: '宝宝在肚子里打了个嗝，咯噔咯噔的。', stat: 'luck', n: 2 },
+    { text: '产检时医生说：“胎心很稳，宝宝很健康。”', stat: 'body', n: 2 },
+    { text: '宝宝跟着音乐的节奏踢了三下，好像在打拍子。', stat: 'smart', n: 2 },
+    { text: '路过的小朋友摸了摸肚子说：“里面是个漂亮宝宝。”', stat: 'charm', n: 2 },
+  ];
+
+  // 摸肚子的反应（按孕早/中/晚期）
+  const RUB_LINES = {
+    early: ['肚子还平平的，摸了半天什么也没摸到……但心意宝宝一定收到了。', '掌心暖暖的，{owner}说：“现在还只有芝麻那么大啦。”'],
+    mid: ['掌心下传来轻轻的一下胎动！', '肚子圆圆的，摸上去像一个温热的小西瓜。', '宝宝好像在里面翻了个身，回应了这只手。'],
+    late: ['宝宝隔着肚皮狠狠踹了这只手一脚！好有劲！', '能摸到一个圆圆的小鼓包——大概是宝宝的小屁股。', '刚把手放上去，里面就咚咚咚敲了三下，像在敲门。'],
+  };
+  const PARTNER_RUB = ['宝宝好像认出了这只手，在里面翻了个跟头！', '贴着肚子说了一句“我在这儿”，里面立刻回了一脚。', '宝宝安安静静地贴着这只手，好像在听另一位家长的心跳。'];
+
+  // 生产
+  const LABOR_OPEN = [
+    '凌晨三点，{me} 的羊水破了。',
+    '{me} 正在群里水群，肚子突然一阵剧痛——要生了！',
+    '{me} 在奶茶店排队时羊水破了。店员：“您的珍珠奶茶……和您的宝宝，请稍等。”',
+    '窗外下起了小雨，{me} 被推进了产房。',
+    '{me} 刚说完“我觉得还能再等等”，宝宝就表示：不，等不了了。',
+  ];
+  const LABOR_PARTNER = [
+    '{partner} 在产房外急得团团转，把走廊的地砖都磨亮了。',
+    '{partner} 紧张得比 {me} 先晕了过去，护士只好先救 {partner}。',
+    '{partner} 一直握着 {me} 的手，手都被捏青了也没吭一声。',
+    '{partner} 隔着门喊了一百遍“加油”，喊到嗓子都哑了。',
+  ];
+  const LABOR_GOD = ['干亲 {god} 拎着一篮水果赶到，堵在产房门口当门神。', '干亲 {god} 在群里实时直播：“还没生！还没生！生了吗？还没！”'];
+
+  // 天赋。stat = 照顾对应属性时效果 ×1.5
+  const TRAITS = [
+    { name: '吃货', stat: 'body', desc: '吃什么都香' },
+    { name: '运动健将', stat: 'body', desc: '还没学会走就想跑' },
+    { name: '学霸', stat: 'smart', desc: '学东西特别快' },
+    { name: '小话痨', stat: 'smart', desc: '嘴巴一刻都停不下来' },
+    { name: '社牛', stat: 'charm', desc: '见谁都自来熟' },
+    { name: '艺术家', stat: 'charm', desc: '家里的墙上全是TA的大作' },
+    { name: '锦鲤', stat: 'luck', desc: '运气好得离谱' },
+    { name: '小财迷', stat: 'luck', desc: '对红包有天生的敏感' },
+    { name: '小天使', stat: null, desc: '从来不哭，见人就笑' },
+    { name: '哭包', stat: null, desc: '一言不合就哭' },
+    { name: '夜猫子', stat: null, desc: '白天睡觉，半夜精神' },
+    { name: '捣蛋鬼', stat: null, desc: '家里没有一样东西是完整的' },
+    { name: '小戏精', stat: null, desc: '每天都在上演一出大戏' },
+    { name: '跟屁虫', stat: null, desc: '走到哪跟到哪' },
+  ];
+  const SPECIAL_TRAITS = [
+    { name: '星辰之子', stat: 'luck', desc: '眼睛里好像装着星星' },
+    { name: '仙桃宝宝', stat: 'body', desc: '身上总有一股淡淡的桃子香' },
+    { name: '静电体质', stat: 'body', desc: '摸一下会被电一下' },
+    { name: '道胎', stat: 'smart', desc: '天生灵根，打坐比吃饭还熟练' },
+    { name: '蛋生', stat: 'luck', desc: '从蛋里孵出来的，至今是个谜' },
+  ];
+
+  const NICKS = ['汤圆', '饺子', '小笼包', '布丁', '奶糖', '豆豆', '糯米', '可乐', '年糕', '花卷', '芝麻', '团子', '栗子', '果冻', '米粒', '元宝', '皮蛋', '土豆', '馒头', '小葵', '跳跳', '乐乐', '咕噜', '嘟嘟', '七七', '球球', '麻薯', '蛋挞', '丸子', '桃桃'];
+
+  // 成长阶段
+  const STAGES = [
+    { key: 'baby', max: 2, name: '婴儿', icon: '👶' },
+    { key: 'toddler', max: 5, name: '幼儿', icon: '🧸' },
+    { key: 'child', max: 11, name: '儿童', icon: '🎒' },
+    { key: 'teen', max: 17, name: '少年', icon: '📚' },
+    { key: 'adult', max: Infinity, name: '成年', icon: '🎓' },
+  ];
+
+  // .宝宝 喂/学/玩
+  const KID_CARE = {
+    喂: {
+      icon: '🍼',
+      label: '喂饭',
+      stat: 'body',
+      lines: {
+        baby: ['给{kid}冲了一瓶奶，{kid}咕咚咕咚喝完，打了个响亮的奶嗝。', '{kid}吃着吃着就睡着了，嘴角还挂着奶。', '{kid}把米糊抹得满脸都是，还冲你笑。'],
+        toddler: ['{kid}挑食，把青椒一根根挑出来排成一排。', '做了一份小熊造型的饭团，{kid}舍不得吃，盯着看了十分钟。', '{kid}会自己拿勺子吃饭了！虽然有一半喂了地板。'],
+        child: ['给{kid}做了番茄炒蛋，{kid}说“比食堂好吃一百倍”。', '带{kid}去吃自助餐，{kid}硬是吃回了本。', '{kid}偷偷把胡萝卜喂给了楼下的猫。'],
+        teen: ['带{kid}去吃火锅，{kid}全程低头玩手机，涮肉的速度却一点没落下。', '{kid}放学回家第一句话：“饿死了，有什么吃的？”', '半夜发现{kid}在厨房偷煮泡面，你们相视一笑，一人一碗。'],
+      },
+    },
+    学: {
+      icon: '✏️',
+      label: '学习',
+      stat: 'smart',
+      lines: {
+        baby: ['拿着颜色卡片教{kid}认颜色，{kid}一把抓过卡片塞进了嘴里。', '对着{kid}一遍遍念“{call}”，{kid}：“噗。”', '给{kid}放了儿歌，{kid}跟着节奏蹬小腿。'],
+        toddler: ['教{kid}数数，{kid}数到十就从一开始重来。', '{kid}学会了第一首儿歌，逢人就唱，调子跑到了外婆家。', '{kid}问了一百个“为什么”，答到第九十九个时你崩溃了。'],
+        child: ['辅导{kid}写作业，血压一路飙升，好在最后还是写完了。', '{kid}考了一百分，骄傲地把卷子贴在了冰箱上。', '陪{kid}做手工作业，最后基本都是你做的。'],
+        teen: ['陪{kid}刷题到深夜，{kid}说：“你去睡吧，我自己可以。”', '{kid}用你看不懂的公式解出了一道题，你假装看懂了。', '{kid}月考进步了二十名，嘴上说没什么，晚饭多吃了一碗。'],
+      },
+    },
+    玩: {
+      icon: '🎈',
+      label: '陪玩',
+      stat: 'charm',
+      lines: {
+        baby: ['把{kid}举高高，{kid}咯咯笑个不停。', '和{kid}玩躲猫猫，{kid}每次都以为你真的消失了。', '给{kid}挠痒痒，{kid}笑到打嗝。'],
+        toddler: ['和{kid}搭了一座积木城堡，然后被{kid}一脚踢翻了。', '带{kid}去公园荡秋千，{kid}一直喊“再高一点！”', '陪{kid}玩过家家，你演的是一口会说话的锅。'],
+        child: ['带{kid}去游乐园，{kid}坐了三遍过山车，你吐了两次。', '和{kid}比赛跳绳，输得心服口服。', '带{kid}去放风筝，风筝飞得比楼还高。'],
+        teen: ['和{kid}组队打游戏，被{kid}嫌弃“你好菜”。', '{kid}带你去看了一场你完全听不懂的乐队演出。', '和{kid}去爬山，在山顶{kid}突然说：“其实有你挺好的。”'],
+      },
+    },
+  };
+  const KID_CARE_ALIAS = { 喂饭: '喂', 喂奶: '喂', 吃饭: '喂', 做饭: '喂', 学习: '学', 教: '学', 读书: '学', 写作业: '学', 陪玩: '玩', 玩耍: '玩', 哄: '玩', 抱: '玩', 抱抱: '玩' };
+
+  // 孩子说的话。{call} = 孩子怎么叫你，{other} = 另一位家长，{god} = 干亲
+  const KID_SAY = {
+    baby: ['咿呀……{call}……（好像真的叫出来了！）', '（抓住你的手指不肯放）', '噗噜噜噜——（吐了个口水泡泡）', '（打了个小哈欠，睡着了）'],
+    toddler: ['{call}，为什么月亮一直跟着我走？', '{call}，我长大要当骰娘！', '{call}抱抱！', '我把{other}的拖鞋藏起来了，不许告诉TA！', '{call}，我今天没有哭哦，奖励我一颗糖。'],
+    child: ['{call}，今天老师夸我了！虽然是夸我嗓门大。', '{god}说我是TA见过最可爱的小孩！', '{call}，我们班同学都说你很酷。', '{call}，能不能养一只狗？就一只！', '{call}，{other}又偷吃我的零食了！'],
+    teen: ['别随便进我房间！……算了，进来吧，有件事想跟你说。', '{call}，借我五十，下周还（大概）。', '……谢谢你啊，{call}。没什么，就是想说。', '{call}，你年轻的时候也这么烦吗？'],
+    adult: ['{call}，周末回家吃饭，想吃你做的菜了。', '{call}，给你买了个按摩仪，别舍不得用。', '{call}，我现在有点明白你当年有多辛苦了。', '{call}，{god}问你最近好不好，我说好得很。'],
+  };
+
+  // 群里聊天时偶尔冒出来的小动静
+  const AMBIENT_PREG = {
+    early: ['（{me} 说着说着突然一阵反胃……孕 {w} 周，闻不得一点油烟味。）', '（{me} 打了个大大的哈欠。孕早期的人真的很容易困。）', '（{me} 默默掏出一颗酸梅塞进了嘴里。）'],
+    later: ['（{me} 的肚子忽然鼓了一下——宝宝在里面踢了一脚，好像在给这句话点赞。）', '（{me} 的肚子咕噜噜响了一声。宝宝：饿了，开饭。）', '（{me} 扶着腰调整了一下坐姿。孕 {w} 周，肚子越来越沉了。）', '（宝宝在 {me} 的肚子里翻了个身，大概是听到了群里的动静。）'],
+    due: ['（{me} 的肚子一阵一阵发紧……是不是该 .生 了？）'],
+  };
+  const AMBIENT_KID = {
+    baby: ['（{kid} 在 {me} 怀里咿咿呀呀，小手一直去抓屏幕。）', '（{kid} 突然哇地哭了起来，{me} 手忙脚乱地去冲奶。）', '（{kid} 在旁边睡得香香的，小嘴还在吧唧。）'],
+    toddler: ['（{kid} 从 {me} 身后探出小脑袋：“{call}在跟谁聊天呀？”）', '（{kid} 拿着蜡笔在 {me} 的手机壳上画了一只小狗。）', '（{kid} 扯了扯 {me} 的衣角：“{call}，陪我玩～”）'],
+    child: ['（{kid} 凑过来看了一眼屏幕：“{call}，你们群好吵哦。”）', '（{kid} 放学回来，把书包往沙发上一扔：“{call}我饿了！”）'],
+    teen: ['（{kid} 路过，瞥了一眼 {me} 的手机：“{call}，你这个表情包好老土。”）', '（{kid} 在房间里喊：“{call}，帮我签一下卷子！别看分数！”）'],
+  };
+
+  // 成年后的去向（按最高属性）
+  const CAREERS = {
+    body: ['职业运动员', '消防员', '健身教练', '登山家'],
+    smart: ['科学家', '外科医生', '程序员', '大学教授'],
+    charm: ['当红偶像', '百万粉丝主播', '外交官', '电影导演'],
+    luck: ['彩票头奖得主', '锦鲤博主', '寻宝猎人', '环游世界的旅行作家'],
+  };
+
+  // ======================= 工具函数 =======================
+  function now() {
+    return Date.now();
+  }
+  function today() {
+    return new Date(now() + 8 * HOUR).toISOString().slice(0, 10); // 北京时间
+  }
+  function ri(a, b) {
+    return Math.floor(Math.random() * (b - a + 1)) + a;
+  }
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+  function clamp(v, a, b) {
+    return Math.max(a, Math.min(b, v));
+  }
+  function fill(tpl, vars) {
+    return String(tpl).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+  }
+  function fmtDur(ms) {
+    const m = Math.max(1, Math.ceil(Math.max(0, ms) / MIN));
+    if (m < 60) return m + ' 分钟';
+    const h = Math.floor(m / 60);
+    const mm = m % 60;
+    if (h < 24) return h + ' 小时' + (mm ? ' ' + mm + ' 分' : '');
+    const dd = Math.floor(h / 24);
+    const hh = h % 24;
+    return dd + ' 天' + (hh ? ' ' + hh + ' 小时' : '');
+  }
+  function bar(p) {
+    const n = clamp(Math.round(p * 10), 0, 10);
+    return '▰'.repeat(n) + '▱'.repeat(10 - n);
+  }
+  function strLen(s) {
+    return String(s).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '_').length;
+  }
+  function add(gains, k, n) {
+    gains[k] = (gains[k] || 0) + n;
+  }
+  function applyGains(st, gains) {
+    Object.keys(gains).forEach((k) => {
+      st[k] = clamp((st[k] || 0) + gains[k], 1, STAT_CAP);
+    });
+  }
+  function gainText(gains) {
+    return STAT_KEYS.filter((k) => gains[k])
+      .map((k) => `${STAT_NAME[k]} +${gains[k]}`)
+      .join('　');
+  }
+  function statLine(st) {
+    return STAT_KEYS.map((k) => `${STAT_NAME[k]} ${st[k]}`).join('｜');
+  }
+  function topStat(st) {
+    let best = STAT_KEYS[0];
+    STAT_KEYS.forEach((k) => {
+      if (st[k] > st[best]) best = k;
+    });
+    return best;
+  }
+
+  function sexWord(s) {
+    return s === '男' ? '男孩' : '女孩';
+  }
+  function sexLabel(sexes) {
+    const boys = sexes.filter((s) => s === '男').length;
+    const girls = sexes.length - boys;
+    if (sexes.length === 1) return boys ? '一位小王子（男孩）' : '一位小公主（女孩）';
+    if (sexes.length === 2) return boys === 2 ? '一对双胞胎兄弟' : girls === 2 ? '一对双胞胎姐妹' : '一对龙凤胎';
+    return `三胞胎（${boys} 男 ${girls} 女）`;
+  }
+  function traitInfo(name) {
+    return TRAITS.concat(SPECIAL_TRAITS).find((t) => t.name === name) || { name: name, stat: null, desc: '' };
+  }
+  function rollTrait(st, forced) {
+    if (forced) return forced;
+    if (Math.random() < 0.5) {
+      const top = topStat(st);
+      const c = TRAITS.filter((t) => t.stat === top);
+      if (c.length) return pick(c).name;
+    }
+    return pick(TRAITS).name;
+  }
+
+  // ======================= 扩展与配置 =======================
+  let ext = seal.ext.find(EXT_NAME);
+  if (!ext) {
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', VERSION);
+    seal.ext.register(ext);
+
+    // 配置项（必须在 register 之后）
+    seal.ext.registerIntConfig(ext, 'gestHours', 48, '孕期总长（现实小时），对应 40 周', '孕期');
+    seal.ext.registerIntConfig(ext, 'careDaily', 3, '每天最多 .安胎 几次', '孕期');
+    seal.ext.registerIntConfig(ext, 'careCdMin', 60, '两次安胎之间至少隔多少分钟', '孕期');
+    seal.ext.registerIntConfig(ext, 'restHours', 6, '生完要坐月子多久（现实小时）才能再怀', '孕期');
+    seal.ext.registerIntConfig(ext, 'twinRate', 40, '双胞胎概率，千分比（40 = 4%）', '孕期');
+    seal.ext.registerIntConfig(ext, 'tripletRate', 8, '三胞胎概率，千分比（8 = 0.8%）', '孕期');
+    seal.ext.registerIntConfig(ext, 'inviteMin', 10, '.怀孕 @某人 的邀请多少分钟内有效', '孕期');
+    seal.ext.registerIntConfig(ext, 'kidYearHours', 12, '孩子每长 1 岁需要的现实小时（18 岁成年）', '宝宝');
+    seal.ext.registerIntConfig(ext, 'kidCareCdMin', 60, '同一个孩子，每位家长照顾的间隔（分钟）', '宝宝');
+    seal.ext.registerIntConfig(ext, 'kidCareDaily', 5, '同一个孩子，每位家长每天最多照顾几次', '宝宝');
+    seal.ext.registerBoolConfig(ext, 'ambient', true, '群聊时偶尔冒出胎动、孩子的小动静', '群聊小动静');
+    seal.ext.registerIntConfig(ext, 'ambientChance', 30, '每条群消息触发小动静的概率，千分比（30 = 3%）', '群聊小动静');
+    seal.ext.registerIntConfig(ext, 'ambientCdMin', 120, '同一个人两次小动静至少间隔多少分钟', '群聊小动静');
+  }
+
+  function cfgInt(key, fb) {
+    try {
+      const v = seal.ext.getIntConfig(ext, key);
+      return typeof v === 'number' && !isNaN(v) ? v : fb;
+    } catch (e) {
+      return fb;
+    }
+  }
+  function cfgBool(key, fb) {
+    try {
+      const v = seal.ext.getBoolConfig(ext, key);
+      return typeof v === 'boolean' ? v : fb;
+    } catch (e) {
+      return fb;
+    }
+  }
+  function getCfg() {
+    return {
+      gestHours: Math.max(1, cfgInt('gestHours', 48)),
+      careDaily: Math.max(1, cfgInt('careDaily', 3)),
+      careCdMin: Math.max(0, cfgInt('careCdMin', 60)),
+      restHours: Math.max(0, cfgInt('restHours', 6)),
+      twinRate: clamp(cfgInt('twinRate', 40), 0, 1000),
+      tripletRate: clamp(cfgInt('tripletRate', 8), 0, 1000),
+      inviteMin: Math.max(1, cfgInt('inviteMin', 10)),
+      kidYearHours: Math.max(1, cfgInt('kidYearHours', 12)),
+      kidCareCdMin: Math.max(0, cfgInt('kidCareCdMin', 60)),
+      kidCareDaily: Math.max(1, cfgInt('kidCareDaily', 5)),
+      ambient: cfgBool('ambient', true),
+      ambientChance: clamp(cfgInt('ambientChance', 30), 0, 1000),
+      ambientCdMin: Math.max(1, cfgInt('ambientCdMin', 120)),
+    };
+  }
+
+  // ======================= 存档 =======================
+  // u_<userId>：{ name, preg, rest, inv, waiting[], kids[], births, call, amb }
+  // kid_<id>：孩子（两位家长共用一份）
+  function loadUser(uid) {
+    let d = null;
+    try {
+      d = JSON.parse(ext.storageGet('u_' + uid) || 'null');
+    } catch (e) {
+      d = null;
+    }
+    if (!d || typeof d !== 'object') d = {};
+    if (typeof d.name !== 'string') d.name = '';
+    if (!Array.isArray(d.kids)) d.kids = [];
+    if (!Array.isArray(d.waiting)) d.waiting = [];
+    if (!d.births) d.births = 0;
+    if (d.preg) {
+      const p = d.preg;
+      if (!p.st) p.st = { body: 25, smart: 25, charm: 25, luck: 25 };
+      if (!p.rubs) p.rubs = {};
+      if (!Array.isArray(p.god)) p.god = [];
+      if (!Array.isArray(p.sexes) || !p.sexes.length) p.sexes = ['女'];
+      p.n = p.sexes.length;
+    }
+    return d;
+  }
+  function saveUser(uid, d) {
+    ext.storageSet('u_' + uid, JSON.stringify(d));
+  }
+  function loadKid(id) {
+    let k = null;
+    try {
+      k = JSON.parse(ext.storageGet('kid_' + id) || 'null');
+    } catch (e) {
+      k = null;
+    }
+    if (!k) return null;
+    if (!k.st) k.st = { body: 25, smart: 25, charm: 25, luck: 25 };
+    if (!k.care) k.care = {};
+    if (!k.close) k.close = {};
+    if (!Array.isArray(k.god)) k.god = [];
+    if (!k.cere) k.cere = {};
+    if (!Array.isArray(k.parents)) k.parents = [];
+    return k;
+  }
+  function saveKid(k) {
+    ext.storageSet('kid_' + k.id, JSON.stringify(k));
+  }
+  function newKidId() {
+    const n = (parseInt(ext.storageGet('seq') || '0', 10) || 0) + 1;
+    ext.storageSet('seq', String(n));
+    return n;
+  }
+  function kidsOf(d) {
+    return d.kids.map(loadKid).filter(Boolean);
+  }
+
+  // ======================= 指令框架 =======================
+  function ok() {
+    return seal.ext.newCmdExecuteResult(true);
+  }
+  function showHelp() {
+    const ret = seal.ext.newCmdExecuteResult(true);
+    ret.showHelp = true;
+    return ret;
+  }
+  function defCmd(names, help, solve, opts) {
+    const cmd = seal.ext.newCmdItemInfo();
+    cmd.name = names[0];
+    cmd.help = help;
+    if (opts && opts.delegate) cmd.allowDelegate = true; // 带 @ 的指令必须开，否则海豹会忽略 @ 了别人的消息
+    cmd.solve = (ctx, msg, cmdArgs) => {
+      if (cmdArgs.getArgN(1) === 'help') return showHelp();
+      try {
+        const out = solve(ctx, msg, cmdArgs);
+        const text = Array.isArray(out) ? out.filter((s) => s !== null && s !== undefined && s !== '').join('\n') : out || '';
+        if (text) seal.replyToSender(ctx, msg, text);
+      } catch (e) {
+        seal.replyToSender(ctx, msg, '（怀孕插件出错了）' + (e && e.message ? e.message : e));
+      }
+      return ok();
+    };
+    names.forEach((n) => {
+      ext.cmdMap[n] = cmd;
+    });
+    return cmd;
+  }
+
+  function nickOf(ctx, msg) {
+    const n = (ctx.player && ctx.player.name) || (msg.sender && msg.sender.nickname) || '';
+    return String(n).trim() || '无名氏';
+  }
+  function getMe(ctx, msg) {
+    const uid = msg.sender.userId;
+    const d = loadUser(uid);
+    d.name = nickOf(ctx, msg);
+    return { uid: uid, d: d };
+  }
+  // 被 @ 的第一个真人（排除骰子自己），返回 { userId, name }
+  function firstTarget(ctx, cmdArgs) {
+    const botId = ctx.endPoint && ctx.endPoint.userId;
+    const at = (cmdArgs.at || []).filter((a) => !a.isRobot && a.userId !== botId)[0];
+    if (!at) return null;
+    let name = at.name || '';
+    try {
+      const mctx = seal.getCtxProxyFirst(ctx, cmdArgs);
+      if (mctx && mctx.player && mctx.player.userId === at.userId && mctx.player.name) name = mctx.player.name;
+    } catch (e) {
+      // 旧版本没有这个接口，忽略
+    }
+    return { userId: at.userId, name: name };
+  }
+  // 参数里的普通词（跳过 @ 和 QQ 号）
+  function words(cmdArgs) {
+    const out = [];
+    const n = (cmdArgs.args && cmdArgs.args.length) || 0;
+    for (let i = 1; i <= n; i++) {
+      const a = String(cmdArgs.getArgN(i) || '').trim();
+      if (!a || /^\[CQ:/i.test(a) || /^@/.test(a) || /^\d{6,}$/.test(a)) continue;
+      out.push(a);
+    }
+    return out;
+  }
+  function targetData(tgt) {
+    const d = loadUser(tgt.userId);
+    const name = tgt.name || d.name || '对方';
+    if (tgt.name) d.name = tgt.name;
+    return { uid: tgt.userId, d: d, name: name };
+  }
+
+  // ======================= 孕期计算 =======================
+  function pregPct(p) {
+    return clamp((now() - p.start) / Math.max(1, p.due - p.start), 0, 1);
+  }
+  function pregWeek(p) {
+    return clamp(Math.floor(pregPct(p) * 40) + 1, 1, 40);
+  }
+  function triKey(w) {
+    return w <= 12 ? 'early' : w <= 27 ? 'mid' : 'late';
+  }
+  function triName(w, p) {
+    if (p && now() >= p.due) return '足月';
+    return w <= 12 ? '孕早期' : w <= 27 ? '孕中期' : '孕晚期';
+  }
+  function sizeOf(w) {
+    for (let i = 0; i < SIZES.length; i++) if (w <= SIZES[i][0]) return SIZES[i][1];
+    return SIZES[SIZES.length - 1][1];
+  }
+
+  function newPreg(d, opts) {
+    const cfg = getCfg();
+    const t = now();
+    const roll = Math.random() * 1000;
+    const n = roll < cfg.tripletRate ? 3 : roll < cfg.tripletRate + cfg.twinRate ? 2 : 1;
+    const sexes = [];
+    for (let i = 0; i < n; i++) sexes.push(Math.random() < 0.5 ? '男' : '女');
+    const st = { body: ri(15, 35), smart: ri(15, 35), charm: ri(15, 35), luck: ri(15, 35) };
+    if (opts.bonus) applyGains(st, opts.bonus);
+    d.preg = {
+      start: t,
+      due: t + cfg.gestHours * HOUR,
+      partner: opts.partner || '',
+      partnerName: opts.partnerName || '',
+      cause: opts.cause || '',
+      trait: opts.trait || '',
+      n: n,
+      sexes: sexes,
+      seen: false,
+      hint: false,
+      st: st,
+      careDay: '',
+      careN: 0,
+      careLast: 0,
+      cares: 0,
+      rubs: {},
+      rubN: 0,
+      god: [],
+      egg: Math.random() < 0.01,
+    };
+    d.inv = null;
+    return d.preg;
+  }
+
+  function pregStatus(p, ownerName, ownerUid, viewerUid) {
+    const cfg = getCfg();
+    const w = pregWeek(p);
+    const t = now();
+    const out = [];
+    out.push(`🤰 ${ownerName} 的孕期`);
+    out.push(`孕 ${w} 周 · ${triName(w, p)}　${bar(pregPct(p))} ${Math.floor(pregPct(p) * 100)}%`);
+    out.push(`宝宝现在大概有${sizeOf(w)}那么大`);
+    out.push(t < p.due ? `⏳ 预产期：还有 ${fmtDur(p.due - t)}` : '⏰ 已经足月，随时可以 .生 了！');
+    if (p.partner) {
+      const pd = loadUser(p.partner);
+      out.push(`💞 另一位家长：${pd.name || p.partnerName}`);
+    } else if (p.cause) out.push(`✨ 怀上的原因：${p.cause}`);
+    out.push(`🍼 宝宝：${statLine(p.st)}`);
+    out.push(p.seen ? `🩻 B超：${sexLabel(p.sexes)}` : '🩻 性别：还看不出来（孕 20 周后安胎会做B超）');
+    if (p.rubN) out.push(`🤲 被摸过 ${p.rubN} 次肚子` + (p.god.length ? `｜干亲：${p.god.map((g) => g.name).join('、')}` : ''));
+    if (viewerUid === ownerUid) {
+      const used = p.careDay === today() ? p.careN : 0;
+      out.push(`今天安胎 ${used}/${cfg.careDaily} 次`);
+      if (t >= p.due) out.push('👉 发送 .生 迎接宝宝！');
+      else if (used < cfg.careDaily) out.push('👉 .安胎 营养/胎教/散步/许愿（不写就随机）');
+      else out.push('👉 今天的安胎做完啦，叫群友来 .摸肚子 @你 吧');
+    } else {
+      const isPartner = p.partner && p.partner === viewerUid;
+      out.push(`👉 .摸肚子 @${ownerName}` + (isPartner ? '（你是另一位家长，摸肚子效果更好）' : '（每天一次）'));
+    }
+    return out;
+  }
+
+  // ======================= 孩子相关 =======================
+  function kidAge(k) {
+    return Math.max(0, Math.floor((now() - k.born) / (getCfg().kidYearHours * HOUR)));
+  }
+  function stageOf(age) {
+    for (let i = 0; i < STAGES.length; i++) if (age <= STAGES[i].max) return STAGES[i];
+    return STAGES[STAGES.length - 1];
+  }
+  function callOf(k, uid) {
+    const u = loadUser(uid);
+    if (u.call) return u.call;
+    return k.parents[0] === uid ? '妈妈' : '爸爸';
+  }
+  function otherParent(k, uid) {
+    return k.parents.filter((p) => p && p !== uid)[0] || '';
+  }
+  function parentNames(k) {
+    return k.parents
+      .filter(Boolean)
+      .map((p) => `${loadUser(p).name || '某人'}（${callOf(k, p)}）`)
+      .join(' ＆ ');
+  }
+  function kidSay(k, viewerUid, viewerName) {
+    const st = stageOf(kidAge(k));
+    const isParent = k.parents.indexOf(viewerUid) >= 0;
+    const god = k.god.length ? pick(k.god).name : '';
+    const ou = isParent ? otherParent(k, viewerUid) : '';
+    const other = ou ? callOf(k, ou) : '';
+    const pool = KID_SAY[st.key].filter((l) => (god || l.indexOf('{god}') < 0) && (other || l.indexOf('{other}') < 0));
+    const call = isParent ? callOf(k, viewerUid) : viewerName;
+    return fill(pick(pool), { call: call, other: other, god: god, kid: k.name });
+  }
+  function careerOf(k) {
+    const st = k.st;
+    const sum = STAT_KEYS.reduce((a, s) => a + st[s], 0);
+    const top = topStat(st);
+    if (k.trait === '道胎' && st.smart >= 60) return '御剑飞行的修仙者';
+    if (st[top] < 45) return '快乐的普通人（这才是最难得的）';
+    const base = pick(CAREERS[top]);
+    if (sum >= 320) return `全能型人生赢家（主业：${base}）`;
+    return base;
+  }
+  // 第一次看到成年的孩子时，补一段成年礼
+  function ceremony(k, uid) {
+    if (kidAge(k) < ADULT_AGE || k.cere[uid]) return null;
+    if (!k.career) k.career = careerOf(k);
+    k.cere[uid] = true;
+    saveKid(k);
+    const days = Math.round((ADULT_AGE * getCfg().kidYearHours) / 24);
+    return [
+      `🎓 ${k.name} 成年啦！`,
+      `十八年（现实里大约 ${days} 天）一晃而过……`,
+      `${k.name} 最终成为了：${k.career}！`,
+      `临走前，${k.name} 回头说：「${fill(pick(KID_SAY.adult.filter((l) => k.god.length || l.indexOf('{god}') < 0)), { call: callOf(k, uid), god: k.god.length ? k.god[0].name : '' })}」`,
+    ].join('\n');
+  }
+  function kidLine(k, i, uid) {
+    const age = kidAge(k);
+    const st = stageOf(age);
+    const ou = otherParent(k, uid);
+    let s = `${i + 1}. ${st.icon} ${k.name}（${k.sex}）${age} 岁·${st.name}｜${k.trait}`;
+    if (ou) s += `｜和 ${loadUser(ou).name || '某人'}`;
+    if (k.career) s += `｜${k.career}`;
+    return s;
+  }
+  function findKid(d, token) {
+    const kids = kidsOf(d);
+    if (/^\d{1,3}$/.test(token)) {
+      const i = parseInt(token, 10) - 1;
+      if (i >= 0 && i < kids.length) return kids[i];
+    }
+    return kids.find((k) => k.name === token) || null;
+  }
+  function uniqueNick(used) {
+    const free = NICKS.filter((n) => used.indexOf(n) < 0);
+    if (free.length) return pick(free);
+    let i = 2;
+    const base = pick(NICKS);
+    while (used.indexOf(base + i) >= 0) i++;
+    return base + i;
+  }
+  function birthKg(body, n) {
+    const kg = 3.0 + (body - 30) / 40 - (n - 1) * 0.6 + (Math.random() - 0.5) * 0.6;
+    return clamp(kg, 1.8, 4.8).toFixed(1);
+  }
+
+  // ======================= .怀孕 =======================
+  function helpText() {
+    const cfg = getCfg();
+    const adultDays = Math.round((ADULT_AGE * cfg.kidYearHours) / 24);
+    return [
+      `🤰 怀孕模拟 v${VERSION} · 玩法`,
+      '.怀孕 —— 看状态（底部会提示下一步）',
+      '.怀孕 @某人 —— 想怀上TA的孩子，TA回 .怀孕 同意 才算（谁发谁怀）',
+      '.怀孕 随缘 —— 不要对象，看天意怀上',
+      `.安胎 [营养/胎教/散步/许愿] —— 每天 ${cfg.careDaily} 次，给宝宝加属性`,
+      '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
+      '.生 —— 到了预产期就生！',
+      '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大',
+      '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
+      `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
+      '不想继续了：.怀孕 梦醒 确认',
+    ].join('\n');
+  }
+
+  function overview(uid, d) {
+    const cfg = getCfg();
+    const t = now();
+    const out = [];
+    if (d.preg) return pregStatus(d.preg, d.name, uid, uid);
+    out.push(`🌸 ${d.name} 现在没有怀孕`);
+    if (d.rest && t < d.rest) out.push(`🛏️ 坐月子中，还要 ${fmtDur(d.rest - t)}才能再怀`);
+    // 正怀着你孩子的人
+    let changed = false;
+    d.waiting = d.waiting.filter((w) => {
+      const cd = loadUser(w.uid);
+      if (!cd.preg || cd.preg.partner !== uid) {
+        changed = true;
+        return false;
+      }
+      const name = cd.name || w.name;
+      out.push(`💞 ${name} 正怀着你们的宝宝：孕 ${pregWeek(cd.preg)} 周（${Math.floor(pregPct(cd.preg) * 100)}%）→ .摸肚子 @${name}`);
+      return true;
+    });
+    if (d.inv && t - d.inv.ts <= cfg.inviteMin * MIN) {
+      const fname = loadUser(d.inv.from).name || d.inv.name;
+      out.push(`💌 ${fname} 想怀上你的孩子：.怀孕 同意 / .怀孕 拒绝（还剩 ${fmtDur(cfg.inviteMin * MIN - (t - d.inv.ts))}）`);
+    }
+    if (d.kids.length) out.push(`👶 你有 ${d.kids.length} 个孩子 → .宝宝`);
+    if (changed) saveUser(uid, d);
+    out.push('👉 想要宝宝？.怀孕 @某人（对方同意才行）或 .怀孕 随缘');
+    out.push('（完整玩法：.怀孕帮助）');
+    return out;
+  }
+
+  function blockedReason(d, self) {
+    const t = now();
+    const who = self ? '你' : d.name || 'TA';
+    if (d.preg) return `${who}已经怀着宝宝啦（孕 ${pregWeek(d.preg)} 周），先把这个生下来吧。`;
+    if (d.rest && t < d.rest) return `${who}还在坐月子呢，还要 ${fmtDur(d.rest - t)}，身体要紧。`;
+    return '';
+  }
+
+  function invite(ctx, msg, uid, d, tgt) {
+    const cfg = getCfg();
+    const block = blockedReason(d, true);
+    if (block) return block;
+    const T = targetData(tgt);
+    T.d.inv = { from: uid, name: d.name, ts: now(), gid: msg.groupId || '' };
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    return [`💌 ${d.name} 向 ${T.name} 表白了心意：想怀上你的孩子！`, `${T.name}，愿意的话回复 .怀孕 同意，不愿意就 .怀孕 拒绝（${cfg.inviteMin} 分钟内有效）`];
+  }
+
+  function accept(ctx, msg, uid, d) {
+    const cfg = getCfg();
+    const inv = d.inv;
+    if (!inv || now() - inv.ts > cfg.inviteMin * MIN) {
+      if (inv) {
+        d.inv = null;
+        saveUser(uid, d);
+      }
+      return '现在没有人想怀你的孩子哦。（邀请可能已经过期了）';
+    }
+    d.inv = null;
+    const fd = loadUser(inv.from);
+    const fname = fd.name || inv.name;
+    const block = blockedReason(fd, false);
+    if (block) {
+      saveUser(uid, d);
+      return block + '这份心意只能先收着了。';
+    }
+    newPreg(fd, { partner: uid, partnerName: d.name });
+    d.waiting = d.waiting.filter((w) => w.uid !== inv.from);
+    d.waiting.push({ uid: inv.from, name: fname });
+    saveUser(inv.from, fd);
+    saveUser(uid, d);
+    return [
+      `💞 ${d.name} 答应了 ${fname}！`,
+      fill(pick(CONCEIVE_LINES), { carrier: fname, partner: d.name }),
+      `🤰 ${fname} 怀孕了！现在是孕 1 周，预产期在 ${fmtDur(cfg.gestHours * HOUR)}后。`,
+      `👉 ${fname} 可以 .安胎（每天 ${cfg.careDaily} 次）；大家可以 .摸肚子 @${fname}，前 3 个摸的人会成为宝宝的干亲。`,
+    ];
+  }
+
+  function reject(uid, d) {
+    const inv = d.inv;
+    if (!inv) return '现在没有人想怀你的孩子哦。';
+    d.inv = null;
+    saveUser(uid, d);
+    const fname = loadUser(inv.from).name || inv.name;
+    return `${d.name} 婉拒了 ${fname} 的心意。强扭的瓜不甜，没关系的。`;
+  }
+
+  function solo(uid, d) {
+    const cfg = getCfg();
+    const block = blockedReason(d, true);
+    if (block) return block;
+    const c = pick(SOLO_CAUSES);
+    newPreg(d, { cause: c.text, bonus: c.bonus, trait: c.trait });
+    saveUser(uid, d);
+    const out = [`🍀 ${d.name} ${c.text}……`, `第二天，${d.name} 发现自己怀孕了！🤰`];
+    if (c.bonus) out.push(`✨ 宝宝沾了点奇遇：${gainText(c.bonus)}`);
+    out.push(`预产期在 ${fmtDur(cfg.gestHours * HOUR)}后。`);
+    out.push(`👉 .安胎（每天 ${cfg.careDaily} 次）；大家可以 .摸肚子 @${d.name}，前 3 个摸的人会成为干亲。`);
+    return out;
+  }
+
+  function wake(uid, d, w) {
+    if (!d.preg) return '你没有怀孕，没有什么梦可以醒的。';
+    if (w[1] !== '确认') return `确定要从这场梦里醒来吗？肚子里的宝宝会像没出现过一样（孕 ${pregWeek(d.preg)} 周的进度全部清空）。\n确定的话发送：.怀孕 梦醒 确认`;
+    const p = d.preg;
+    if (p.partner) {
+      const pd = loadUser(p.partner);
+      pd.waiting = pd.waiting.filter((x) => x.uid !== uid);
+      saveUser(p.partner, pd);
+    }
+    d.preg = null;
+    saveUser(uid, d);
+    return `${d.name} 猛地睁开眼——原来是一场梦。\n肚子平平的，窗外天刚亮。……有点舍不得呢。`;
+  }
+
+  function fastForward(ctx, uid, d, w, tgt) {
+    if (ctx.privilegeLevel < 100) return '只有骰主能拨动时间哦。';
+    const h = parseFloat(w[1]);
+    if (!(h > 0) || h > 100000) return '用法：.怀孕 快进 小时数 [@某人]（骰主测试用：把孕期、坐月子和孩子的年龄往前拨）';
+    const T = tgt && tgt.userId !== uid ? targetData(tgt) : { uid: uid, d: d, name: d.name };
+    const ms = h * HOUR;
+    if (T.d.preg) {
+      T.d.preg.start -= ms;
+      T.d.preg.due -= ms;
+      T.d.preg.careLast = 0;
+    }
+    if (T.d.rest) T.d.rest -= ms;
+    if (T.d.inv) T.d.inv.ts -= ms;
+    kidsOf(T.d).forEach((k) => {
+      k.born -= ms;
+      Object.keys(k.care).forEach((u) => {
+        k.care[u].last = 0;
+      });
+      saveKid(k);
+    });
+    saveUser(T.uid, T.d);
+    if (T.uid !== uid) saveUser(uid, d);
+    return `⏩ 已把 ${T.name} 的时间快进 ${h} 小时。` + (T.d.preg ? `现在孕 ${pregWeek(T.d.preg)} 周。` : '') + (T.d.kids.length ? `（${T.d.kids.length} 个孩子也一起长大了）` : '');
+  }
+
+  defCmd(
+    ['怀孕', '怀崽'],
+    '怀孕模拟：.怀孕 看状态｜.怀孕 @某人 想怀上TA的孩子（TA .怀孕 同意 才算）｜.怀孕 随缘｜.怀孕 看 @某人｜.怀孕 梦醒 确认｜.怀孕帮助',
+    (ctx, msg, cmdArgs) => {
+      const { uid, d } = getMe(ctx, msg);
+      const w = words(cmdArgs);
+      const sub = w[0] || '';
+      const tgt = firstTarget(ctx, cmdArgs);
+      if (sub === '帮助' || sub === '说明' || sub === '玩法') return helpText();
+      if (sub === '同意' || sub === '答应' || sub === '愿意') return accept(ctx, msg, uid, d);
+      if (sub === '拒绝' || sub === '不要') return reject(uid, d);
+      if (sub === '随缘' || sub === '随机' || sub === '天意') return solo(uid, d);
+      if (sub === '梦醒' || sub === '醒来' || sub === '放弃') return wake(uid, d, w);
+      if (sub === '快进') return fastForward(ctx, uid, d, w, tgt);
+      if (sub === '看' || sub === '查看' || sub === '状态') {
+        if (!tgt || tgt.userId === uid) return overview(uid, d);
+        const T = targetData(tgt);
+        if (!T.d.preg) return `${T.name} 现在没有怀孕。`;
+        return pregStatus(T.d.preg, T.name, T.uid, uid);
+      }
+      if (tgt && tgt.userId === uid) return '自己和自己……要不试试 .怀孕 随缘？';
+      if (tgt) {
+        if (d.preg) {
+          const T = targetData(tgt);
+          if (T.d.preg) return pregStatus(T.d.preg, T.name, T.uid, uid);
+          return blockedReason(d, true);
+        }
+        return invite(ctx, msg, uid, d, tgt);
+      }
+      if (sub) return `没看懂「${sub}」……发送 .怀孕帮助 看看怎么玩。`;
+      return overview(uid, d);
+    },
+    { delegate: true }
+  );
+
+  defCmd(['怀孕帮助', '怀孕说明'], '查看怀孕模拟的玩法', () => helpText());
+
+  // ======================= .安胎 =======================
+  defCmd(['安胎', '养胎'], '孕期照顾宝宝：.安胎 [营养/胎教/散步/许愿]，分别加 体质/智力/魅力/幸运，不写就随机。每天有次数限制。', (ctx, msg, cmdArgs) => {
+    const cfg = getCfg();
+    const { uid, d } = getMe(ctx, msg);
+    const p = d.preg;
+    if (!p) return '你现在没有怀孕哦。想要宝宝的话：.怀孕 @某人 或 .怀孕 随缘';
+    const t = now();
+    if (t >= p.due) return '已经足月啦，宝宝等不及要出来了！发送 .生';
+    const day = today();
+    if (p.careDay !== day) {
+      p.careDay = day;
+      p.careN = 0;
+    }
+    if (p.careN >= cfg.careDaily) return `今天已经安胎 ${cfg.careDaily} 次了，好好休息吧。明天再来，或者叫群友 .摸肚子 @你。`;
+    if (p.careLast && t - p.careLast < cfg.careCdMin * MIN) return `刚安胎过，歇一会儿吧。还要 ${fmtDur(cfg.careCdMin * MIN - (t - p.careLast))}。`;
+    const w = words(cmdArgs);
+    let key = null;
+    if (w[0]) {
+      key = CARE[w[0]] ? w[0] : CARE_ALIAS[w[0]] || null;
+      if (!key) return '安胎方式有：营养（体质）、胎教（智力）、散步（魅力）、许愿（幸运）。例如 .安胎 胎教，不写就随机。';
+    } else key = pick(Object.keys(CARE));
+    const c = CARE[key];
+    const wk = pregWeek(p);
+    const gains = {};
+    add(gains, c.stat, ri(4, 8));
+    if (c.extra) add(gains, c.extra, ri(1, 3));
+    const out = [`${c.icon} ${d.name} 的安胎时间 · ${key}`];
+    out.push(fill(pick(c.lines), { crave: pick(CRAVES), helper: p.partner ? loadUser(p.partner).name || p.partnerName : '外卖小哥' }));
+    if (Math.random() < 0.35) out.push('💭 ' + pick(SYMPTOMS[triKey(wk)]));
+    if (Math.random() < 0.15) {
+      const e = pick(CARE_BONUS);
+      out.push('✨ ' + e.text);
+      add(gains, e.stat, e.n);
+    }
+    applyGains(p.st, gains);
+    out.push('📈 ' + gainText(gains));
+    if (!p.seen && wk >= 20) {
+      p.seen = true;
+      out.push(`🩻 顺便做了B超：是${sexLabel(p.sexes)}！` + (p.n > 1 ? '……医生又数了一遍，确认没看错。' : ''));
+    } else if (!p.seen && !p.hint && p.n > 1 && wk >= 12) {
+      p.hint = true;
+      out.push('🩻 产检时医生盯着屏幕看了很久，嘀咕了一句：“咦，这里好像还有一个……？”');
+    }
+    p.careN++;
+    p.careLast = t;
+    p.cares = (p.cares || 0) + 1;
+    saveUser(uid, d);
+    out.push(`今天安胎 ${p.careN}/${cfg.careDaily}｜孕 ${wk} 周｜预产期还有 ${fmtDur(p.due - t)}`);
+    return out;
+  });
+
+  // ======================= .摸肚子 =======================
+  defCmd(
+    ['摸肚子', '摸摸肚子'],
+    '摸摸怀孕群友的肚子：.摸肚子 @某人（不 @ 就是摸自己的）。每人每天一次，加幸运；前 3 个来摸的人会成为宝宝的干亲。',
+    (ctx, msg, cmdArgs) => {
+      const { uid, d } = getMe(ctx, msg);
+      const tgt = firstTarget(ctx, cmdArgs);
+      const self = !tgt || tgt.userId === uid;
+      const T = self ? { uid: uid, d: d, name: d.name } : targetData(tgt);
+      const p = T.d.preg;
+      if (!p) {
+        if (self) return '你的肚子平平的，只摸到了今天的午饭。（你没有怀孕；要摸别人的话 .摸肚子 @某人）';
+        return `${T.name} 没有怀孕哦……你这样摸，TA会以为你在说TA胖。`;
+      }
+      const day = today();
+      if (p.rubs[uid] === day) return `你今天已经摸过${self ? '自己' : ' ' + T.name + ' '}的肚子啦，明天再来吧。`;
+      p.rubs[uid] = day;
+      p.rubN = (p.rubN || 0) + 1;
+      const wk = pregWeek(p);
+      const isPartner = !!p.partner && p.partner === uid;
+      const gains = {};
+      const out = [self ? `🤲 ${d.name} 摸了摸自己的肚子` : `🤲 ${d.name} 摸了摸 ${T.name} 的肚子`];
+      out.push(fill(pick(RUB_LINES[triKey(wk)]), { owner: self ? '自己' : T.name }));
+      if (isPartner) {
+        out.push('💞 ' + pick(PARTNER_RUB));
+        add(gains, 'luck', ri(3, 6));
+        STAT_KEYS.forEach((k) => add(gains, k, 1));
+      } else if (self) add(gains, 'luck', 1);
+      else add(gains, 'luck', ri(2, 4));
+      if (!self && !isPartner && p.god.length < 3 && !p.god.some((g) => g.uid === uid)) {
+        p.god.push({ uid: uid, name: d.name });
+        out.push(`🎀 你是第 ${p.god.length} 个来摸肚子的人，成为了宝宝的干亲！`);
+      }
+      applyGains(p.st, gains);
+      out.push('📈 宝宝 ' + gainText(gains));
+      out.push(`（孕 ${wk} 周｜已经被摸了 ${p.rubN} 次）`);
+      saveUser(T.uid, T.d);
+      if (!self) saveUser(uid, d);
+      return out;
+    },
+    { delegate: true }
+  );
+
+  // ======================= .生 =======================
+  defCmd(['生', '分娩', '生孩子', '生娃', '生宝宝'], '到了预产期就发送 .生，迎接宝宝出生！', (ctx, msg, cmdArgs) => {
+    const cfg = getCfg();
+    const { uid, d } = getMe(ctx, msg);
+    const p = d.preg;
+    if (!p) {
+      if (words(cmdArgs).length) return ''; // 可能是别的话（比如“.生日快乐”），不打扰
+      return '你又没怀孕，生什么呀？想要宝宝：.怀孕 @某人 或 .怀孕 随缘';
+    }
+    const t = now();
+    if (t < p.due) return `还没到预产期呢（孕 ${pregWeek(p)} 周），宝宝还在里面长个子。\n还有 ${fmtDur(p.due - t)}，先 .安胎 吧。`;
+
+    const pd = p.partner ? loadUser(p.partner) : null;
+    const pname = pd ? pd.name || p.partnerName : '';
+    const out = [`🏥 ${d.name} 要生了！`];
+    out.push(fill(pick(LABOR_OPEN), { me: d.name }));
+    if (pname) out.push(fill(pick(LABOR_PARTNER), { me: d.name, partner: pname }));
+    if (p.god.length) out.push(fill(pick(LABOR_GOD), { god: p.god.map((g) => g.name).join('、') }));
+    const hours = clamp(Math.round(18 - p.st.body / 7 + ri(-3, 3)), 1, 20);
+    out.push(`经过 ${hours} 个小时的努力——`);
+    if (p.egg) out.push('……产房里静悄悄的，没有哭声。医生捧出来的是一颗圆滚滚、热乎乎的蛋。\n三秒后，蛋壳“咔”地裂开了一道缝——');
+    out.push('「哇——！」'.repeat(p.n));
+
+    // 生成孩子
+    const used = kidsOf(d).map((k) => k.name);
+    if (pd) kidsOf(pd).forEach((k) => used.push(k.name));
+    const forced = p.egg ? '蛋生' : p.trait || '';
+    const kids = [];
+    for (let i = 0; i < p.n; i++) {
+      const st = {};
+      STAT_KEYS.forEach((s) => {
+        st[s] = clamp(p.st[s] + ri(-4, 4), 1, STAT_CAP);
+      });
+      const nick = uniqueNick(used);
+      used.push(nick);
+      const k = {
+        id: newKidId(),
+        name: nick,
+        named: false,
+        sex: p.sexes[i] || '女',
+        born: t,
+        parents: [uid, p.partner || ''],
+        st: st,
+        trait: rollTrait(st, forced),
+        god: p.god.slice(),
+        close: {},
+        care: {},
+        cere: {},
+        twin: p.n,
+        kg: birthKg(st.body, p.n),
+        egg: !!p.egg,
+        gid: msg.groupId || '',
+      };
+      saveKid(k);
+      kids.push(k);
+      d.kids.push(k.id);
+      if (pd) pd.kids.push(k.id);
+    }
+    kids.forEach((k) => {
+      const tr = traitInfo(k.trait);
+      out.push(`👶 ${sexWord(k.sex)}「${k.name}」${k.kg} 公斤 · 天赋【${k.trait}】${tr.desc}`);
+      out.push(`　${statLine(k.st)}`);
+    });
+    out.push(`🎉 恭喜 ${d.name}${pname ? ' 和 ' + pname : ''} 喜提${sexLabel(p.sexes)}！`);
+    out.push('👉 .宝宝 看看孩子｜.宝宝 取名 新名字 起个大名（现在用的是小名）');
+    if (cfg.restHours > 0) out.push(`🛏️ 要坐月子 ${fmtDur(cfg.restHours * HOUR)}才能再怀。`);
+
+    d.preg = null;
+    d.rest = t + cfg.restHours * HOUR;
+    d.births = (d.births || 0) + 1;
+    saveUser(uid, d);
+    if (pd) {
+      pd.waiting = pd.waiting.filter((x) => x.uid !== uid);
+      saveUser(p.partner, pd);
+    }
+    return out;
+  });
+
+  // ======================= .宝宝 =======================
+  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助'].concat(Object.keys(KID_CARE_ALIAS));
+
+  function kidList(uid, d, viewerUid, viewerName) {
+    const own = uid === viewerUid;
+    const kids = kidsOf(d);
+    if (!kids.length) {
+      if (!own) return `${d.name || 'TA'} 还没有孩子。` + (d.preg ? `（不过肚子里那个孕 ${pregWeek(d.preg)} 周了）` : '');
+      const out = ['你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘'];
+      if (d.preg) out.push(`（肚子里那个还有 ${fmtDur(d.preg.due - now())} 就能见面啦）`);
+      return out;
+    }
+    const out = [`🍼 ${own ? d.name : d.name || 'TA'} 的孩子（${kids.length}）`];
+    kids.forEach((k, i) => out.push(kidLine(k, i, uid)));
+    if (own) {
+      kids.forEach((k) => {
+        const c = ceremony(k, uid);
+        if (c) out.push('', c);
+      });
+      out.push('👉 .宝宝 名字 看详情｜.宝宝 喂/学/玩 一起照顾（所有没成年的孩子）');
+    } else {
+      const young = kids.filter((k) => kidAge(k) < ADULT_AGE);
+      const k = pick(young.length ? young : kids);
+      out.push(`💬 ${k.name}：「${kidSay(k, viewerUid, viewerName)}」`);
+    }
+    return out;
+  }
+
+  function kidDetail(k, uid, d) {
+    const cfg = getCfg();
+    const age = kidAge(k);
+    const st = stageOf(age);
+    const tr = traitInfo(k.trait);
+    const isParent = k.parents.indexOf(uid) >= 0;
+    const out = [];
+    const c = isParent ? ceremony(k, uid) : null;
+    out.push(`${st.icon} ${k.name}（${sexWord(k.sex)}）· ${st.name} ${age} 岁`);
+    out.push(`家长：${parentNames(k)}`);
+    out.push(`天赋：【${k.trait}】${tr.desc}${tr.stat ? `（照顾时${STAT_NAME[tr.stat]}加成 ×1.5）` : ''}`);
+    out.push(statLine(k.st));
+    if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
+    if (k.career) out.push(`🎓 现在是：${k.career}`);
+    const born = new Date(k.born + 8 * HOUR).toISOString().slice(0, 10);
+    out.push(`出生：${born}，${k.kg} 公斤` + (k.twin > 1 ? `（${k.twin} 胞胎之一）` : '') + (k.egg ? '（蛋里孵出来的）' : ''));
+    if (isParent) out.push(`和你的亲密：${k.close[uid] || 0}`);
+    if (age < ADULT_AGE) {
+      const yearMs = cfg.kidYearHours * HOUR;
+      out.push(`🎂 还有 ${fmtDur((age + 1) * yearMs - (now() - k.born))} 满 ${age + 1} 岁`);
+    }
+    out.push(`💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
+    if (c) out.push('', c);
+    if (isParent && age < ADULT_AGE) out.push(`👉 .宝宝 喂/学/玩 ${k.name}`);
+    return out;
+  }
+
+  function careKids(uid, d, key, token) {
+    const cfg = getCfg();
+    const t = now();
+    const day = today();
+    let list;
+    if (token) {
+      const k = findKid(d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。发送 .宝宝 看看你的孩子们。`;
+      list = [k];
+    } else list = kidsOf(d);
+    if (!list.length) return '你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘';
+    const young = list.filter((k) => kidAge(k) < ADULT_AGE);
+    if (!young.length) return (token ? `${list[0].name} 已经` : '孩子们都已经') + '长大成人啦，现在轮到TA们照顾你了。';
+    const c = KID_CARE[key];
+    const out = [`${c.icon} ${d.name} 的${c.label}时间`];
+    const waits = [];
+    let did = 0;
+    young.forEach((k) => {
+      const cr = k.care[uid] || (k.care[uid] = { last: 0, day: '', n: 0 });
+      if (cr.day !== day) {
+        cr.day = day;
+        cr.n = 0;
+      }
+      if (cr.n >= cfg.kidCareDaily) {
+        waits.push(`${k.name}（今天已经陪够 ${cfg.kidCareDaily} 次）`);
+        return;
+      }
+      if (cr.last && t - cr.last < cfg.kidCareCdMin * MIN) {
+        waits.push(`${k.name}（${fmtDur(cfg.kidCareCdMin * MIN - (t - cr.last))}后）`);
+        return;
+      }
+      const stage = stageOf(kidAge(k));
+      const tr = traitInfo(k.trait);
+      let g = ri(2, 5);
+      if (tr.stat === c.stat) g = Math.round(g * 1.5);
+      const gains = {};
+      add(gains, c.stat, g);
+      if (Math.random() < 0.3) add(gains, 'luck', 1);
+      applyGains(k.st, gains);
+      const cl = ri(1, 3);
+      k.close[uid] = (k.close[uid] || 0) + cl;
+      cr.last = t;
+      cr.n++;
+      out.push(`${stage.icon} ` + fill(pick(c.lines[stage.key]), { kid: k.name, call: callOf(k, uid) }));
+      out.push(`　📈 ${gainText(gains)}｜亲密 +${cl}`);
+      if (Math.random() < 0.3) out.push(`　💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
+      saveKid(k);
+      did++;
+    });
+    if (!did) return '孩子们刚被照顾过：' + waits.join('、');
+    if (waits.length) out.push('⏳ 稍后再来：' + waits.join('、'));
+    return out;
+  }
+
+  function renameKid(uid, d, w) {
+    let k = null;
+    let newName = '';
+    const kids = kidsOf(d);
+    if (!kids.length) return '你还没有孩子呢。';
+    if (w.length >= 3) {
+      k = findKid(d, w[1]);
+      newName = w[2];
+      if (!k) return `没有找到叫「${w[1]}」的孩子。`;
+    } else if (w.length === 2) {
+      newName = w[1];
+      const unnamed = kids.filter((x) => !x.named);
+      k = kids.length === 1 ? kids[0] : unnamed.length === 1 ? unnamed[0] : null;
+      if (!k) return '你有好几个孩子，要给谁起名呢？用法：.宝宝 取名 旧名字 新名字';
+    } else return '用法：.宝宝 取名 新名字（只有一个孩子时）｜.宝宝 取名 旧名字 新名字';
+    if (k.parents.indexOf(uid) < 0) return '只有家长才能给孩子起名哦。';
+    if (strLen(newName) > 8) return '名字太长啦，8 个字以内吧。';
+    if (/^\d+$/.test(newName) || /[\[\]]/.test(newName) || RESERVED_NAMES.indexOf(newName) >= 0) return '这个名字不太行，换一个吧。';
+    if (kids.some((x) => x.id !== k.id && x.name === newName)) return '你已经有一个孩子叫这个名字了。';
+    const old = k.name;
+    k.name = newName;
+    k.named = true;
+    saveKid(k);
+    return `📛 ${old} 有了新名字：「${newName}」！\n💬 ${newName}：「${kidSay(k, uid, d.name)}」`;
+  }
+
+  function setCall(uid, d, w) {
+    if (!w[1]) return `你的孩子们现在叫你：${d.call || '（默认：怀孕的一方叫“妈妈”，另一方叫“爸爸”）'}\n想改的话：.宝宝 称呼 爸爸 ／ .宝宝 称呼 默认`;
+    if (w[1] === '默认') {
+      d.call = '';
+      saveUser(uid, d);
+      return '好的，称呼恢复默认（怀孕的一方叫“妈妈”，另一方叫“爸爸”）。';
+    }
+    if (strLen(w[1]) > 6 || /[\[\]]/.test(w[1])) return '称呼 6 个字以内吧。';
+    d.call = w[1];
+    saveUser(uid, d);
+    return `好的，以后孩子们都叫你「${w[1]}」。`;
+  }
+
+  defCmd(
+    ['宝宝', '孩子', '崽崽'],
+    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 @某人 看别人家的孩子',
+    (ctx, msg, cmdArgs) => {
+      const { uid, d } = getMe(ctx, msg);
+      const w = words(cmdArgs);
+      const sub = w[0] || '';
+      const tgt = firstTarget(ctx, cmdArgs);
+      const careKey = KID_CARE[sub] ? sub : KID_CARE_ALIAS[sub] || null;
+      if (careKey) return careKids(uid, d, careKey, w[1] || '');
+      if (sub === '取名' || sub === '改名' || sub === '起名') return renameKid(uid, d, w);
+      if (sub === '称呼') return setCall(uid, d, w);
+      if (sub === '帮助') return helpText();
+      if (tgt && tgt.userId !== uid) {
+        const T = targetData(tgt);
+        return kidList(T.uid, T.d, uid, d.name);
+      }
+      if (!sub) return kidList(uid, d, uid, d.name);
+      const k = findKid(d, sub);
+      if (!k) return `没有找到叫「${sub}」的孩子。发送 .宝宝 看看你的孩子们。`;
+      return kidDetail(k, uid, d);
+    },
+    { delegate: true }
+  );
+
+  // ======================= 群聊小动静 =======================
+  ext.onNotCommandReceived = (ctx, msg) => {
+    try {
+      if (ctx.isPrivate || !msg.groupId) return;
+      const cfg = getCfg();
+      if (!cfg.ambient || Math.random() * 1000 >= cfg.ambientChance) return;
+      const uid = msg.sender.userId;
+      if (!ext.storageGet('u_' + uid)) return;
+      const d = loadUser(uid);
+      const t = now();
+      if (d.amb && t - d.amb < cfg.ambientCdMin * MIN) return;
+      const name = nickOf(ctx, msg);
+      let text = '';
+      if (d.preg) {
+        const w = pregWeek(d.preg);
+        const pool = t >= d.preg.due ? AMBIENT_PREG.due : w < 16 ? AMBIENT_PREG.early : AMBIENT_PREG.later;
+        text = fill(pick(pool), { me: name, w: w });
+      } else if (d.kids.length) {
+        const young = kidsOf(d).filter((k) => kidAge(k) < ADULT_AGE);
+        if (!young.length) return;
+        const k = pick(young);
+        const st = stageOf(kidAge(k));
+        text = fill(pick(AMBIENT_KID[st.key]), { me: name, kid: k.name, call: callOf(k, uid) });
+      }
+      if (!text) return;
+      d.amb = t;
+      saveUser(uid, d);
+      seal.replyToSender(ctx, msg, text);
+    } catch (e) {
+      // 小动静出错不影响聊天
+    }
+  };
+})();
