@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.8.0
+// @version      2.9.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.8.0';
+  const VERSION = '2.9.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -509,13 +509,6 @@
     { min: 5, name: '心有灵犀', bonus: 0.05 },
     { min: 0, name: '初结同心', bonus: 0 },
   ];
-  const DUAL_OPENINGS = [
-    '🌙 月下竹林，{a} 与 {b} 相对而坐，掌心相抵，灵力在两人经脉间往复流转……',
-    '🏮 洞府里烛火摇曳，{a} 与 {b} 背靠背盘坐，呼吸渐渐同频……',
-    '🌸 桃花树下落英缤纷，{a} 与 {b} 十指相扣，阴阳二气交融调和……',
-    '🌊 灵泉边水声潺潺，{a} 与 {b} 共运一套周天，灵力如溪流汇入江河……',
-    '❄️ 雪落无声，{a} 与 {b} 共披一件大氅坐在崖边，两道灵力缠绕着升起……',
-  ];
   const DUAL_DECLINE = [
     '{b} 轻轻摇头：“今日心绪不宁，改日吧。”',
     '{b} 正忙着炼丹，头也不回：“等我这炉出了再说！”',
@@ -523,7 +516,6 @@
   ];
   const DUAL_MS = 10 * 60000; // 双修邀请有效期
   // ---- 道侣扩展：约会、同心结、大婚贺喜、纪念日、心意相通 ----
-  const DUAL_ROUTES = ['春水', '秋月', '星河']; // 双修时默念的周天路线（.双修 1/2/3）
   const TOKEN_MAX = 10; // 同心结最高等级
   const tokenCost = (lv) => 500 * Math.pow(2, lv); // 从 lv 升到 lv+1
   const WED_MS = 60 * 60000; // 大婚后多久内能贺喜
@@ -541,13 +533,6 @@
     { text: '{b} 在 {a} 打坐时偷偷往 TA 头发上插了一朵花，{a} 顶着花去了宗门大殿。', exp: 1 },
     { text: '两人路过一家算命摊，老道看了看他们：“三生石上，早有你们的名字。”', exp: 2 },
     { text: '{a} 练剑时一个失手削掉了 {b} 一缕头发。{b} 收起头发，说要编成同心结。', exp: 1.2 },
-  ];
-  const DUAL_EVENTS = [
-    '🦋 一只灵蝶落在两人相抵的掌心上，久久不肯飞走。',
-    '🌧️ 双修到一半下起了灵雨，两人谁也没动，任雨水打湿衣衫。',
-    '🐾 仙宠蹭进两人中间，硬是挤出了一个位置，然后舒服地睡着了。',
-    '🌈 灵力交融时，洞府上空隐隐浮现出一道七彩虹光。',
-    '🎐 风铃响了一声，两人同时睁眼，相视一笑，又闭上了眼睛。',
   ];
   function partnerOf(d) {
     if (!d.partner) return null;
@@ -1688,7 +1673,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (getConfig().speed / 100);
   }
   // ---- 法宝 ----
   function gearOf(d, slot) {
@@ -3248,7 +3233,7 @@
       const out = [
         `🎎 天地为证，日月为媒——${pd.name} 与 ${me.name} 结为道侣！`,
         '从此同修大道：一方修炼时，另一方分得 10% 修为；护法时成功率 +10%。',
-        '💞 一起 .双修 涨修为和默契，每天 .道侣 约会，还能一起升级 .道侣 信物（同心结）。',
+        '💞 一起 .双修（三重周天的合作小游戏）涨修为和默契，每天 .道侣 约会，还能一起升级 .道侣 信物（同心结）。',
       ];
       if (msg.groupId && !ctx.isPrivate) {
         const g = loadGroup(msg.groupId);
@@ -3303,14 +3288,215 @@
       `默契：【${lv.name}】${bond}${next ? `（${next.min} 成为【${next.name}】）` : '（已是最高）'}${lv.bonus ? `，双修收益 +${Math.round(lv.bonus * 100)}%` : ''}`,
       `🎗️ 同心结 Lv.${tl}${tl ? `：修炼 +${tl * 2}%、战力 +${tl}%` : ''}`,
       me.partner.dateDay === todayStr() ? '今天已经约会过了。' : '💑 今天还没约会：.道侣 约会',
-      '双修：.双修（可以默念一个数字 .双修 1~3，对方应邀时猜中就心意相通）',
+      `双修：.双修 [地点]（${Object.keys(DUAL_SPOTS).join('、')}），三重周天两人配合，圆满后修炼 +20% 两小时`,
     ].concat(ann);
   }, { delegate: true });
 
-  defCmd(['双修'], '和道侣一起双修：两人都获得大量修为，灵根五行相生时收益更高，越双修越默契。\n一方发送 .双修 [1~3] 发出邀请（数字是心里默念的周天路线），另一方 10 分钟内发送 .双修 1~3 应邀——猜中就心意相通，收益 ×1.4（有冷却，两人共用）。\n.双修 拒绝 —— 婉拒道侣的邀请', (ctx, msg, cmdArgs) => {
+  // ======================= 双修 · 三重周天 =======================
+  // 两人合作的小游戏：三重周天，每重先出一个事件，两人各自选 1 引气 / 2 守心 / 3 交融。
+  // 「灵力」决定收益，「心神」掉到 0 就走火。存在 dual_<两人 uid> 里，避免互相覆盖存档。
+  const DUAL_ROUNDS = 3;
+  const DUAL_ROUND_MS = 5 * 60000; // 每重多久不选就默认守心
+  const DUAL_IDLE_MS = 20 * 60000; // 整场多久没人理就自动收功
+  const DUAL_RESONANCE_MS = 2 * 3600000; // 圆满后的灵力共鸣（修炼 +20%）
+  const DUAL_PICKS = ['引气', '守心', '交融'];
+  const DUAL_SPOTS = {
+    洞府: { text: '🏮 洞府里烛火摇曳，{a} 与 {b} 背靠背盘坐，呼吸渐渐同频……', calm: 15, desc: '安稳：心神 +15' },
+    灵泉: { text: '🌊 灵泉边水声潺潺，{a} 与 {b} 共运一套周天，灵力如溪流汇入江河……', heat: 10, desc: '灵力起手 +10' },
+    桃林: { text: '🌸 桃花树下落英缤纷，{a} 与 {b} 十指相扣，阴阳二气交融调和……', bond: 1, desc: '浪漫：结束时默契额外 +1' },
+    雪崖: { text: '❄️ 雪落无声，{a} 与 {b} 共披一件大氅坐在崖边，两道灵力缠绕着升起……', mult: 1.25, calm: -10, desc: '险峻：灵力增长 ×1.25，心神 -10' },
+    竹林: { text: '🌙 月下竹林，{a} 与 {b} 相对而坐，掌心相抵，灵力在两人经脉间往复流转……', lucky: true, desc: '清幽：更容易遇到好事件' },
+  };
+  // 组合（两人的选择排好序）→ 灵力、心神变化
+  const DUAL_COMBO = {
+    '1-1': { heat: 25, calm: -20, text: '两股灵力同时狂涌——灵力暴走！' },
+    '1-2': { heat: 20, calm: 5, text: '一人引气、一人守心，阴阳调和！' },
+    '2-2': { heat: 8, calm: 10, text: '两人都在守心，稳是稳，就是慢了点。' },
+    '3-3': { heat: 24, calm: -12, text: '心意相通！两人的神识融为一体！', sync: true },
+    '1-3': { heat: 12, calm: -10, text: '一方冒进，一方想交融却扑了个空。' },
+    '2-3': { heat: 12, calm: 0, text: '一方想交融，另一方却缩回去守心，有点尴尬。' },
+  };
+  // 每重开头的事件：good = 竹林里更容易出；fx(S, combo, picks) 返回额外说明
+  const DUAL_EVENTS2 = [
+    { key: 'tide', good: true, name: '灵气潮汐', text: '天地灵气忽然翻涌——这一重引气的效果翻倍！', fx: (S, c, p) => { const n = p.filter((x) => x === 1).length; if (!n) return ''; S.heat += 12 * n; return `🌊 借潮汐之力，灵力额外 +${12 * n}`; } },
+    { key: 'demon', name: '心魔窥伺', text: '识海边缘有一双眼睛在偷看——这一重如果没人守心，心魔会趁虚而入。', fx: (S, c, p) => { if (p.indexOf(2) >= 0) return '🛡️ 有人守住了心神，心魔悻悻退去。'; S.calm -= 25; return '👹 没人守心，心魔钻了进来！心神 -25'; } },
+    { key: 'yin', name: '阴阳失衡', text: '两人的灵力一冷一热，这一重最好一人引气、一人守心。', fx: (S, c, p) => { if (c === '1-2') { S.heat += 15; return '☯️ 阴阳归位，灵力额外 +15'; } S.calm -= 10; return '☯️ 阴阳没调过来，心神 -10'; } },
+    { key: 'sync', good: true, name: '灵犀一点', text: '一缕灵光在两人之间闪烁——这一重如果都选交融，会有奇效。', fx: (S, c) => { if (c !== '3-3') return ''; S.heat += 20; return '✨ 灵犀相照，灵力额外 +20'; } },
+    { key: 'storm', name: '雷雨交加', text: '洞外雷声滚滚——敢不敢一起引雷入体？', fx: (S, c) => { if (c === '1-1') { S.heat += 20; S.calm += 10; return '⚡ 借雷势淬体！灵力额外 +20，暴走也被雷压住了（心神 +10）'; } S.calm -= 5; return '⚡ 雷声扰人，心神 -5'; } },
+    { key: 'pet', name: '仙宠捣乱', text: '仙宠嗅着灵气凑了过来，在两人中间转来转去……', fx: (S, c, p) => { S.heat += 5; if (p.indexOf(2) >= 0) return '🐾 守心的那位顺手摸了摸它，它心满意足地趴下了。灵力 +5'; S.calm -= 8; return '🐾 没人理它，它干脆跳到了两人腿上。灵力 +5，心神 -8'; } },
+    { key: 'visit', name: '不速之客', text: '洞府外传来脚步声，好像有人要推门进来……', fx: (S, c) => { if (c === '2-2') return '🚪 两人纹丝不动，来人以为没人，又走了。'; S.calm -= 12; return `🙈 ${S.visitor} 推门进来，愣了三秒，默默把门关上了。心神 -12`; } },
+    { key: 'calm', good: true, name: '风平浪静', text: '四下寂静，只有彼此的呼吸声。', fx: () => '' },
+    { key: 'moon', good: true, name: '月华如水', text: '一束月光正好照在两人身上，心神格外安宁。', fx: (S) => { S.calm += 10; return '🌙 月华洗过经脉，心神 +10'; } },
+  ];
+  function dualKey(a, b) {
+    return 'dual_' + [a, b].sort().join('_');
+  }
+  function loadDual(a, b) {
+    let S = null;
+    try {
+      S = JSON.parse(ext.storageGet(dualKey(a, b)) || 'null');
+    } catch (e) {
+      S = null;
+    }
+    return S && !S.done ? S : null;
+  }
+  function saveDual(S) {
+    ext.storageSet(dualKey(S.a, S.b), JSON.stringify(S));
+  }
+  function dualPickEvent(S) {
+    const pool = DUAL_SPOTS[S.spot].lucky ? DUAL_EVENTS2.concat(DUAL_EVENTS2.filter((e) => e.good)) : DUAL_EVENTS2;
+    S.ev = pick(pool).key;
+    S.pick = {};
+    S.rts = now();
+  }
+  function dualHeader(S) {
+    const E = DUAL_EVENTS2.filter((e) => e.key === S.ev)[0];
+    return [
+      `🌀 第 ${S.round}/${DUAL_ROUNDS} 重周天　灵力 ${bar(Math.min(S.heat, 100), 100)} ${S.heat}　心神 ${bar(S.calm, 100)} ${S.calm}`,
+      `【${E.name}】${E.text}`,
+      `${S.an} 和 ${S.bn} 各自选择：.双修 1 引气（灵力大涨、耗心神）　2 守心（稳住心神）　3 交融（两人都选才有奇效）`,
+      '（可以商量，也可以赌默契；5 分钟内没选的人默认守心）',
+    ];
+  }
+  // 结算一重；返回播报
+  function dualResolve(S) {
+    const pa = S.pick[S.a] || 2;
+    const pb = S.pick[S.b] || 2;
+    const lazy = [S.pick[S.a] ? '' : S.an, S.pick[S.b] ? '' : S.bn].filter((x) => x);
+    const combo = [pa, pb].sort().join('-');
+    const C = DUAL_COMBO[combo];
+    const sp = DUAL_SPOTS[S.spot];
+    const lines = [];
+    if (lazy.length) lines.push(`（${lazy.join('、')} 发了会儿呆，默认守心）`);
+    lines.push(`${S.an} 选了「${DUAL_PICKS[pa - 1]}」，${S.bn} 选了「${DUAL_PICKS[pb - 1]}」——${C.text}`);
+    const h0 = S.heat;
+    const c0 = S.calm;
+    S.heat += Math.round(C.heat * (sp.mult || 1));
+    S.calm += C.calm;
+    if (C.sync) S.sync++;
+    const E = DUAL_EVENTS2.filter((e) => e.key === S.ev)[0];
+    const fx = E.fx(S, combo, [pa, pb]);
+    if (fx) lines.push(fx);
+    S.heat = clamp(S.heat, 0, 150);
+    S.calm = clamp(S.calm, 0, 100);
+    lines.push(`灵力 ${S.heat - h0 >= 0 ? '+' : ''}${S.heat - h0}　心神 ${S.calm - c0 >= 0 ? '+' : ''}${S.calm - c0}`);
+    S.round++;
+    return lines;
+  }
+  const DUAL_GRADES = [
+    { min: 100, name: '圆满', text: '两人周身灵光大盛，经脉里的灵力像潮水一样来回奔涌——双修圆满！' },
+    { min: 65, name: '上品', text: '灵力交融得恰到好处，两人睁开眼时，眼底都带着笑意。' },
+    { min: 35, name: '中品', text: '一番周天下来，灵力运转顺畅了不少。' },
+    { min: 0, name: '下品', text: '这一次不太顺利，好在两人都没受伤。' },
+  ];
+  // 收功：发修为、默契、共鸣
+  function dualSettle(S, U, reason) {
+    S.done = true;
+    saveDual(S);
+    const A = { n: S.an, d: U.get(S.a) };
+    const B = { n: S.bn, d: U.get(S.b) };
+    const lines = [];
+    const zou = S.calm <= 0;
+    if (reason) lines.push(reason);
+    const grade = zou ? null : DUAL_GRADES.filter((g) => S.heat >= g.min && (g.name !== '圆满' || S.calm >= 40))[0] || DUAL_GRADES[3];
+    if (zou) lines.push('💥 心神失守，两人的灵力在经脉里乱窜——走火了！只好强行收功，各自受伤 30 分钟。');
+    else lines.push(`🏵️ 双修【${grade.name}】：${grade.text}`);
+    const h = dualHarmony(A.n, A.d, B.n, B.d);
+    lines.push(h.text);
+    const bond0 = Math.max((A.d.partner && A.d.partner.bond) || 0, (B.d.partner && B.d.partner.bond) || 0);
+    const lvl0 = bondLevel(bond0);
+    let mult = h.mult * (1 + lvl0.bonus) * (zou ? 0.5 : 1);
+    if (buffActive(A.d, 'taohua') || buffActive(B.d, 'taohua')) {
+      mult *= 1.5;
+      lines.push('🌺 桃花朵朵，情意正浓（×1.5）');
+    }
+    const base = 1.5 + Math.min(S.heat, 120) / 40;
+    const gains = [];
+    const notes = [];
+    [A, B].forEach((X) => {
+      const Y = X === A ? B : A;
+      const carry = Math.min(2, 1 + 0.25 * Math.max(0, Y.d.realm - X.d.realm));
+      const res = addExp(X.d, baseGain(X.d.realm) * rootMult(X.d) * base * mult * carry * rand(0.9, 1.1));
+      if (res.gained === 0 && res.capped) gains.push(`${X.n} 修为已满（瓶颈中，该 .突破 了）`);
+      else {
+        gains.push(`${X.n} 修为 +${res.gained}${carry > 1 ? `（被道侣带飞 ×${carry}）` : ''}`);
+        expNotes(res, X.d).forEach((s) => notes.push(`${X.n}：${s}`));
+      }
+      X.d.st.dual++;
+      if (zou) injure(X.d, 30);
+      else if (grade.name !== '下品' && isInjured(X.d)) {
+        X.d.injuredUntil = 0;
+        notes.push(`🩹 ${X.n} 的伤在灵力交融中痊愈了。`);
+      }
+      if (grade && grade.name === '圆满') X.d.dualBuff = now() + DUAL_RESONANCE_MS;
+      if (S.sync) cnt(X.d, 'sync', S.sync);
+    });
+    lines.push('💞 ' + gains.join('，'));
+    lines.push(...notes);
+    if (grade && grade.name === '圆满') lines.push(`🔆 灵力共鸣：接下来 2 小时，两人修炼速度 +20%！`);
+    if (!A.d.partner || !B.d.partner) return lines;
+    const add = zou ? 0 : 1 + (grade.name === '上品' ? 1 : grade.name === '圆满' ? 2 : 0) + (DUAL_SPOTS[S.spot].bond || 0) + (S.sync >= 2 ? 1 : 0);
+    const bond = bond0 + add;
+    bothPartner(A.d, B.d, (x) => {
+      x.bond = bond;
+      x.sync = (x.sync || 0) + S.sync;
+    });
+    const lvl1 = bondLevel(bond);
+    if (add) lines.push(lvl1.name !== lvl0.name ? `🎊 默契提升！你们成为了【${lvl1.name}】，今后双修收益 +${Math.round(lvl1.bonus * 100)}%` : `💗 默契 +${add}（${bondText(A.d.partner)}）`);
+    if (S.helpers.length) lines.push(`🙏 感谢 ${S.helpers.map((x) => x.n).join('、')} 在外面${S.helpers.length > 1 ? '帮忙' : '帮忙'}。`);
+    lines.push(bondAdd(S.a, A.d, S.b, B.d, zou ? 1 : 5));
+    return lines;
+  }
+  // 检查超时：整场太久没动就收功，单重超时就按守心结算。返回播报（没事返回空数组）
+  function dualTick(S, U) {
+    const out = [];
+    if (now() - S.ts > DUAL_IDLE_MS) return dualSettle(S, U, '⌛ 两人都没动静，双修自动收功了。');
+    while (S.round <= DUAL_ROUNDS && now() - S.rts > DUAL_ROUND_MS && S.calm > 0) {
+      out.push(...dualResolve(S));
+      if (S.round <= DUAL_ROUNDS && S.calm > 0) dualPickEvent(S);
+    }
+    if (S.round > DUAL_ROUNDS || S.calm <= 0) return out.concat(dualSettle(S, U, ''));
+    return out;
+  }
+  // 群里正在进行的双修（给围观群众用）
+  function groupDual(gid) {
+    if (!gid) return null;
+    const g = loadGroup(gid);
+    if (!g.dualNow) return null;
+    const S = loadDual(g.dualNow[0], g.dualNow[1]);
+    return S && now() - S.ts < DUAL_IDLE_MS ? S : null;
+  }
+
+  defCmd(['双修'], `和道侣一起双修：三重周天的合作小游戏，两人配合得越好收益越高，越双修越默契。\n.双修 [地点] —— 邀请道侣（地点：${Object.keys(DUAL_SPOTS).join('、')}，不写就随缘）\n道侣发送 .双修 应邀后，每一重两人各自 .双修 1 引气 / 2 守心 / 3 交融\n.双修 —— 看进度　.双修 收功 —— 提前结束\n.双修 拒绝 —— 婉拒邀请\n别人在双修时：.双修 护法（心神 +10）/ .双修 起哄（灵力 +8、心神 -8）`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
+    const a1 = cmdArgs.getArgN(1);
+    const t = now();
+    // ---- 围观群众 ----
+    if (a1 === '护法' || a1 === '起哄') {
+      const S = groupDual(msg.groupId);
+      if (!S) return '群里现在没有人在双修。';
+      if (S.a === P.uid || S.b === P.uid) return '你自己就在双修呢！';
+      if (S.helpers.some((x) => x.u === P.uid)) return '你已经出过手了，剩下的交给他们俩吧。';
+      if (S.helpers.length >= 4) return '洞府外面已经挤满了人，你只能远远地看着。';
+      const U = userCache({ [P.uid]: me });
+      const lines = [];
+      if (a1 === '护法') {
+        S.calm = clamp(S.calm + 10, 0, 100);
+        lines.push(`🛡️ ${me.name} 在洞府外为 ${S.an} 和 ${S.bn} 护法，替他们挡住了外面的嘈杂。心神 +10（现在 ${S.calm}）`);
+      } else {
+        S.heat += 8;
+        S.calm = clamp(S.calm - 8, 0, 100);
+        lines.push(`📣 ${me.name} 在洞府外${pick(['大喊“在一起！在一起！”', '敲锣打鼓', '放了一串鞭炮', '扒着门缝偷看，还吹了声口哨'])}——${S.an} 和 ${S.bn} 脸一红，灵力乱涌。灵力 +8，心神 -8`);
+      }
+      S.helpers.push({ u: P.uid, n: me.name });
+      lines.push(bondAdd(P.uid, me, S.a, U.get(S.a), 1), bondAdd(P.uid, me, S.b, U.get(S.b), 1));
+      if (S.calm <= 0) lines.push(...dualSettle(S, U, ''));
+      else saveDual(S);
+      U.saveAll();
+      return lines;
+    }
     if (!me.partner) return '双修要和道侣一起才行。先发送 .道侣 @某人 递上一枝桃花吧。';
     const pid = me.partner.uid;
     const pd = loadUser(pid);
@@ -3319,15 +3505,58 @@
       saveUser(P.uid, me);
       return '你们的道侣契约似乎已经断了……';
     }
-    const t = now();
+    // ---- 进行中的双修 ----
+    let S = loadDual(P.uid, pid);
+    if (S) {
+      const U = userCache({ [P.uid]: me, [pid]: pd });
+      const out = dualTick(S, U);
+      if (S.done) {
+        U.saveAll();
+        return out;
+      }
+      if (a1 === '收功') {
+        out.push(...dualSettle(S, U, `🧘 ${me.name} 提前收功了。（走到第 ${S.round - 1}/${DUAL_ROUNDS} 重）`));
+        U.saveAll();
+        return out;
+      }
+      if (/^[123]$/.test(a1)) {
+        if (S.pick[P.uid]) {
+          saveDual(S);
+          return out.concat([`你这一重已经选好了，等 ${P.uid === S.a ? S.bn : S.an} 吧。`]);
+        }
+        S.pick[P.uid] = parseInt(a1, 10);
+        S.ts = t;
+        const other = P.uid === S.a ? S.b : S.a;
+        if (!S.pick[other]) {
+          saveDual(S);
+          return out.concat([`🤫 ${me.name} 已经选好了，等 ${P.uid === S.a ? S.bn : S.an} 出手……`]);
+        }
+        out.push(...dualResolve(S));
+        if (S.round > DUAL_ROUNDS || S.calm <= 0) {
+          out.push(...dualSettle(S, U, ''));
+          U.saveAll();
+          return out;
+        }
+        dualPickEvent(S);
+        saveDual(S);
+        U.saveAll();
+        return out.concat([''], dualHeader(S));
+      }
+      saveDual(S);
+      U.saveAll();
+      const waiting = [S.a, S.b].filter((u) => !S.pick[u]).map((u) => (u === S.a ? S.an : S.bn));
+      return out.concat(dualHeader(S), [`还在等：${waiting.join('、')}`]);
+    }
+    // ---- 邀请 / 应邀 ----
     const invited = !!(me.dualInvite && me.dualInvite.uid === pid && t - me.dualInvite.ts < DUAL_MS);
-    const a1 = cmdArgs.getArgN(1);
-    const route = /^[123]$/.test(a1) ? parseInt(a1, 10) : 0;
     if (a1 === '拒绝') {
       if (!invited) return `${pd.name} 现在没有邀你双修。`;
       me.dualInvite = null;
       saveUser(P.uid, me);
       return '🍃 ' + fill(pick(DUAL_DECLINE), { b: me.name }) + `（${pd.name} 的邀约落空了）`;
+    }
+    if (/^[123]$/.test(a1) || a1 === '收功') {
+      if (!invited) return '现在没有在双修。发送 .双修 [地点] 邀请道侣吧。';
     }
     const busy = busyText(me);
     if (busy) return busy;
@@ -3335,92 +3564,33 @@
     const cd = getConfig().cdDual * 60000;
     const last = Math.max(me.lastDual || 0, pd.lastDual || 0);
     if (t - last < cd) return `你们刚双修过，体内灵力还未平复。${fmtDur(cd - (t - last))}后再来吧。`;
-
     if (!invited) {
       if (pd.dualInvite && pd.dualInvite.uid === P.uid && t - pd.dualInvite.ts < DUAL_MS) {
         return `已经邀请过 ${pd.name} 了，耐心等对方回应吧。（还剩 ${fmtDur(DUAL_MS - (t - pd.dualInvite.ts))}）`;
       }
-      pd.dualInvite = { uid: P.uid, ts: t, route: route || randInt(1, 3), chosen: !!route };
+      const spot = DUAL_SPOTS[a1] ? a1 : pick(Object.keys(DUAL_SPOTS));
+      pd.dualInvite = { uid: P.uid, ts: t, spot: spot };
       saveUser(pid, pd);
-      return `🌸 ${me.name} 向道侣 ${pd.name} 发出双修之邀：“今日灵气正好，可愿与我共参大道？”${route ? `\n（${me.name} 已在心中默念了一条周天路线……）` : ''}\n${pd.name} 发送 .双修 1 / 2 / 3（${DUAL_ROUTES.map((x, i) => `${i + 1}.${x}`).join(' ')}）应邀——猜中对方默念的路线就心意相通！或 .双修 拒绝（10 分钟内有效）。`;
+      return `🌸 ${me.name} 向道侣 ${pd.name} 发出双修之邀：“去${spot}吧，今日灵气正好。”（${DUAL_SPOTS[spot].desc}）\n${pd.name} 发送 .双修 应邀，或 .双修 拒绝（10 分钟内有效）。`;
     }
-
-    // —— 应邀，开始双修 ——
+    // 应邀：开始三重周天
     const inv = me.dualInvite;
     me.dualInvite = null;
     me.lastDual = t;
     pd.lastDual = t;
-    const A = { n: pd.name, d: pd }; // 邀请方
-    const B = { n: me.name, d: me }; // 应邀方
-    const lines = [fill(pick(DUAL_OPENINGS), { a: A.n, b: B.n })];
-    const h = dualHarmony(A.n, A.d, B.n, B.d);
-    lines.push(h.text);
-    const bond0 = Math.max(me.partner.bond || 0, pd.partner.bond || 0);
-    const lvl0 = bondLevel(bond0);
-    let mult = h.mult * (1 + lvl0.bonus);
-    const guess = route || randInt(1, 3);
-    const sync = guess === (inv.route || 0);
-    if (sync) {
-      mult *= 1.4;
-      lines.push(`🎐 心意相通！两人默念的都是「${DUAL_ROUTES[guess - 1]}」周天，灵力一碰就融在了一起（×1.4，默契额外 +1）`);
-    } else if (inv.chosen || route) lines.push(`🎐 ${A.n} 默念的是「${DUAL_ROUTES[(inv.route || 1) - 1]}」，${B.n} 选的却是「${DUAL_ROUTES[guess - 1]}」……差一点点。`);
-    if (buffActive(me, 'taohua') || buffActive(pd, 'taohua')) {
-      mult *= 1.5;
-      lines.push('🌺 桃花朵朵，情意正浓（×1.5）');
+    const spot = DUAL_SPOTS[inv.spot] ? inv.spot : '洞府';
+    const sp = DUAL_SPOTS[spot];
+    S = { a: pid, b: P.uid, an: pd.name, bn: me.name, spot: spot, round: 1, heat: sp.heat || 0, calm: clamp(70 + (sp.calm || 0), 0, 100), sync: 0, helpers: [], ts: t, rts: t, pick: {}, ev: '', visitor: randomOther(msg, P.uid, [pid]) };
+    dualPickEvent(S);
+    saveDual(S);
+    if (msg.groupId && !ctx.isPrivate) {
+      const g = loadGroup(msg.groupId);
+      g.dualNow = [S.a, S.b];
+      saveGroup(msg.groupId, g);
     }
-    const roll = Math.random() * 100;
-    if (roll < 8) {
-      mult *= 2;
-      lines.push('✨ 两人灵力共鸣，竟双双顿悟！（×2）');
-    } else if (roll < 13) {
-      mult *= 0.5;
-      lines.push('👹 修炼到紧要关头，心魔趁虚而入，两人只好草草收功。（×0.5）');
-    } else if (roll < 22) {
-      lines.push(`🙈 ${randomOther(msg, P.uid, [pid])} 恰好推门进来，看见两人掌心相抵、闭目凝神，愣了三秒，默默把门关上了。`);
-    } else if (roll < 40) {
-      lines.push(pick(DUAL_EVENTS));
-    }
-    if (isInjured(me) || isInjured(pd)) {
-      me.injuredUntil = 0;
-      pd.injuredUntil = 0;
-      lines.push('🩹 灵力交融之间，两人身上的伤都痊愈了。');
-    }
-    // 各自按自己的境界得修为；境界低的一方被带飞
-    const gains = [];
-    const notes = [];
-    [A, B].forEach((X) => {
-      const Y = X === A ? B : A;
-      const carry = Math.min(2, 1 + 0.25 * Math.max(0, Y.d.realm - X.d.realm));
-      const res = addExp(X.d, baseGain(X.d.realm) * rootMult(X.d) * 2.5 * mult * carry * rand(0.9, 1.1));
-      if (res.gained === 0 && res.capped) {
-        gains.push(`${X.n} 修为已满（瓶颈中，该 .突破 了）`);
-      } else {
-        gains.push(`${X.n} 修为 +${res.gained}${carry > 1 ? `（被道侣带飞 ×${carry}）` : ''}`);
-        expNotes(res, X.d).forEach((s) => notes.push(`${X.n}：${s}`));
-      }
-      X.d.st.dual++;
-    });
-    lines.push('💞 ' + gains.join('，'));
-    lines.push(...notes);
-    // 默契
-    const bond = bond0 + (sync ? 2 : 1);
-    me.partner.bond = bond;
-    pd.partner.bond = bond;
-    if (sync) {
-      bothPartner(me, pd, (x) => (x.sync = (x.sync || 0) + 1));
-      cnt(me, 'sync');
-      cnt(pd, 'sync');
-    }
-    const lvl1 = bondLevel(bond);
-    lines.push(
-      lvl1.name !== lvl0.name
-        ? `🎊 默契提升！你们成为了【${lvl1.name}】，今后双修收益 +${Math.round(lvl1.bonus * 100)}%`
-        : `💗 默契 +${sync ? 2 : 1}（${bondText(me.partner)}）`,
-    );
-    lines.push(bondAdd(P.uid, me, pid, pd, 5));
     saveUser(P.uid, me);
     saveUser(pid, pd);
-    return lines;
+    return [fill(sp.text, { a: S.an, b: S.bn }), `（${spot}：${sp.desc}。群友可以 .双修 护法 或 .双修 起哄）`, ''].concat(dualHeader(S));
   });
 
   defCmd(['传功'], '境界更高的道友把自己的修为传给群友（每天一次，有损耗）。\n.传功 @某人', (ctx, msg, cmdArgs) => {
@@ -8709,11 +8879,14 @@
           '· 💑 .道侣 约会：每天一次，随机约会事件，两人都得修为，默契 +1；.赠送 东西给道侣每天也能 +1 默契',
           `· 🎗️ .道侣 信物：两人共用的同心结，每级让两人修炼 +2%、战力 +1%，最高 ${TOKEN_MAX} 级；.道侣 信物 升级，花 500×2^等级 灵石，谁出都行`,
           '· 💐 纪念日：结缘第 7、30、100、365 天以及每满 100 天，.日常 或 .道侣 时领纪念礼物',
-          '· 🎐 心意相通：邀请时 .双修 1~3 默念一条周天路线（春水/秋月/星河），对方应邀时也 .双修 1~3，猜中了收益 ×1.4、默契多 +1',
           '· 道侣福利：你打坐、闭关时道侣分得 10% 修为（「桃花朵朵」时 20%）；给道侣护法 +10%',
-          `· .双修：一方发 .双修 邀请，另一方 10 分钟内也发 .双修 就开始；冷却 ${cfg.cdDual} 分钟，两人共用`,
-          '· 每人得到约 2.5 次打坐的修为，再看两人主属性：相生 ×1.5（金生水、水生木、木生火、火生土、土生金）、同属性 ×1.3、相克 ×0.85',
-          '· 境界低的一方每差一个大境界 +25%（最多 ×2）；8% 双双顿悟（×2），5% 心魔打扰（×0.5）；有人受伤会一起治好',
+          `· .双修 [地点] 邀请，道侣 10 分钟内 .双修 应邀；冷却 ${cfg.cdDual} 分钟，两人共用。地点：` + Object.keys(DUAL_SPOTS).map((k) => `${k}（${DUAL_SPOTS[k].desc}）`).join('、'),
+          `· 🌀 三重周天：每一重先出一个事件（灵气潮汐、心魔窥伺、阴阳失衡、灵犀一点、雷雨交加……），两人各自 .双修 1 引气 / 2 守心 / 3 交融，${DUAL_ROUND_MS / 60000} 分钟不选默认守心`,
+          '· 组合：引气+守心 = 阴阳调和（灵力 +20、心神 +5）；都交融 = 心意相通（+24、-12）；都引气 = 暴走（+25、-20）；都守心 = 稳（+8、+10）；交融扑空 = +12',
+          '· 心神从 70 起步，掉到 0 就走火：收益减半、两人受伤 30 分钟。.双修 收功 可以提前结束',
+          '· 收益 ≈ (1.5 + 灵力÷40) 次打坐的修为，再乘五行（相生 ×1.5、同属性 ×1.3、相克 ×0.85）、默契加成、带飞（低境界每差一个大境界 +25%，最多 ×2）',
+          '· 品级：灵力 35 中品、65 上品、100 且心神 ≥40 圆满。上品默契 +2、圆满 +3，还会获得 2 小时「灵力共鸣」（修炼 +20%）；中品以上顺便治好伤',
+          '· 群友在旁边：.双修 护法（心神 +10）或 .双修 起哄（灵力 +8、心神 -8），每场每人一次、最多 4 人',
           '· 默契等级（双修、约会、送礼、贺喜都会涨）：' + BOND_LEVELS.slice().reverse().map((b) => `${b.name}${b.min ? ` ${b.min}` : ''}${b.bonus ? ` +${pct(b.bonus * 100)}%` : ''}`).join(' → '),
           '· .传功 @某人：大境界比对方高才行，每天一次，消耗你约 2 次打坐的修为，对方得到其中 60%',
           '· .赠送 @某人 物品/灵石 数量：直接送东西',
@@ -9006,7 +9179,7 @@
         '💞 社交',
         '.道侣 @某人 —— 递桃花（.道侣 同意/拒绝/解除 确认）',
         '.道侣 约会 / 信物 [升级] / 贺喜 —— 每日约会、同心结、喜宴吃喜糖',
-        '.双修 [1~3] —— 邀道侣双修，对方 .双修 1~3 应邀，猜中默念的路线就心意相通（.双修 拒绝）',
+        '.双修 [地点] —— 邀道侣双修；开始后每重两人各选 .双修 1 引气 / 2 守心 / 3 交融（群友可以 .双修 护法 / 起哄）',
         '.传功 @某人 —— 高境界给低境界传修为（每天一次）',
         '.赠送 @某人 物品/灵石 数量',
       ],
