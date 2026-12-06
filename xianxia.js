@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.11.0';
+  const VERSION = '2.12.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -482,7 +482,28 @@
     { key: 'taohua', name: '桃花朵朵', desc: '道侣同修分享的修为翻倍（10% → 20%）', w: 7 },
     { key: 'pingping', name: '诸事平平', desc: '没什么特别的，平平淡淡才是真', w: 15 },
     { key: 'shuini', name: '水逆', desc: '打坐、闭关修为 -20%，但突破成功率 +5%（塞翁失马）', w: 8 },
+    { key: 'dengta', name: '登高望远', desc: '今天在镇妖塔里战力 +20%', w: 7 },
+    { key: 'xunbao', name: '寻宝鼠运', desc: '今天副本（含扫荡）掉落概率 +25%', w: 7 },
+    { key: 'lieyao', name: '猎妖吉日', desc: '今天更容易撞见猎妖令妖兽，你的赏金翻倍', w: 7 },
+    { key: 'yuyue', name: '鱼跃龙门', desc: '今天钓到稀有以上灵鱼的概率 ×2.5', w: 7 },
+    { key: 'fengshou', name: '五谷丰登', desc: '今天收获作物产量 +50%', w: 7 },
+    { key: 'tili', name: '神清气爽', desc: '体力立刻回满', w: 7 },
+    { key: 'hengcai', name: '天降横财', desc: '路边捡到一大笔灵石', w: 7 },
   ];
+  // 一抽到就生效的机缘（体力回满、横财），返回播报
+  function buffNow(d, b) {
+    if (b.key === 'tili') {
+      getStamina(d);
+      d.stamina = Math.max(d.stamina, STAMINA_MAX);
+      return `💪 浑身轻快，体力回满了！（${d.stamina}/${STAMINA_MAX}）`;
+    }
+    if (b.key === 'hengcai') {
+      const v = randInt(30, 60) * (d.realm + 1);
+      d.stones += v;
+      return `💰 走路踢到一个鼓鼓囊囊的钱袋：灵石 +${v}`;
+    }
+    return '';
+  }
   const YI = ['打坐', '闭关', '炼丹', '历练', '护法', '逛坊市', '结交道友', '早睡', '喝茶论道', '喂灵兽'];
   const JI = ['打劫', '进赌坊', '熬夜修炼', '惹熊', '炸炉', '和魔修讲道理', '乱吃丹药', '立 flag', '渡劫时摸鱼', '靠近悬崖'];
 
@@ -662,6 +683,13 @@
     { text: '雷云中坠下一截焦黑的雷击木，上面还有电光跳动。', reward: { items: { 避雷符: 1 } } },
     { text: '地底传来一阵轰鸣，一枚古朴的丹药从裂缝中滚了出来。', reward: { items: { 破境丹: 1 } } },
     { text: '一个木头傀儡迈着小短腿跑了过来，似乎在找新主人。', reward: { items: { 替身傀儡: 1 } } },
+    { text: '炼器坊的学徒搬家，一箱强化石从车上颠了下来，滚得满地都是。', reward: { items: { 强化石: 3 } } },
+    { text: '天边传来一声妖兽的哀嚎，一枚还带着余温的妖丹落进了群里。', reward: { items: { 妖丹: 1 } } },
+    { text: '一个挑担子的货郎打了个喷嚏，两枚回元丹从担子里蹦了出来。', reward: { items: { 回元丹: 2 } } },
+    { text: '灵田边的老农笑眯眯地递过来一篮子东西：“新摘的，尝尝！”', reward: { items: { 月光菇: 2, 灵米: 5 } } },
+    { text: '一阵清风吹开了群里的迷雾，一位道友顿时觉得灵台清明——', reward: { exp: 8 } },
+    { text: '一只金蟾蹲在群里“呱”了一声，吐出一串铜钱般的灵石。', reward: { stones: [60, 120] } },
+    { text: '镇妖塔顶闪过一道金光，一块塔砖掉了下来——砖缝里嵌着几颗晶石。', reward: { items: { 强化石: 2, 回春丹: 1 } } },
   ];
   const BOSSES = [
     { name: '赤焰妖狼', intro: '一头浑身燃着烈焰的巨狼从山林中窜出，眼冒凶光！', atk: '赤焰妖狼一口火焰喷来' },
@@ -1690,7 +1718,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (1 + haremBonus(d)) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (getConfig().speed / 100);
   }
   // ---- 法宝 ----
   function gearOf(d, slot) {
@@ -3177,6 +3205,7 @@
     const td = T.td;
     const t = now();
     if (td.retreatStart) return `${td.name} 正在闭关，洞府禁制森严，无从下手。`;
+    if (td.peaceUntil > t) return `${td.name} 的洞府门口挂着一块大大的免战牌，你犹豫了一下，没敢动手。（还有 ${fmtDur(td.peaceUntil - t)}）`;
     if (td.robShield > t) return `${td.name} 刚被打劫过，正警惕着呢。（${fmtDur(td.robShield - t)}后再说吧）`;
     if (td.stones < 10) return `${td.name} 穷得叮当响，储物袋里只有半块干粮。你不忍心下手。`;
     const cd = getConfig().cdRob * 60000;
@@ -4107,7 +4136,7 @@
       const roll = Math.random() * 100;
       const at = (i) => ((ev.slice(0, i + 1).reduce((a, b) => a + b, 0)) * 100) / sum;
       const sec = nm === '宝藏' ? 9 : 3;
-      if (hunters.length && Math.random() < WANTED_CHANCE) {
+      if (hunters.length && Math.random() < WANTED_CHANCE * (hunters.some((m) => buffActive(m.d, 'lieyao')) ? 2 : 1)) {
         wanted = true;
         const S = rec * (0.85 + 0.12 * f) * scale * (dg.mobMult || 1) * nmS * 1.5;
         dmg = hit(26, S);
@@ -4179,7 +4208,7 @@
     }
     if (wanted) {
       hunters.forEach((m) => {
-        const v = 50 * (dg.tier + 1);
+        const v = 50 * (dg.tier + 1) * (buffActive(m.d, 'lieyao') ? 2 : 1);
         addLoot(run, m.uid, '灵石', v);
         addLoot(run, m.uid, '强化石', 2);
         const dan = Math.random() < 0.35;
@@ -4193,7 +4222,7 @@
       const table = isBoss ? dg.bossDrops : dg.drops;
       const nmD = nm ? NM_DROP * (nm === '贪婪' ? 1.3 : 1) : 1;
       members.forEach((m) => {
-        const got = rollDrops(table, f, dropMult * nmD * (dg.dropMult || 1) * (1 + relicVal(m.d, 'drop') / 100));
+        const got = rollDrops(table, f, dropMult * nmD * (dg.dropMult || 1) * (1 + relicVal(m.d, 'drop') / 100) * (buffActive(m.d, 'xunbao') ? 1.25 : 1));
         got['灵石'] = Math.round(randInt(3, 8) * (dg.tier + 1) * (isBoss ? 4 : secret ? 3 : 1) * (nm ? 2 : 1) * (1 + relicVal(m.d, 'stones') / 100));
         Object.keys(got).forEach((k) => addLoot(run, m.uid, k, got[k]));
         lines.push(`📦 ${n > 1 ? m.d.name + '：' : ''}${lootText(got)}`);
@@ -4512,7 +4541,7 @@
     const add = (loot) => Object.keys(loot).forEach((k) => (got[k] = (got[k] || 0) + loot[k]));
     const ev = dg.ev || [64, 12, 12, 12];
     const sum = ev[0] + ev[1] + ev[2] + ev[3];
-    const dm = (dg.dropMult || 1) * (1 + relicVal(d, 'drop') / 100);
+    const dm = (dg.dropMult || 1) * (1 + relicVal(d, 'drop') / 100) * (buffActive(d, 'xunbao') ? 1.25 : 1);
     const sm = 1 + relicVal(d, 'stones') / 100;
     for (let f = 1; f < FLOORS; f++) {
       const r = Math.random() * sum;
@@ -4662,12 +4691,15 @@
     if (T.last && T.last.wk === wk) return T.last.best || 0;
     return 0;
   }
+  function towerCap(T) {
+    return TOWER_DAILY + (T.bonus === todayStr() ? 1 : 0);
+  }
   function towerS(f) {
     return 35 * Math.pow(1.15, f - 1);
   }
   function towerPow(d, C, boss) {
     const b = C.bl;
-    let p = power(d) * (1 + relicVal(d, 'tower') / 100);
+    let p = power(d) * (1 + relicVal(d, 'tower') / 100) * (buffActive(d, 'dengta') ? 1.2 : 1);
     p *= 1 + 0.15 * (b.kuang || 0);
     p *= 1 + 0.3 * (b.ji || 0);
     if (b.bei && C.hp < 40) p *= 1.4;
@@ -4823,7 +4855,7 @@
       out.push(...towerEnd(me, T, 'expire'));
       if (!a) {
         saveUser(P.uid, me);
-        return out.concat([`（今天还能登塔 ${Math.max(0, TOWER_DAILY - T.n)} 次）`]);
+        return out.concat([`（今天还能登塔 ${Math.max(0, towerCap(T) - T.n)} 次）`]);
       }
     }
     if (a === '榜' || a === '排行') {
@@ -4875,15 +4907,15 @@
     }
     const busy = busyText(me);
     if (busy) return out.concat([busy]);
-    if (T.n >= TOWER_DAILY) {
-      out.push(`🗼 今天已经登过 ${TOWER_DAILY} 次镇妖塔了，塔门紧闭，明天再来。`);
+    if (T.n >= towerCap(T)) {
+      out.push(`🗼 今天已经登过 ${T.n} 次镇妖塔了，塔门紧闭，明天再来。（珍宝阁的登塔令能多爬一次）`);
       out.push(`本周最高：第 ${T.best} 层　个人纪录：第 ${T.rec} 层　（.镇妖塔 榜 看排行）`);
       saveUser(P.uid, me);
       return out;
     }
     T.n++;
     T.cur = { f: 0, hp: 100, bl: {}, pend: null, ts: now(), rec0: T.rec || 0, loot: { exp: 0, stones: 0, items: {}, jade: 0, chest: 0 } };
-    out.push(`🗼 ${me.name} 推开了镇妖塔沉重的大门……（今天第 ${T.n}/${TOWER_DAILY} 次 · 本周最高第 ${T.best} 层 · 战力 ${power(me)}）`);
+    out.push(`🗼 ${me.name} 推开了镇妖塔沉重的大门……（今天第 ${T.n}/${towerCap(T)} 次 · 本周最高第 ${T.best} 层 · 战力 ${power(me)}）`);
     if (isInjured(me)) out.push('（带着伤登塔，战力只有七成，要不要先 .服用 回春丹？）');
     out.push(...towerClimb(me, T));
     saveUser(P.uid, me);
@@ -5214,6 +5246,7 @@
     const hol = holidayNow();
     if (hol && hol.key === 'spring') while (b.key === 'shuini' || b.key === 'pingping') b = weighted(BUFFS); // 过年只出好签
     me.buff = { day: day, key: b.key };
+    const now1 = buffNow(me, b);
     let stones = randInt(10, 30) * (me.realm + 1);
     if (b.key === 'caiyun') stones = Math.round(stones * 1.5);
     me.stones += stones;
@@ -5226,6 +5259,7 @@
       `【${b.name}】${b.desc}`,
       `宜：${pickN(YI, 2).join('、')}　忌：${pickN(JI, 2).join('、')}`,
       `💰 宗门月俸：灵石 +${stones}`,
+      now1,
       jadeLuck ? '💎 签筒里还掉出了一块仙玉！' : '',
       tl,
     ];
@@ -5946,6 +5980,7 @@
       count++;
       let n = randInt(crop.yield[0], crop.yield[1]);
       if (crop.night && isNight()) n += 1;
+      if (buffActive(me, 'fengshou')) n = Math.ceil(n * 1.5);
       if (Math.random() < 0.06) {
         n *= 2;
         notes.push(`🎊 ${i + 1}号地大丰收！${crop.key}产量翻倍`);
@@ -6177,7 +6212,93 @@
     { item: '破境丹', cost: 4, desc: '下次突破 +15%' },
     { item: '蟠桃种子', cost: 3, desc: '种出蟠桃，修为暴涨' },
     { item: '洗髓丹', cost: 12, desc: '重塑灵根' },
+    { item: '妖丹', cost: 3, n: 3, desc: '一次 3 颗：服用涨修为，仙宠进化也要用' },
+    { item: '转运符', cost: 3, fx: true, desc: '把今天的机缘重抽一次，保证是好签（每天一次）' },
+    { item: '登塔令', cost: 4, fx: true, desc: '今天镇妖塔多爬一次（每天一次）' },
+    { item: '免战牌', cost: 3, fx: true, desc: '挂出去 12 小时内没人能打劫你' },
+    { item: '悟道茶', cost: 5, fx: true, desc: '喝下后 2 小时内修炼速度 +30%（可以续杯，最多攒 6 小时）' },
+    { item: '灵兽蛋', cost: 10, fx: true, desc: '当场孵出一只随机仙宠（普通到传说都有可能）' },
+    { item: '宝物精华', cost: 25, fx: true, desc: '让正戴着的宝物升 1 星（每周一次，最高 5 星）' },
   ];
+  // 买了当场生效的珍宝阁商品；返回 { err } 或 { text }
+  function jadeFx(P, me, item) {
+    const day = todayStr();
+    if (!me.jadeLim) me.jadeLim = {};
+    const L = me.jadeLim;
+    if (item === '转运符') {
+      if (!(me.buff && me.buff.day === day)) return { err: '你今天还没求机缘呢，先发 .机缘 抽一签，不满意再来转运。' };
+      if (L.zy === day) return { err: '今天已经转过一次运了，再转就要转晕了。' };
+      const old = findBuff(me.buff.key);
+      let b = weighted(BUFFS);
+      for (let i = 0; i < 50 && (b.key === me.buff.key || b.key === 'shuini' || b.key === 'pingping'); i++) b = weighted(BUFFS);
+      return {
+        go: () => {
+          L.zy = day;
+          me.buff.key = b.key;
+          const extra = buffNow(me, b);
+          return [`🧧 ${me.name} 点燃转运符，签筒哗啦啦一阵乱响……`, `【${old ? old.name : '?'}】→【${b.name}】${b.desc}`, extra];
+        },
+      };
+    }
+    if (item === '登塔令') {
+      const T = towerOf(me);
+      if (T.bonus === day) return { err: '今天已经用过登塔令了，塔灵也要休息的。' };
+      return {
+        go: () => {
+          T.bonus = day;
+          return [`🗼 ${me.name} 亮出登塔令，塔门又开了一道缝。今天还能登塔 ${Math.max(0, towerCap(T) - T.n)} 次。`];
+        },
+      };
+    }
+    if (item === '免战牌') {
+      return {
+        go: () => {
+          me.peaceUntil = Math.max(me.peaceUntil || 0, now()) + 12 * 3600000;
+          return [`🪧 ${me.name} 在洞府门口挂起一块大大的免战牌。（${fmtDur(me.peaceUntil - now())}内不会被打劫）`];
+        },
+      };
+    }
+    if (item === '悟道茶') {
+      const left = Math.max(0, (me.teaBuff || 0) - now());
+      if (left > 4 * 3600000) return { err: `茶还没喝完呢（还剩 ${fmtDur(left)}），喝太多会睡不着。` };
+      return {
+        go: () => {
+          me.teaBuff = Math.max(me.teaBuff || 0, now()) + 2 * 3600000;
+          return [`🍵 ${me.name} 泡了一壶悟道茶，茶香里仿佛藏着大道至理。修炼速度 +30%，还剩 ${fmtDur(me.teaBuff - now())}。`];
+        },
+      };
+    }
+    if (item === '灵兽蛋') {
+      if (me.pets.length >= PET_MAX) return { err: `你已经有 ${PET_MAX} 只仙宠了，孵出来也没地方住。先 .放生 一只吧。` };
+      return {
+        go: () => {
+          const s = weighted(PETS.filter((x) => !x.special));
+          if (!me.petSeen) me.petSeen = [];
+          if (me.petSeen.indexOf(s.key) === -1) me.petSeen.push(s.key);
+          const p = addPet(me, s.key);
+          cnt(me, 'egg');
+          return [
+            `🥚 ${me.name} 把灵兽蛋揣在怀里捂了一会儿……咔嚓，蛋壳裂开了！`,
+            `${s.emoji} 孵出了${PET_RARE[s.rare] || ''}仙宠【${s.key}】！${s.desc}${me.petActive === p.id ? '（已出战）' : ''}`,
+          ];
+        },
+      };
+    }
+    if (item === '宝物精华') {
+      const a = relicOf(me);
+      if (!a) return { err: '你身上没戴宝物。先 .法宝 宝物名 戴上一件再来。' };
+      if (a.s >= RELIC_MAX_STAR) return { err: `【${a.r.name}】已经满星了，用不着精华。` };
+      if (L.ess === weekStr()) return { err: '宝物精华每周只能用一次，下周一再来吧。' };
+      return {
+        go: () => {
+          L.ess = weekStr();
+          me.relics[a.r.name] = a.s + 1;
+          return [`✨ ${me.name} 把宝物精华滴在【${a.r.name}】上，宝光大盛！${relicStars(a.s + 1)}（${relicEffect(a.r, a.s + 1)}）`];
+        },
+      };
+    }
+    return { err: '这个暂时买不了。' };
+  }
 
   // 钱庄利息：每天 1%，每天最多 100×(境界+1)，去钱庄时结算
   function bankSettle(d) {
@@ -6341,11 +6462,22 @@
     if (!name || !me.joined) {
       const lines = ['💎 珍宝阁（.珍宝阁 物品 [数量]）'];
       JADE_SHOP.forEach((x) => lines.push(`【${x.item}${x.n ? '×' + x.n : ''}】${x.cost} 仙玉 —— ${x.desc}`));
+      if (me.joined && me.teaBuff > now()) lines.push(`🍵 悟道茶还剩 ${fmtDur(me.teaBuff - now())}`);
+      if (me.joined && me.peaceUntil > now()) lines.push(`🪧 免战牌还挂着 ${fmtDur(me.peaceUntil - now())}`);
       lines.push(me.joined ? `你有仙玉 ${me.jade || 0}（.行情 查看灵石兑换价）` : NOT_JOINED);
       return lines;
     }
-    const x = JADE_SHOP.filter((e) => e.item === name)[0];
+    const x = JADE_SHOP.filter((e) => e.item === name)[0] || JADE_SHOP.filter((e) => e.item.indexOf(name) === 0)[0];
     if (!x) return '珍宝阁没有这个。发送 .珍宝阁 查看。';
+    if (x.fx) {
+      const r = jadeFx(P, me, x.item);
+      if (r.err) return r.err;
+      if ((me.jade || 0) < x.cost) return `仙玉不够：需要 ${x.cost}，你有 ${me.jade || 0}。可以 .买仙玉，或者种仙玉竹。`;
+      me.jade -= x.cost;
+      const out = r.go();
+      saveUser(P.uid, me);
+      return out.concat([`（-${x.cost} 仙玉，剩余 ${me.jade}）`]);
+    }
     let n = clamp(parseInt(cmdArgs.getArgN(2), 10) || 1, 1, 99);
     if (x.item === '看门狗') {
       if (farmOf(me).dog) return '你已经养了一条看门狗了，它正趴在田埂上打盹。';
@@ -6567,7 +6699,8 @@
         lines.push(`🫧 湖底冒上来一串灵气泡泡，${me.name} 深吸一口，修为 +${res.gained}`);
       }
     } else {
-      let f = weighted(FISH);
+      const lucky = buffActive(me, 'yuyue');
+      let f = weighted(FISH, (x) => x.w * (lucky && x.rare >= 2 ? 2.5 : 1));
       if (f.night && !isNight()) f = FISH[2];
       const size = randInt(f.size[0], f.size[1]);
       const book = me.fishBook[f.name] || { n: 0, best: 0 };
@@ -8630,6 +8763,7 @@
     { id: 'nm8', name: '梦魇克星', desc: '征服 8 个不同的噩梦副本', check: (d) => Object.keys(d.nmCleared || {}).length >= 8 },
     { id: 'nmAll', name: '永夜不眠', desc: '征服全部噩梦副本', hidden: true, check: (d) => Object.keys(d.nmCleared || {}).length >= DUNGEONS.length },
     { id: 'want10', name: '猎妖人', desc: '拿下 10 只猎妖令妖兽', check: (d) => cntOf(d, 'wanted') >= 10 },
+    { id: 'egg3', name: '孵蛋达人', desc: '孵出 3 只灵兽蛋', hidden: true, check: (d) => cntOf(d, 'egg') >= 3 },
   ];
   // 指令里存档时自动检查成就，解锁提示攒在这里，由 defCmd 附在回复后面
   const NOTES = [];
@@ -8975,7 +9109,7 @@
     const sw = DUNGEON_ORDER.filter((g) => !cantSweep(d, g) && st >= relicCost(d, g)).pop();
     if (sw) s.push(`🧹 .扫荡 ${sw.key}`);
     else if (st >= 15) s.push('🏯 .副本');
-    if (!d.tower || d.tower.cur || d.tower.day !== todayStr() || d.tower.n < TOWER_DAILY) s.push('🗼 .镇妖塔');
+    if (!d.tower || d.tower.cur || d.tower.day !== todayStr() || d.tower.n < towerCap(d.tower)) s.push('🗼 .镇妖塔');
     if (activePet(d) && t - (d.lastPat || 0) >= PAT_CD) s.push('🐾 .摸摸');
     if (!d.farm) s.push('🌱 .种植 灵米');
     return s.slice(0, 4);
