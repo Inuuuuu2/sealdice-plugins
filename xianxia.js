@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.6.0
+// @version      2.7.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.6.0';
+  const VERSION = '2.7.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -5175,6 +5175,7 @@
 
   // ======================= 货币：钱庄 / 仙玉 / 珍宝阁 / 集市 =======================
   const BANK_RATE = 0.01; // 日利率
+  const BANK_CAP = 50; // 每天利息最多 50×(境界+1)
   const FX_BASE = 120; // 仙玉基准价（灵石）
   const MARKET_TAX = 0.05;
   const MARKET_DAYS = 3;
@@ -5201,7 +5202,7 @@
     d.bankDay = day;
     let total = 0;
     for (let i = 0; i < days; i++) {
-      const it = Math.min(Math.floor(d.bank * BANK_RATE), 100 * (d.realm + 1));
+      const it = Math.min(Math.floor(d.bank * BANK_RATE), BANK_CAP * (d.realm + 1));
       d.bank += it;
       total += it;
     }
@@ -5289,7 +5290,7 @@
       lines.push(
         `🏦 ${me.name} 的钱庄账户`,
         `余额：${me.bank} 灵石　身上：${me.stones} 灵石　仙玉：${me.jade || 0}`,
-        `日利率 ${BANK_RATE * 100}%（每天最多 ${100 * (me.realm + 1)}），明天预计利息 ${Math.min(Math.floor(me.bank * BANK_RATE), 100 * (me.realm + 1))}`,
+        `日利率 ${BANK_RATE * 100}%（每天最多 ${BANK_CAP * (me.realm + 1)}），明天预计利息 ${Math.min(Math.floor(me.bank * BANK_RATE), BANK_CAP * (me.realm + 1))}`,
         '存在钱庄的灵石不会被打劫；斗法、买东西要用身上的。',
         '.存钱 数量|全部　.取钱 数量|全部',
       );
@@ -5938,7 +5939,7 @@
   ];
   const PET_RARE = { 1: '普通', 2: '稀有', 3: '传说', 9: '✨特殊' };
   const PET_CATCH = { 1: 70, 2: 45, 3: 25 }; // 收服成功率（%）
-  const PET_MAX = 3;
+  const PET_MAX = 6;
   const PET_MAX_LV = 10;
   const PET_ENC_MS = 10 * 60000;
   const PAT_CD = 10 * 60000;
@@ -6009,7 +6010,7 @@
     if (!p) return 0;
     const s = petSpec(p.sp);
     if (!s || s.kind !== kind) return 0;
-    return s.base + s.per * (p.lv - 1);
+    return (s.base + s.per * (p.lv - 1)) * (p.evo ? 1.5 : 1);
   }
   function petNeed(lv) {
     return 50 * lv;
@@ -6027,14 +6028,15 @@
   }
   function petAbilityText(p) {
     const s = petSpec(p.sp);
-    const v = Math.round((s.base + s.per * (p.lv - 1)) * 100);
+    const v = Math.round((s.base + s.per * (p.lv - 1)) * (p.evo ? 1.5 : 1) * 100);
     const label = { cult: `修炼速度 +${v}%`, power: `战力 +${v}%`, guard: `副本减伤 +${v}%`, luck: `历练好运 +${v}%`, farm: `收获多一个的概率 ${v}%`, money: `灵石收入 +${v}%` }[s.kind];
     const extra = p.sp === '喜之郎' ? '，受伤时间减半' : p.sp === '拉拉肥' ? '，偷菜多叼一个、不怕看门狗' : '';
     return label + extra;
   }
   function petLabel(p) {
     const s = petSpec(p.sp);
-    return `${s.emoji}${p.name}${p.name !== p.sp ? `（${p.sp}）` : ''}`;
+    const base = p.evo ? petBattle(p.sp).evo : p.sp;
+    return `${s.emoji}${p.name}${p.name !== base ? `（${base}）` : ''}${p.evo ? '✦' : ''}`;
   }
   // 按名字或品种找自己的仙宠；不写就是出战的那只
   function findPet(d, name) {
@@ -6052,9 +6054,434 @@
     return ups.map((lv) => `🎉 ${petLabel(p)} 升到 ${lv} 级！${petAbilityText(p)}`);
   }
 
-  defCmd(['仙宠', '我的仙宠'], '查看仙宠。\n.仙宠 —— 自己的\n.仙宠 @某人 —— 别人的', (ctx, msg, cmdArgs) => {
+  // ======================= 仙宠扩充 + 斗宠（回合制仙宠对战） =======================
+  PETS.push(
+    { key: '青蛇', rare: 1, emoji: '🐍', kind: 'luck', base: 0.2, per: 0.03, desc: '历练时好事更容易发生', w: 14 },
+    { key: '石灵', rare: 1, emoji: '🪨', kind: 'guard', base: 0.04, per: 0.01, desc: '副本中受到的伤害降低', w: 14 },
+    { key: '雪貂', rare: 1, emoji: '🦡', kind: 'money', base: 0.08, per: 0.015, desc: '灵石收入增加', w: 14 },
+    { key: '萤灵', rare: 1, emoji: '✨', kind: 'farm', base: 0.15, per: 0.02, desc: '收获作物时有概率多收一个', w: 14 },
+    { key: '小狸猫', rare: 1, emoji: '🦝', kind: 'money', base: 0.08, per: 0.015, desc: '灵石收入增加（总在偷吃）', w: 14 },
+    { key: '赤焰狮', rare: 2, emoji: '🦁', kind: 'power', base: 0.07, per: 0.015, desc: '战力提升', w: 7 },
+    { key: '碧水蛟', rare: 2, emoji: '🐉', kind: 'guard', base: 0.06, per: 0.012, desc: '副本中受到的伤害降低', w: 7 },
+    { key: '金翅鹏雏', rare: 2, emoji: '🪶', kind: 'power', base: 0.07, per: 0.015, desc: '战力提升', w: 7 },
+    { key: '冰晶蝶', rare: 2, emoji: '🦋', kind: 'cult', base: 0.07, per: 0.012, desc: '修炼速度提升', w: 7 },
+    { key: '白泽幼崽', rare: 2, emoji: '🐐', kind: 'luck', base: 0.3, per: 0.04, desc: '历练时好事更容易发生（据说什么都知道）', w: 7 },
+    { key: '青鸾', rare: 3, emoji: '🦚', kind: 'cult', base: 0.1, per: 0.015, desc: '修炼速度大幅提升', w: 2 },
+    { key: '九色鹿', rare: 3, emoji: '🦌', kind: 'luck', base: 0.4, per: 0.05, desc: '历练时好事大幅更容易发生', w: 2 },
+    { key: '饕餮幼崽', rare: 3, emoji: '👹', kind: 'money', base: 0.15, per: 0.025, desc: '灵石收入大幅增加（什么都吃）', w: 2, likes: '蟠桃' },
+    { key: '夔牛幼崽', rare: 3, emoji: '🐂', kind: 'power', base: 0.12, per: 0.02, desc: '战力大幅提升', w: 2 },
+    { key: '应龙幼崽', rare: 3, emoji: '🐲', kind: 'cult', base: 0.1, per: 0.015, desc: '修炼速度大幅提升', w: 2 },
+    { key: '朱雀雏', rare: 3, emoji: '🔥', kind: 'power', base: 0.12, per: 0.02, desc: '战力大幅提升', w: 2, likes: '火灵椒' },
+  );
+  // 斗宠属性：el 五行，hp/atk/def/spd 基础值，evo 进化后的名字，sig 专属绝招 [名字, 描述]
+  const PET_BATTLE = {
+    灵狐: { el: '火', hp: 70, atk: 75, def: 60, spd: 95, evo: '九尾天狐' },
+    白鹤: { el: '风', hp: 75, atk: 65, def: 65, spd: 90, evo: '云顶仙鹤' },
+    火鸦: { el: '火', hp: 65, atk: 85, def: 55, spd: 85, evo: '金乌' },
+    玄龟: { el: '水', hp: 100, atk: 55, def: 100, spd: 40, evo: '玄武真龟' },
+    玉兔: { el: '冰', hp: 80, atk: 60, def: 75, spd: 80, evo: '月宫玉兔' },
+    招财猫: { el: '金', hp: 75, atk: 70, def: 70, spd: 80, evo: '聚宝金猫' },
+    雷鹰: { el: '雷', hp: 75, atk: 95, def: 65, spd: 100, evo: '九霄雷鹏' },
+    麒麟幼崽: { el: '土', hp: 95, atk: 85, def: 85, spd: 70, evo: '祥瑞麒麟', sig: ['麒麟踏焰', '踏着祥云从天而降'] },
+    喜之郎: { el: '火', hp: 85, atk: 80, def: 75, spd: 95, evo: '超蓬松喜之郎', sig: ['毛球冲击', '整只狗滚成一颗橙色毛球撞了过去'] },
+    拉拉肥: { el: '土', hp: 115, atk: 75, def: 85, spd: 50, evo: '拉拉超肥', sig: ['柯基屁股墩', '高高跳起，用圆滚滚的屁股砸了下去'] },
+    青蛇: { el: '木', hp: 70, atk: 75, def: 60, spd: 85, evo: '青鳞蛟蛇' },
+    石灵: { el: '土', hp: 95, atk: 60, def: 95, spd: 35, evo: '山岳石灵' },
+    雪貂: { el: '冰', hp: 65, atk: 70, def: 60, spd: 95, evo: '霜尾灵貂' },
+    萤灵: { el: '风', hp: 60, atk: 65, def: 60, spd: 100, evo: '星萤' },
+    小狸猫: { el: '木', hp: 75, atk: 70, def: 65, spd: 85, evo: '灵狸' },
+    赤焰狮: { el: '火', hp: 90, atk: 95, def: 75, spd: 75, evo: '狻猊' },
+    碧水蛟: { el: '水', hp: 95, atk: 80, def: 85, spd: 70, evo: '碧波蛟王' },
+    金翅鹏雏: { el: '风', hp: 75, atk: 95, def: 65, spd: 105, evo: '金翅大鹏' },
+    冰晶蝶: { el: '冰', hp: 70, atk: 85, def: 65, spd: 95, evo: '冰魄灵蝶' },
+    白泽幼崽: { el: '土', hp: 90, atk: 75, def: 85, spd: 70, evo: '白泽' },
+    青鸾: { el: '风', hp: 85, atk: 95, def: 75, spd: 105, evo: '青鸾神鸟', sig: ['鸾鸣九天', '一声清鸣，狂风卷着青色火焰席卷而下'] },
+    九色鹿: { el: '木', hp: 95, atk: 85, def: 85, spd: 90, evo: '九色神鹿', sig: ['九色神光', '鹿角上九种光芒同时亮起'] },
+    饕餮幼崽: { el: '土', hp: 120, atk: 90, def: 90, spd: 55, evo: '饕餮', sig: ['吞天', '张开大嘴，连对方的招式带灵气一口吞下'] },
+    夔牛幼崽: { el: '雷', hp: 100, atk: 105, def: 85, spd: 70, evo: '夔', sig: ['雷鼓震天', '独足一踏，雷声如鼓'] },
+    应龙幼崽: { el: '水', hp: 100, atk: 100, def: 90, spd: 85, evo: '应龙', sig: ['应龙行雨', '双翼一振，暴雨化作千万道水箭'] },
+    朱雀雏: { el: '火', hp: 85, atk: 110, def: 70, spd: 100, evo: '朱雀', sig: ['南明离火', '浑身燃起不灭的离火'] },
+  };
+  // 招式：[名字, 威力, 命中, 效果]。效果：first 先手 / defDown 破防 / spdDown 减速 / burn 灼烧 / dot 寄生 / stun 麻痹 / freeze 冰冻 / crit 易暴击 / heal 回血 / atkUp defUp spdUp 强化 / ult 绝招（每场一次）
+  const PET_MOVES = {
+    金: [['金光爪', 40, 100, ''], ['破甲击', 55, 95, 'defDown'], ['金钟罩', 0, 100, 'defUp'], ['万刃归一', 110, 85, 'ult']],
+    木: [['藤鞭', 40, 100, ''], ['寄生种', 35, 95, 'dot'], ['春风化雨', 0, 100, 'heal'], ['万木噬天', 105, 90, 'ult']],
+    水: [['水弹', 40, 100, ''], ['寒潮', 55, 95, 'spdDown'], ['清泉', 0, 100, 'heal'], ['沧海怒涛', 110, 85, 'ult']],
+    火: [['火花', 40, 100, ''], ['烈焰', 50, 90, 'burn'], ['燃血', 0, 100, 'atkUp'], ['焚天', 115, 80, 'ult']],
+    土: [['撞击', 45, 100, ''], ['落石', 60, 90, ''], ['磐石', 0, 100, 'defUp'], ['山崩地裂', 110, 85, 'ult']],
+    雷: [['电光', 40, 100, 'first'], ['雷击', 55, 90, 'stun'], ['蓄电', 0, 100, 'atkUp'], ['九霄雷动', 120, 80, 'ult']],
+    冰: [['冰锥', 40, 100, ''], ['冰封', 45, 90, 'freeze'], ['冰甲', 0, 100, 'defUp'], ['万里冰封', 110, 85, 'ult']],
+    风: [['疾风', 40, 100, 'first'], ['风刃', 55, 95, 'crit'], ['乘风', 0, 100, 'spdUp'], ['天风破', 110, 85, 'ult']],
+  };
+  const PB_EFFECT_TEXT = { first: '先手', defDown: '降低对方防御', spdDown: '降低对方速度', burn: '可能灼烧', dot: '每回合吸血', stun: '可能麻痹', freeze: '可能冰冻', crit: '容易暴击', heal: '回复 35% 气血', atkUp: '提升攻击', defUp: '提升防御', spdUp: '提升速度', ult: '绝招，每场一次' };
+  const PB_WILD_DAILY = 20; // 每天前 20 场野外胜利给经验
+  const PB_PVP_DAILY = 5;
+  const PB_IDLE_MS = 10 * 60000;
+  const PET_EVO_COST = { 1: 2000, 2: 4000, 3: 8000, 9: 6000 };
+  const PET_TRAIN_DAILY = 10;
+
+  function petBattle(sp) {
+    return PET_BATTLE[sp] || { el: '土', hp: 80, atk: 70, def: 70, spd: 70, evo: sp };
+  }
+  function petMoves(sp) {
+    const b = petBattle(sp);
+    const mv = PET_MOVES[b.el].map((m) => m.slice());
+    if (b.sig) mv[3][0] = b.sig[0];
+    return mv;
+  }
+  function fighter(p, ownerName) {
+    const b = petBattle(p.sp);
+    const s = petSpec(p.sp);
+    const g = (1 + 0.12 * (p.lv - 1)) * (p.evo ? 1.35 : 1) * (1 + (p.love || 0) / 500);
+    const max = Math.round(b.hp * 1.2 * g);
+    return { sp: p.sp, name: p.name, owner: ownerName || '', emoji: s ? s.emoji : '🐾', el: b.el, lv: p.lv, max: max, hp: max, atk: b.atk * g, def: b.def * g, spd: b.spd * g, buf: { atk: 0, def: 0, spd: 0 }, dot: 0, dotT: 0, dotSrc: '', stun: 0, ult: false };
+  }
+  const pbStage = (n) => Math.pow(1.3, n);
+  function pbType(a, b) {
+    if ((COUNTER[a] || []).indexOf(b) >= 0) return 1.5;
+    if ((COUNTER[b] || []).indexOf(a) >= 0) return 0.7;
+    return 1;
+  }
+  function pbHp(f) {
+    return `${f.emoji}${f.name} ${bar(f.hp, f.max)} ${f.hp}/${f.max}`;
+  }
+  function pbMenu(f) {
+    return petMoves(f.sp).map((m, i) => `${i + 1}.${m[0]}${m[3] === 'ult' ? (f.ult ? '(已用)' : '★') : ''}`).join(' ');
+  }
+  // A 用第 k 招打 B，返回播报
+  function pbAct(A, B, k) {
+    const out = [];
+    if (A.hp <= 0) return out;
+    if (A.stun > 0) {
+      A.stun--;
+      out.push(`${A.name} 动弹不得！`);
+      return out;
+    }
+    const mv = petMoves(A.sp)[k];
+    const eff = mv[3];
+    if (eff === 'ult') A.ult = true;
+    const sig = eff === 'ult' && petBattle(A.sp).sig;
+    const head = `${A.name} 使出【${mv[0]}】${sig ? '——' + sig[1] : ''}`;
+    if (!mv[1]) {
+      if (eff === 'heal') {
+        const h = Math.min(A.max - A.hp, Math.round(A.max * 0.35));
+        A.hp += h;
+        out.push(`${head}，回复 ${h} 气血。`);
+      } else {
+        const key = eff.replace('Up', '');
+        if (A.buf[key] >= 2) out.push(`${head}，但已经强化到极限了。`);
+        else {
+          A.buf[key]++;
+          out.push(`${head}，${{ atk: '攻击', def: '防御', spd: '速度' }[key]}提升了！`);
+        }
+      }
+      return out;
+    }
+    if (Math.random() * 100 >= mv[2]) {
+      out.push(`${head}……被 ${B.name} 躲开了！`);
+      return out;
+    }
+    const m = pbType(A.el, B.el);
+    const crit = Math.random() < (eff === 'crit' ? 0.3 : 0.08);
+    const dmg = Math.max(1, Math.round(((mv[1] * A.atk * pbStage(A.buf.atk)) / (B.def * pbStage(B.buf.def))) * 0.4 * m * (crit ? 1.5 : 1) * rand(0.85, 1)));
+    B.hp = Math.max(0, B.hp - dmg);
+    out.push(`${head}，造成 ${dmg} 伤害${crit ? '（暴击！）' : ''}${m > 1 ? '，效果拔群！' : m < 1 ? '，效果不太好……' : ''}`);
+    if (B.hp <= 0) return out;
+    if (eff === 'defDown' && B.buf.def > -2) {
+      B.buf.def--;
+      out.push(`${B.name} 的防御下降了。`);
+    } else if (eff === 'spdDown' && B.buf.spd > -2) {
+      B.buf.spd--;
+      out.push(`${B.name} 的速度下降了。`);
+    } else if (eff === 'burn' && !B.dotT && Math.random() < 0.4) {
+      B.dot = 0.06;
+      B.dotT = 3;
+      B.dotSrc = '';
+      out.push(`${B.name} 被烧伤了！`);
+    } else if (eff === 'dot' && !B.dotT) {
+      B.dot = 0.07;
+      B.dotT = 3;
+      B.dotSrc = A.name;
+      out.push(`${B.name} 身上种下了寄生种！`);
+    } else if ((eff === 'stun' && Math.random() < 0.25) || (eff === 'freeze' && Math.random() < 0.3)) {
+      B.stun = 1;
+      out.push(`${B.name} ${eff === 'stun' ? '被麻痹了' : '被冻住了'}！`);
+    }
+    return out;
+  }
+  function pbEndTurn(F, other) {
+    const out = [];
+    if (F.hp > 0 && F.dotT > 0) {
+      const v = Math.max(1, Math.round(F.max * F.dot));
+      F.hp = Math.max(0, F.hp - v);
+      F.dotT--;
+      if (F.dotSrc && other.hp > 0) {
+        other.hp = Math.min(other.max, other.hp + v);
+        out.push(`寄生种吸走了 ${F.name} ${v} 气血，${other.name} 回复了。`);
+      } else out.push(`${F.name} 受到灼烧，-${v}。`);
+    }
+    return out;
+  }
+  function pbAi(F, E) {
+    const r = Math.random();
+    const mv = petMoves(F.sp);
+    if (!F.ult && (r < 0.22 || E.hp < E.max * 0.3)) return 3;
+    if (mv[2][3] === 'heal' && F.hp < F.max * 0.35 && r < 0.6) return 2;
+    if (mv[2][3] !== 'heal' && r < 0.15) return 2;
+    return Math.random() < 0.5 ? 0 : 1;
+  }
+  // 一回合：A 出 ka，B 出 kb
+  function pbTurn(A, ka, B, kb) {
+    const first = (k, F) => petMoves(F.sp)[k][3] === 'first';
+    let aFirst;
+    if (first(ka, A) !== first(kb, B)) aFirst = first(ka, A);
+    else {
+      const sa = A.spd * pbStage(A.buf.spd);
+      const sb = B.spd * pbStage(B.buf.spd);
+      aFirst = sa === sb ? Math.random() < 0.5 : sa > sb;
+    }
+    const lines = [];
+    if (aFirst) lines.push(...pbAct(A, B, ka), ...pbAct(B, A, kb));
+    else lines.push(...pbAct(B, A, kb), ...pbAct(A, B, ka));
+    lines.push(...pbEndTurn(A, B), ...pbEndTurn(B, A));
+    return lines;
+  }
+  function pbDay(d) {
+    const day = todayStr();
+    if (!d.pbDay || d.pbDay.day !== day) d.pbDay = { day: day, wild: 0, pvp: 0, train: 0 };
+    return d.pbDay;
+  }
+  function pbStatus(d) {
+    const b = d.pb;
+    const lines = [`⚔️ 第 ${b.turn} 回合`, pbHp(b.foe), pbHp(b.me), `出招：.斗宠 ${pbMenu(b.me)}`];
+    lines.push(`其他：.斗宠 收服（灵饵 ${30 * (d.realm + 1)} 灵石，对方血越少越好抓）　.斗宠 逃跑`);
+    return lines;
+  }
+  function pbWildFoe(d, mine) {
+    let sp;
+    let enc = false;
+    if (d.petEnc && now() - d.petEnc.ts < PET_ENC_MS) {
+      sp = d.petEnc.sp;
+      enc = true;
+    } else sp = weighted(PETS.filter((s) => !s.special)).key;
+    const lv = clamp(mine.lv + randInt(-1, 1), 1, PET_MAX_LV);
+    const f = fighter({ sp: sp, name: sp, lv: lv, love: 0, evo: Math.random() < 0.05 && lv >= PET_MAX_LV }, '');
+    f.name = `野生的${sp}`;
+    return { f: f, enc: enc };
+  }
+  function pbFinishWild(d, win) {
+    const b = d.pb;
+    const p = (d.pets || []).filter((x) => x.id === b.pid)[0];
+    d.pb = null;
+    const lines = [];
+    if (!p) return lines;
+    if (!win) {
+      lines.push(`💫 ${p.name} 被打败了，灰头土脸地跑回你身边。（没有损失，休息一下再战）`);
+      return lines;
+    }
+    cnt(d, 'pbWin');
+    const day = pbDay(d);
+    day.wild++;
+    lines.push(`🏆 ${b.foe.name} 被打得落荒而逃！`);
+    if (day.wild <= PB_WILD_DAILY) {
+      const ups = petGain(p, 10 + b.foe.lv * 3);
+      p.love = Math.min(100, p.love + 1);
+      lines.push(`📈 ${p.name} 经验 +${10 + b.foe.lv * 3}（今天第 ${day.wild}/${PB_WILD_DAILY} 场有经验）`);
+      lines.push(...levelLines(p, ups));
+    } else lines.push('（今天的野外对战经验已经拿满了，打着玩吧）');
+    if (Math.random() < 0.3) {
+      const it = pick(['灵草', '肉骨头', '强化石', '灵米']);
+      addItem(d, it, 1);
+      lines.push(`🎁 它跑的时候掉下了一个${it}。`);
+    }
+    return lines;
+  }
+
+  defCmd(['斗宠', '宠物对战', '仙宠对战'], '让出战的仙宠回合制对战。\n.斗宠 —— 和野生仙宠打一场（遇到野生仙宠时就打它）\n.斗宠 1/2/3/4 —— 出招（4 是绝招，每场一次）\n.斗宠 收服 —— 对战中扔灵饵收服，对方血越少越容易成功\n.斗宠 逃跑\n.斗宠 @某人 —— 和群友的仙宠切磋（自动对战）\n五行相克的招式伤害 ×1.5', (ctx, msg, cmdArgs) => {
+    const P = getMe(ctx, msg);
+    const me = P.me;
+    if (!me.joined) return NOT_JOINED;
+    const mine = activePet(me);
+    const a = cmdArgs.getArgN(1);
+    if (me.pb && now() - me.pb.ts > PB_IDLE_MS) me.pb = null;
+    // ---- 群友切磋：自动对战 ----
+    const tg = firstTarget(ctx, cmdArgs);
+    if (tg && tg.userId !== P.uid) {
+      const od = loadUser(tg.userId);
+      if (!od.joined) return `${tg.name || '对方'} 还未踏入仙途。`;
+      const op = activePet(od);
+      if (!mine) return '你还没有出战的仙宠。.寻宠 找一只，或者 .出战 名字。';
+      if (!op) return `${od.name} 身边没有出战的仙宠。`;
+      if (me.pb) return '你还在和野生仙宠对战呢，先打完或者 .斗宠 逃跑。';
+      const A = fighter(mine, me.name);
+      const B = fighter(op, od.name);
+      const lines = [`🏟️ 斗宠切磋！${me.name} 的 ${A.emoji}${A.name}（${A.el} Lv.${A.lv}）VS ${od.name} 的 ${B.emoji}${B.name}（${B.el} Lv.${B.lv}）`];
+      let t = 0;
+      while (A.hp > 0 && B.hp > 0 && t < 25) {
+        t++;
+        const log = pbTurn(A, pbAi(A, B), B, pbAi(B, A));
+        lines.push(`【${t}】` + log.join(' '));
+      }
+      const win = A.hp > 0 && (B.hp <= 0 || A.hp / A.max >= B.hp / B.max);
+      const W = win ? { d: me, p: mine, f: A } : { d: od, p: op, f: B };
+      const L = win ? { d: od, p: op } : { d: me, p: mine };
+      lines.push(`🏆 ${W.f.name} 获胜！（剩余气血 ${W.f.hp}/${W.f.max}）`);
+      cnt(W.d, 'pvpWin');
+      [[me, mine, win], [od, op, !win]].forEach((x) => {
+        const day = pbDay(x[0]);
+        if (day.pvp < PB_PVP_DAILY) {
+          day.pvp++;
+          const g = x[2] ? 15 : 6;
+          const ups = petGain(x[1], g);
+          lines.push(`${x[1].name} 经验 +${g}`, ...levelLines(x[1], ups));
+        }
+      });
+      lines.push(bondAdd(P.uid, me, tg.userId, od, 1));
+      saveUser(P.uid, me);
+      saveUser(tg.userId, od);
+      return lines;
+    }
+    // ---- 野外对战 ----
+    if (!me.pb) {
+      if (/^[1-4]$/.test(a) || a === '收服' || a === '逃跑') return '现在没有在对战。发送 .斗宠 和野生仙宠打一场。';
+      if (!mine) return '你还没有出战的仙宠。.寻宠 找一只，或者 .出战 名字。';
+      const busy = busyText(me);
+      if (busy) return busy;
+      const W = pbWildFoe(me, mine);
+      if (!me.petSeen) me.petSeen = [];
+      if (me.petSeen.indexOf(W.f.sp) === -1) me.petSeen.push(W.f.sp);
+      const M = fighter(mine, me.name);
+      me.pb = { pid: mine.id, me: M, foe: W.f, enc: W.enc, turn: 1, ts: now() };
+      const s = petSpec(W.f.sp);
+      const lines = [`🌿 ${W.enc ? '你冲着刚才那只' : '草丛里窜出一只'}${PET_RARE[s.rare]}仙宠【${W.f.sp}】（${W.f.el} Lv.${W.f.lv}）！${me.name} 派出了 ${M.emoji}${M.name}（${M.el} Lv.${M.lv}）！`];
+      const m1 = pbType(M.el, W.f.el);
+      if (m1 !== 1) lines.push(m1 > 1 ? `💡 ${M.el}克${W.f.el}，你占优势！` : `⚠️ ${W.f.el}克${M.el}，小心！`);
+      lines.push('招式：' + petMoves(M.sp).map((m, i) => `${i + 1}.${m[0]}（${m[1] ? '威力' + m[1] : ''}${m[3] ? (m[1] ? '，' : '') + PB_EFFECT_TEXT[m[3]] : ''}）`).join(' '));
+      saveUser(P.uid, me);
+      return lines.concat(pbStatus(me));
+    }
+    const b = me.pb;
+    const p = (me.pets || []).filter((x) => x.id === b.pid)[0];
+    if (!p) {
+      me.pb = null;
+      saveUser(P.uid, me);
+      return '你的仙宠不在身边了，对战结束。';
+    }
+    b.ts = now();
+    if (a === '逃跑') {
+      me.pb = null;
+      saveUser(P.uid, me);
+      return `💨 ${p.name} 一溜烟跑回了你身边。`;
+    }
+    if (a === '收服') {
+      if (me.pets.length >= PET_MAX) return `你已经有 ${PET_MAX} 只仙宠了，带不动更多啦。先 .放生 一只吧。`;
+      const cost = 30 * (me.realm + 1);
+      if (me.stones < cost) return `灵饵要 ${cost} 灵石，你只有 ${me.stones}。`;
+      me.stones -= cost;
+      const s = petSpec(b.foe.sp);
+      const rate = Math.min(90, Math.round(PET_CATCH[s.rare] * 0.8 * (1 + 1.8 * (1 - b.foe.hp / b.foe.max))));
+      if (Math.random() * 100 < rate) {
+        const np = addPet(me, b.foe.sp);
+        np.lv = b.foe.lv;
+        me.pb = null;
+        if (b.enc) me.petEnc = null;
+        if (!me.petSeen) me.petSeen = [];
+        if (me.petSeen.indexOf(np.sp) === -1) me.petSeen.push(np.sp);
+        cnt(me, 'pbCatch');
+        saveUser(P.uid, me);
+        return [`🎉 灵饵正中！${s.emoji}${np.sp}（Lv.${np.lv}）乖乖地跟了你——收服成功！（成功率 ${rate}%，-${cost} 灵石）`, `能力：${petAbilityText(np)}`, `.出战 ${np.name} 让它上场`];
+      }
+      if (Math.random() < 0.25) {
+        me.pb = null;
+        if (b.enc) me.petEnc = null;
+        saveUser(P.uid, me);
+        return `💨 ${b.foe.name} 吃掉灵饵，一溜烟跑没影了……（成功率 ${rate}%，-${cost} 灵石）`;
+      }
+      const log = pbAct(b.foe, b.me, pbAi(b.foe, b.me));
+      const lines = [`😤 ${b.foe.name} 挣脱了灵饵！（成功率 ${rate}%，-${cost} 灵石）`].concat(log);
+      if (b.me.hp <= 0) {
+        lines.push(...pbFinishWild(me, false));
+        saveUser(P.uid, me);
+        return lines;
+      }
+      b.turn++;
+      saveUser(P.uid, me);
+      return lines.concat(pbStatus(me));
+    }
+    if (!/^[1-4]$/.test(a)) return pbStatus(me);
+    const k = parseInt(a, 10) - 1;
+    if (k === 3 && b.me.ult) return `绝招每场只能用一次！换一招吧：${pbMenu(b.me)}`;
+    const lines = pbTurn(b.me, k, b.foe, pbAi(b.foe, b.me));
+    if (b.foe.hp <= 0 || b.me.hp <= 0) {
+      lines.push(...pbFinishWild(me, b.foe.hp <= 0));
+      saveUser(P.uid, me);
+      return lines;
+    }
+    b.turn++;
+    saveUser(P.uid, me);
+    return lines.concat(['']).concat(pbStatus(me));
+  }, { delegate: true });
+
+  // ---- 进化、特训、图鉴（.仙宠 的子命令） ----
+  function petSub(me, uid, a, b) {
+    if (a === '图鉴') {
+      const seen = me.petSeen || [];
+      const own = (me.pets || []).map((p) => p.sp);
+      const lines = [`📖 仙宠图鉴（见过 ${seen.length}/${PETS.length}）`];
+      [1, 2, 3, 9].forEach((r) => {
+        const list = PETS.filter((s) => s.rare === r).map((s) => (seen.indexOf(s.key) >= 0 || own.indexOf(s.key) >= 0 ? `${s.emoji}${s.key}(${petBattle(s.key).el})` : '❓'));
+        lines.push(`${PET_RARE[r]}：${list.join(' ')}`);
+      });
+      lines.push('见过的仙宠会点亮。野外 .斗宠 和 .寻宠 都能遇到新的。');
+      return lines;
+    }
+    if (a === '进化') {
+      const p = findPet(me, b);
+      if (!p) return '要进化哪只？.仙宠 进化 名字';
+      const s = petSpec(p.sp);
+      const pb = petBattle(p.sp);
+      if (p.evo) return `${p.name} 已经进化过了。`;
+      const cost = PET_EVO_COST[s.rare] || 4000;
+      const core = s.rare === 9 ? 2 : s.rare;
+      const lack = [];
+      if (p.lv < PET_MAX_LV) lack.push(`等级 ${p.lv}/${PET_MAX_LV}`);
+      if (p.love < 60) lack.push(`亲密 ${p.love}/60`);
+      if (me.stones < cost) lack.push(`灵石 ${me.stones}/${cost}`);
+      if (itemCount(me, '妖丹') < core) lack.push(`妖丹 ${itemCount(me, '妖丹')}/${core}`);
+      if (lack.length) return `${petLabel(p)} 要进化成【${pb.evo}】还差：${lack.join('、')}\n（进化后能力 ×1.5，斗宠属性 ×1.35）`;
+      me.stones -= cost;
+      addItem(me, '妖丹', -core);
+      const oldName = p.name;
+      p.evo = true;
+      if (p.name === p.sp) p.name = pb.evo;
+      cnt(me, 'petEvo');
+      return [`🌟 ${oldName} 身上亮起耀眼的光芒……光芒散去，它进化成了【${pb.evo}】！`, `能力：${petAbilityText(p)}`, `（-${cost} 灵石、妖丹×${core}）`];
+    }
+    if (a === '特训') {
+      const p = findPet(me, b);
+      if (!p) return '要特训哪只？.仙宠 特训 [名字]';
+      if (p.lv >= PET_MAX_LV) return `${p.name} 已经满级了${p.evo ? '' : '，可以试试 .仙宠 进化 ' + p.name}。`;
+      const day = pbDay(me);
+      if (day.train >= PET_TRAIN_DAILY) return `今天已经特训 ${PET_TRAIN_DAILY} 次了，${p.name} 累得趴下了。明天再练吧。`;
+      const cost = 60 * (me.realm + 1) * p.lv;
+      if (me.stones < cost) return `请灵兽教头特训一次要 ${cost} 灵石，你只有 ${me.stones}。`;
+      me.stones -= cost;
+      day.train++;
+      const ups = petGain(p, 25);
+      p.love = Math.min(100, p.love + 1);
+      return [`🏋️ 灵兽教头带着 ${p.name} 练了一整个时辰。经验 +25（-${cost} 灵石，今天 ${day.train}/${PET_TRAIN_DAILY}）`].concat(levelLines(p, ups));
+    }
+    return null;
+  }
+
+  defCmd(['仙宠', '我的仙宠'], '查看仙宠。\n.仙宠 —— 自己的\n.仙宠 @某人 —— 别人的\n.仙宠 图鉴 —— 全部仙宠\n.仙宠 进化 名字 —— 满级后进化（要灵石和妖丹）\n.仙宠 特训 [名字] —— 花灵石请教头带练', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     let d = P.me;
+    if (d.joined && ['图鉴', '进化', '特训'].indexOf(cmdArgs.getArgN(1)) >= 0) {
+      const r = petSub(d, P.uid, cmdArgs.getArgN(1), cmdArgs.getArgN(2));
+      saveUser(P.uid, d);
+      return r;
+    }
     const t = firstTarget(ctx, cmdArgs);
     if (t && t.userId !== P.uid) {
       d = loadUser(t.userId);
@@ -6064,12 +6491,13 @@
     if (!(d.pets || []).length) lines.push('还没有仙宠。发送 .寻宠 去山里找找吧！');
     (d.pets || []).forEach((p) => {
       const s = petSpec(p.sp);
-      lines.push(`${p.id === d.petActive ? '⚔️' : '　'}${petLabel(p)} ${PET_RARE[s.rare]} Lv.${p.lv}${p.lv < PET_MAX_LV ? `（${p.exp}/${petNeed(p.lv)}）` : '（满级）'} 亲密 ${p.love}`);
+      lines.push(`${p.id === d.petActive ? '⚔️' : '　'}${petLabel(p)} ${PET_RARE[s.rare]} ${petBattle(p.sp).el} Lv.${p.lv}${p.lv < PET_MAX_LV ? `（${p.exp}/${petNeed(p.lv)}）` : p.evo ? '（满级）' : '（满级，可进化）'} 亲密 ${p.love}`);
       lines.push(`　　${petAbilityText(p)}`);
     });
     if (d === P.me) {
       const seen = (d.petSeen || []).length;
       lines.push(`图鉴：见过 ${seen}/${PETS.length} 种仙宠`);
+      lines.push('.斗宠 野外对战（能边打边抓）　.斗宠 @某人 切磋　.仙宠 图鉴 / 进化 / 特训');
       lines.push('.寻宠　.收服　.出战 名字　.喂食 食物　.摸摸　.遛宠　.宠物改名 名字 新名字　.放生 名字');
     }
     return lines;
@@ -6126,6 +6554,7 @@
       `${s.emoji} 你在山林里遇到了一只野生的${PET_RARE[s.rare]}仙宠【${s.key}】！`,
       `能力：${s.desc}`,
       `发送 .收服 尝试收服（成功率 ${PET_CATCH[s.rare]}%，每次要花 ${20 * (me.realm + 1)} 灵石买灵饵；失败了它可能会跑掉）`,
+      '或者 .斗宠 先和它打一场，把它打到残血再 .斗宠 收服，成功率能翻一倍多！',
     ];
   });
 
@@ -7182,6 +7611,13 @@
     { id: 'redeem', name: '回头是岸', desc: '改邪归正', hidden: true, check: (d) => cntOf(d, 'redeem') >= 1 },
     { id: 'purge', name: '正道之光', desc: '除魔成功 10 次', check: (d) => cntOf(d, 'purge') >= 10 },
     { id: 'drain', name: '吸星大法', desc: '吸灵成功 20 次', check: (d) => cntOf(d, 'drain') >= 20 },
+    { id: 'pb1', name: '初出茅庐', desc: '斗宠赢下第一场野外对战', check: (d) => cntOf(d, 'pbWin') >= 1 },
+    { id: 'pb50', name: '驯兽宗师', desc: '斗宠赢下 50 场野外对战', check: (d) => cntOf(d, 'pbWin') >= 50 },
+    { id: 'pbCatch', name: '以战收心', desc: '在斗宠中收服一只仙宠', check: (d) => cntOf(d, 'pbCatch') >= 1 },
+    { id: 'pvp10', name: '斗宠擂主', desc: '斗宠切磋赢下 10 场', check: (d) => cntOf(d, 'pvpWin') >= 10 },
+    { id: 'petEvo', name: '破茧成蝶', desc: '让一只仙宠进化', check: (d) => cntOf(d, 'petEvo') >= 1 },
+    { id: 'petDex', name: '万灵图鉴', desc: '见过 20 种仙宠', check: (d) => (d.petSeen || []).length >= 20 },
+    { id: 'ctitle', name: '一掷千金', desc: '定做一个专属称号', hidden: true, check: (d) => cntOf(d, 'ctitle') >= 1 },
     { id: 'relic1', name: '寻宝人', desc: '获得第一件宝物', check: (d) => Object.keys(d.relics || {}).length >= 1 },
     { id: 'relic8', name: '珍宝满堂', desc: '收集 8 种宝物', check: (d) => Object.keys(d.relics || {}).length >= 8 },
     { id: 'relicAll', name: '天下奇珍', desc: '集齐全部宝物', hidden: true, check: (d) => Object.keys(d.relics || {}).length >= RELICS.length },
@@ -7214,7 +7650,9 @@
     if (got.length <= 3) got.forEach((a) => NOTES.push(`🏆 ${d.name} 解锁成就【${a.name}】${a.hidden ? '（隐藏成就！）' : ''}：${a.desc}　仙玉 +${a.hidden ? 2 : 1}`));
     else NOTES.push(`🏆 ${d.name} 一口气解锁了 ${got.length} 个成就：${got.map((a) => a.name).join('、')}（仙玉 +${got.reduce((s, a) => s + (a.hidden ? 2 : 1), 0)}，.成就 查看）`);
   }
+  const CUSTOM_TITLE_COST = 8888;
   function titleOf(d) {
+    if (d.title === '_custom' && d.ctitle) return d.ctitle;
     const a = d.title && ACHIEVEMENTS.filter((x) => x.id === d.title)[0];
     return a && d.ach && d.ach[a.id] ? a.name : '';
   }
@@ -7245,11 +7683,28 @@
     return lines;
   }, { delegate: true });
 
-  defCmd(['称号'], '把解锁的成就当称号戴在名字前面（显示在面板和排行里）。\n.称号 —— 看看能戴哪些\n.称号 名字 —— 戴上\n.称号 取消 —— 摘掉', (ctx, msg, cmdArgs) => {
+  defCmd(['称号'], `把解锁的成就当称号戴在名字前面（显示在面板和排行里）。\n.称号 —— 看看能戴哪些\n.称号 名字 —— 戴上\n.称号 取消 —— 摘掉\n.称号 定制 文字 —— 花 ${CUSTOM_TITLE_COST} 灵石定做一个独一无二的称号（6 字以内）`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
     const a = cmdArgs.getArgN(1);
+    if (a === '定制') {
+      const text = cmdArgs.args.slice(1).join('').trim();
+      if (!text) return `定做称号：.称号 定制 文字（6 字以内，${CUSTOM_TITLE_COST} 灵石）${me.ctitle ? `\n你定做过：【${me.ctitle}】，发 .称号 ${me.ctitle} 戴回去` : ''}`;
+      if (text.length > 6 || /[\[\]【】]/.test(text)) return '定制称号要 6 个字以内，不能带方括号。';
+      if (me.stones < CUSTOM_TITLE_COST) return `定做称号要 ${CUSTOM_TITLE_COST} 灵石，你只有 ${me.stones}。`;
+      me.stones -= CUSTOM_TITLE_COST;
+      me.ctitle = text;
+      me.title = '_custom';
+      cnt(me, 'ctitle');
+      saveUser(P.uid, me);
+      return `🎖️ 天工坊的老师傅叮叮当当敲了半天，为 ${me.name} 打造了专属称号【${text}】！已经戴上了。（-${CUSTOM_TITLE_COST} 灵石）`;
+    }
+    if (me.ctitle && a === me.ctitle) {
+      me.title = '_custom';
+      saveUser(P.uid, me);
+      return `🎖️ ${me.name} 戴上了专属称号【${me.ctitle}】！`;
+    }
     const owned = ACHIEVEMENTS.filter((x) => me.ach && me.ach[x.id]);
     if (a === '取消') {
       me.title = '';
@@ -7257,8 +7712,8 @@
       return '已摘下称号。';
     }
     if (!a) {
-      if (!owned.length) return '你还没有任何成就可以当称号。发送 .成就 看看怎么解锁。';
-      return [`🎖️ ${titled(me)} 可以戴的称号（.称号 名字）：`, owned.map((x) => x.name).join('、')];
+      if (!owned.length && !me.ctitle) return `你还没有任何成就可以当称号。发送 .成就 看看怎么解锁。也可以花 ${CUSTOM_TITLE_COST} 灵石 .称号 定制 文字。`;
+      return [`🎖️ ${titled(me)} 可以戴的称号（.称号 名字）：`, owned.map((x) => x.name).concat(me.ctitle ? [me.ctitle + '（定制）'] : []).join('、'), `想要独一无二的？.称号 定制 文字（${CUSTOM_TITLE_COST} 灵石）`];
     }
     const x = owned.filter((o) => o.name === a)[0];
     if (!x) return `你还没有解锁「${a}」。发送 .称号 看看能戴哪些。`;
@@ -8154,7 +8609,7 @@
           return [
             '💰 货币',
             '· 灵石：最常用的货币。身上的灵石会被打劫，存进钱庄的不会',
-            `· 钱庄：.存钱 / .取钱，日利率 ${BANK_RATE * 100}%（每天最多 100×(境界+1)），去钱庄时结算，最多补算 30 天`,
+            `· 钱庄：.存钱 / .取钱，日利率 ${BANK_RATE * 100}%（每天最多 ${BANK_CAP}×(境界+1)），去钱庄时结算，最多补算 30 天`,
             `· 仙玉：更珍贵的货币。今天 1 仙玉 = ${F.rate} 灵石，买入加 5%、卖出减 5%；价格每天随机波动，范围 60～260，会慢慢回到 ${FX_BASE} 附近——低买高卖也是一种修行`,
             '· 仙玉来源：种仙玉竹、作物变异、每日机缘 8% 掉落、副本首次通关、.买仙玉',
             '· 珍宝阁：' + JADE_SHOP.map((x) => `${x.item}${x.n ? '×' + x.n : ''} ${x.cost}`).join('、') + '（单位：仙玉）',
@@ -8195,6 +8650,12 @@
             '🐾 仙宠',
             `· .寻宠（冷却 ${getConfig().cdPetHunt} 分钟）遇到野生仙宠，.收服 花 20×(境界+1) 灵石买灵饵：普通 ${PET_CATCH[1]}%、稀有 ${PET_CATCH[2]}%、传说 ${PET_CATCH[3]}% 成功，失败 35% 会跑掉`,
             `· 最多带 ${PET_MAX} 只，只有 .出战 的那只能力生效。等级最高 ${PET_MAX_LV}，能力随等级变强`,
+            `· 一共 ${PETS.length} 种仙宠，每种有五行属性和 4 个招式（第 4 招是绝招，每场一次；传说和特殊仙宠有专属绝招）`,
+            '· ⚔️ 斗宠：.斗宠 遇到野生仙宠回合制对战，.斗宠 1~4 出招。相克的招式伤害 ×1.5，被克 ×0.7；招式有先手、破防、减速、灼烧、寄生吸血、麻痹、冰冻、回血、强化等效果',
+            `· 对战中 .斗宠 收服：灵饵 30×(境界+1) 灵石，满血时比直接 .收服 略低，剩的血越少越高（残血约 ×2.2，最高 90%）；把它打倒的话它会跑掉。每天前 ${PB_WILD_DAILY} 场野外胜利给仙宠经验`,
+            `· .斗宠 @某人：两只出战仙宠自动对战，每天前 ${PB_PVP_DAILY} 场双方都有经验`,
+            '· 🌟 进化：满级、亲密 60 以上，花灵石（普通 2000 / 稀有 4000 / 传说 8000 / 特殊 6000）和妖丹，能力 ×1.5、斗宠属性 ×1.35，还会换个新名字',
+            `· 🏋️ 特训：.仙宠 特训，每次 60×(境界+1)×等级 灵石，经验 +25，每天 ${PET_TRAIN_DAILY} 次`,
             '· 品种和能力：' + PETS.filter((x) => !x.special).map((x) => `${x.emoji}${x.key}（${PET_RARE[x.rare]}，${x.desc}）`).join('、'),
             '· 🐶 喜之郎：一只毛茸茸的橙色博美。修炼速度 +12% 起，跟在身边时受伤时间减半',
             '· 🐕 拉拉肥：一只调皮的小肥柯基。灵石收入 +8% 起，偷菜时多叼一个，看门狗不咬它',
@@ -8280,7 +8741,7 @@
     羁绊: '小群玩法', 印象: '小群玩法', 悬赏: '小群玩法', 雷珠: '小群玩法', 击鼓传花: '小群玩法', 群目标: '小群玩法', 真心话: '小群玩法', 大冒险: '小群玩法', 缘分: '小群玩法', 小群: '小群玩法',
     邪修: '正邪', 魔道: '正邪', 入魔: '正邪', 业力: '正邪', 功德: '正邪', 吸灵: '正邪', 血祭: '正邪', 除魔: '正邪', 通缉榜: '正邪', 道途: '正邪',
     心魔: '试炼', 境界试炼: '试炼', 称号: '成就', 隐藏成就: '成就', 仙界: '境界',
-    宠物: '仙宠', 灵宠: '仙宠', 寻宠: '仙宠', 喜之郎: '仙宠', 拉拉肥: '仙宠', 遛狗: '仙宠',
+    宠物: '仙宠', 灵宠: '仙宠', 寻宠: '仙宠', 斗宠: '仙宠', 进化: '仙宠', 特训: '仙宠', 对战: '仙宠', 喜之郎: '仙宠', 拉拉肥: '仙宠', 遛狗: '仙宠',
     钓鱼: '小游戏', 骰宝: '小游戏', 赌坊: '小游戏', 猜数: '小游戏', 问答: '小游戏', 轮盘: '小游戏', 游戏: '小游戏',
     种地: '灵田', 农场: '灵田', 偷菜: '灵田', 浇水: '灵田', 种子: '灵田', 看门狗: '灵田',
     钱庄: '货币', 仙玉: '货币', 行情: '货币', 集市: '货币', 摆摊: '货币', 珍宝阁: '货币', 灵石: '货币', 利息: '货币',
@@ -8406,6 +8867,8 @@
         '.寻宠 → .收服 —— 去山里找仙宠并收服（最多带 3 只）',
         '.仙宠 [@某人]　.出战 名字 —— 只有出战的那只能力生效',
         '.喂食 食物 [数量]　.摸摸 [@某人]　.遛宠 —— 培养感情、升级',
+        '.斗宠 —— 回合制野外对战，边打边抓（.斗宠 1~4 出招、.斗宠 收服）；.斗宠 @某人 —— 和群友的仙宠切磋',
+        '.仙宠 图鉴 / 进化 名字 / 特训 —— 图鉴、满级进化、花灵石特训',
         '.宠物改名 名字 新名字　.放生 名字',
         '✨ 特殊仙宠：毛茸茸的橙色博美「喜之郎」、调皮的小肥柯基「拉拉肥」',
       ],
