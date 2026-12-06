@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.18.0';
+  const VERSION = '2.19.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -113,7 +113,7 @@
     破境丹: { herbs: 6, rate: 45 },
   };
   // 体力药（回元丹、灵米）每天最多恢复这么多体力
-  const STAMINA_ITEM_DAILY = 120;
+  const STAMINA_ITEM_DAILY = 400;
   function staminaItemLeft(d) {
     const day = todayStr();
     if (!d.staDay || d.staDay.day !== day) d.staDay = { day: day, n: 0 };
@@ -156,8 +156,20 @@
   }
 
   // ======================= 体力 =======================
-  const STAMINA_MAX = 120;
-  const STAMINA_MS = 5 * 60000; // 每 5 分钟回 1 点
+  const STAMINA_MAX = 200;
+  const STAMINA_MS = 3 * 60000; // 每 3 分钟回 1 点
+  const STA_MIN = STAMINA_MS / 60000;
+  // 体力不够也能「疲惫」进副本/扫荡：不花体力，但战利品减半；每天最多这么多次
+  const TIRED_DAILY = 8;
+  function tiredLeft(d) {
+    const day = todayStr();
+    if (!d.tired || d.tired.day !== day) d.tired = { day: day, n: 0 };
+    return Math.max(0, TIRED_DAILY - d.tired.n);
+  }
+  function useTired(d, n) {
+    tiredLeft(d);
+    d.tired.n += n;
+  }
 
   // ======================= 法宝（炼器） =======================
   // 每一阶的两种材料（对应一个副本）
@@ -2193,7 +2205,7 @@
       wiki: '副本',
       title: '闯一次副本',
       how: '发送 .进入 青木林，每过一层选 .继续 或 .撤退（撤退、通关都算完成）',
-      why: '副本是炼器材料的来源。气血低了就撤，别贪；叫上群友 .组队 会轻松很多。进副本要花体力，每 5 分钟回 1 点。',
+      why: '副本是炼器材料的来源。气血低了就撤，别贪；叫上群友 .组队 会轻松很多。进副本要花体力，每 3 分钟回 1 点；体力不够也能疲惫进本（战利品减半）。',
       reward: { items: { 回元丹: 1, 回春丹: 1 } },
     },
     {
@@ -5167,8 +5179,9 @@
   // 把战利品放进储物袋（halve = 全灭时只保留一半）
   function applyLoot(d, loot, halve) {
     const got = {};
+    const f = typeof halve === 'number' ? halve : halve ? 0.5 : 1;
     Object.keys(loot || {}).forEach((k) => {
-      const n = halve ? Math.floor(loot[k] / 2) : loot[k];
+      const n = f < 1 ? Math.floor(loot[k] * f) : loot[k];
       if (n <= 0) return;
       got[k] = n;
       if (k === '灵石') d.stones += n;
@@ -5200,7 +5213,9 @@
     run.members.forEach((uid) => {
       const d = U.get(uid);
       const saved = mode === 'wipe' && Math.random() * 100 < relicVal(d, 'revive');
-      const got = applyLoot(d, run.loot[uid], mode === 'wipe' && !saved);
+      const tired = (run.tired || []).indexOf(uid) >= 0;
+      const got = applyLoot(d, run.loot[uid], (mode === 'wipe' && !saved ? 0.5 : 1) * (tired ? 0.5 : 1));
+      if (tired) lines.push(`😮‍💨 ${d.name} 是疲惫进本的，战利品减半`);
       d.runOf = '';
       d.runs = (d.runs || 0) + 1;
       if (saved) lines.push(`🪞 ${d.name} 的【${d.relic}】亮起灵光，替主人挡下了致命一击——战利品一件没丢，人也没受伤！`);
@@ -5242,7 +5257,7 @@
   // 单个队员中途离队，带走自己的战利品
   function leaveRun(U, R, uid) {
     const d = U.get(uid);
-    const got = applyLoot(d, R.run.loot[uid], false);
+    const got = applyLoot(d, R.run.loot[uid], (R.run.tired || []).indexOf(uid) >= 0 ? 0.5 : 1);
     delete R.run.loot[uid];
     R.run.members = R.run.members.filter((x) => x !== uid);
     d.runOf = '';
@@ -5438,15 +5453,22 @@
   }
   function startRun(U, leaderUid, uids, dg, nm) {
     const leader = U.get(leaderUid);
+    const tired = [];
+    const pre = [];
     uids.forEach((uid) => {
       const d = U.get(uid);
-      getStamina(d);
-      d.stamina -= runCost(d, dg, nm);
+      const cost = runCost(d, dg, nm);
+      if (getStamina(d) >= cost) d.stamina -= cost;
+      else {
+        useTired(d, 1);
+        tired.push(uid);
+        pre.push(`😮‍💨 ${d.name} 体力不够（${d.stamina}/${cost}），拖着疲惫的身子进了副本：这趟战利品减半，不花体力（今天还能疲惫 ${tiredLeft(d)} 次）`);
+      }
       d.runOf = leaderUid;
     });
     const affix = nm ? pick(Object.keys(NM_AFFIX)) : '';
-    leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now(), nm: affix };
-    const pre = affix ? [`☠️ 噩梦难度！本次词缀【${affix}】：${NM_AFFIX[affix]}`] : [];
+    leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now(), nm: affix, tired: tired };
+    if (affix) pre.push(`☠️ 噩梦难度！本次词缀【${affix}】：${NM_AFFIX[affix]}`);
     return pre.concat(resolveFloor(U, { leaderUid: leaderUid, leader: leader, run: leader.run, dg: dg }));
   }
   // 能不能进这个副本，返回不能进的原因（能进返回空字符串）
@@ -5457,7 +5479,7 @@
     if (currentRun(U, uid)) return '已经在副本里了';
     if (d.realm < dg.minRealm) return `境界不足（需要${REALMS[dg.minRealm]}）`;
     if (nm && !nmOpen(d, dg)) return `还没解锁噩梦难度（普通难度通关 ${NM_UNLOCK} 次解锁，已通关 ${d.cleared[dg.key] || 0} 次）`;
-    if (getStamina(d) < runCost(d, dg, nm)) return `体力不足（${d.stamina}/${runCost(d, dg, nm)}）`;
+    if (getStamina(d) < runCost(d, dg, nm) && tiredLeft(d) <= 0) return `体力不足（${d.stamina}/${runCost(d, dg, nm)}），今天 ${TIRED_DAILY} 次疲惫进本也用完了`;
     return '';
   }
   function dungeonList(me) {
@@ -5555,7 +5577,7 @@
     const why = cantEnter(U, P.uid, dg, DA.nm);
     if (why) {
       U.saveAll();
-      return `进不去【${dg.key}】${DA.nm ? '·噩梦' : ''}：${why}。${why.indexOf('体力') === 0 ? '体力每 5 分钟回 1 点，也可以服用回元丹。' : ''}`;
+      return `进不去【${dg.key}】${DA.nm ? '·噩梦' : ''}：${why}。${why.indexOf('体力') === 0 ? `体力每 ${STA_MIN} 分钟回 1 点，也可以服用回元丹。` : ''}`;
     }
     const lines = [`🚪 ${me.name} 独自踏入【${dg.key}】${DA.nm ? '·☠️噩梦' : ''}……（体力 -${runCost(me, dg, DA.nm)}）`].concat(startRun(U, P.uid, [P.uid], dg, DA.nm));
     U.saveAll();
@@ -5753,21 +5775,29 @@
     let n = numberArg(cmdArgs);
     n = clamp(isNaN(n) ? 1 : n, 1, SWEEP_MAX);
     const cost = relicCost(me, dg);
-    const can = Math.floor(st / cost);
-    if (can < 1) {
+    const can = Math.min(n, Math.floor(st / cost));
+    const tn = Math.min(n - can, tiredLeft(me));
+    if (can + tn < 1) {
       U.saveAll();
-      return `体力不足：扫荡一次【${dg.key}】要 ${cost}，你只有 ${st}。体力每 5 分钟回 1 点，也可以服用回元丹或灵米。`;
+      return `体力不足：扫荡一次【${dg.key}】要 ${cost}，你只有 ${st}，今天 ${TIRED_DAILY} 次疲惫扫荡也用完了。体力每 ${STA_MIN} 分钟回 1 点，也可以服用回元丹或灵米。`;
     }
-    const note = n > can ? `（体力只够扫 ${can} 次）` : '';
-    n = Math.min(n, can);
-    me.stamina -= n * cost;
-    const total = {};
+    const note = n > can + tn ? `（只够扫 ${can + tn} 次）` : '';
+    n = can + tn;
+    me.stamina -= can * cost;
+    if (tn) useTired(me, tn);
     const notes = [];
-    for (let i = 0; i < n; i++) {
-      const got = sweepOnce(dg, me, notes);
-      Object.keys(got).forEach((k) => (total[k] = (total[k] || 0) + got[k]));
-    }
-    applyLoot(me, total, false);
+    const roll = (k) => {
+      const t = {};
+      for (let i = 0; i < k; i++) {
+        const got = sweepOnce(dg, me, notes);
+        Object.keys(got).forEach((x) => (t[x] = (t[x] || 0) + got[x]));
+      }
+      return t;
+    };
+    const total = applyLoot(me, roll(can), 1);
+    const totT = applyLoot(me, roll(tn), 0.5);
+    Object.keys(totT).forEach((k) => (total[k] = (total[k] || 0) + totT[k]));
+    if (tn) notes.unshift(`😮‍💨 其中 ${tn} 次是疲惫扫荡（不花体力，战利品减半，今天还能疲惫 ${tiredLeft(me)} 次）`);
     if (relicVal(me, 'clearExp')) {
       const res = addExp(me, baseGain(me.realm) * rootMult(me) * relicVal(me, 'clearExp') * 0.5 * n);
       if (res.gained) notes.push(`🩸 【${me.relic}】反哺：修为 +${res.gained}`);
@@ -5775,7 +5805,7 @@
     me.cleared[dg.key] += n;
     me.runs = (me.runs || 0) + n;
     const lines = [
-      `🧹 ${me.name} 扫荡【${dg.key}】×${n}${note}，${dg.boss.name}应声倒地${n > 1 ? ` ${n} 次` : ''}。（体力 -${n * cost}，剩余 ${me.stamina}）`,
+      `🧹 ${me.name} 扫荡【${dg.key}】×${n}${note}，${dg.boss.name}应声倒地${n > 1 ? ` ${n} 次` : ''}。（体力 -${can * cost}，剩余 ${me.stamina}）`,
       `📦 ${lootText(total)}`,
       ...notes,
       tutEvent(me, 'dungeon'),
@@ -11102,7 +11132,8 @@
         brief: '体力、层数、组队、全灭',
         lines: () => [
           '🏯 副本',
-          `· 体力：上限 ${STAMINA_MAX}，每 5 分钟回 1 点；回元丹 +40。每个副本消耗 ${DUNGEON_ORDER.map((d) => d.cost).join('/')} 点`,
+          `· 体力：上限 ${STAMINA_MAX}，每 ${STA_MIN} 分钟回 1 点；回元丹 +40。每个副本消耗 ${DUNGEON_ORDER.map((d) => d.cost).join('/')} 点`,
+          `· 😮‍💨 体力不够也不会被卡住：可以「疲惫」进副本或扫荡，不花体力，但这一趟战利品减半。每天最多疲惫 ${TIRED_DAILY} 次（扫荡一次算一次），用完就只能等体力了`,
           `· 每个副本 ${FLOORS} 层，第 ${FLOORS} 层是首领。普通层：64% 妖兽、12% 宝箱（其中 15% 是宝箱怪）、12% 陷阱、12% 灵泉（回 25～35% 气血）`,
           '· 每过一层选 .继续 或 .撤退：越深掉落概率越高、材料数量越多，也越危险',
           '· 全队共用一条气血（100%）。受到的伤害取决于「队伍总战力 ÷ 怪物强度」，护甲减伤按全队平均算',
@@ -11493,7 +11524,7 @@
         `.镇妖塔 —— 无尽爬塔，每 ${TOWER_SEG} 层选一个祝福，每天 ${TOWER_DAILY} 次（.镇妖塔 天赋 用塔魂升级，.镇妖塔 榜 看排行）`,
         '.法宝 图鉴 —— 每个副本首领都会掉专属宝物（.法宝 宝物名 换戴）',
         `（每层可能遇到妖兽、宝箱、陷阱、灵泉，第 ${FLOORS} 层是首领；全灭会丢一半战利品）`,
-        `（进副本消耗体力，每 5 分钟回 1 点，上限 ${STAMINA_MAX}）`,
+        `（进副本消耗体力，每 ${STA_MIN} 分钟回 1 点，上限 ${STAMINA_MAX}；体力不够可以疲惫进本，战利品减半，每天 ${TIRED_DAILY} 次）`,
       ],
       炼器: [
         '🔥 炼器',
