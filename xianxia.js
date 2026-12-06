@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.16.0';
+  const VERSION = '2.17.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1726,6 +1726,34 @@
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
     return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (getConfig().speed / 100);
   }
+  // ---- 灵根天赋：灵根里的每种属性各带一个被动，灵根越纯越强 ----
+  const ROOT_TALENT = {
+    金: { name: '锐金', kind: 'power', v: 10, fmt: (x) => `战力 +${x}%` },
+    木: { name: '长生', kind: 'farm', v: 30, fmt: (x) => `收获作物多一个的概率 +${x}%` },
+    水: { name: '聚财', kind: 'money', v: 15, fmt: (x) => `历练、钓鱼、机缘的灵石 +${x}%` },
+    火: { name: '离火', kind: 'craft', v: 10, fmt: (x) => `炼丹、炼器成功率 +${x}%` },
+    土: { name: '厚土', kind: 'guard', v: 8, fmt: (x) => `副本、镇妖塔减伤 +${x}%` },
+    雷: { name: '引雷', kind: 'break', v: 8, fmt: (x) => `突破成功率 +${x}%` },
+    冰: { name: '玄冰', kind: 'guard', v: 12, fmt: (x) => `副本、镇妖塔减伤 +${x}%` },
+    风: { name: '御风', kind: 'luck', v: 30, fmt: (x) => `历练遇到好事的概率 +${x}%` },
+  };
+  const TALENT_S = { heaven: 1.6, variant: 1.3, single: 1.3, double: 0.8, triple: 0.6, quad: 0.5, five: 0.4 };
+  function talentVal(type, e) {
+    return Math.round(ROOT_TALENT[e].v * (TALENT_S[type] || 0.6));
+  }
+  // 某一类天赋加成的总和（百分数）
+  function rootTal(d, kind) {
+    if (!d.root || !d.root.els) return 0;
+    let v = 0;
+    d.root.els.forEach((e) => {
+      if (ROOT_TALENT[e] && ROOT_TALENT[e].kind === kind) v += talentVal(d.root.type, e);
+    });
+    return Math.round(v * 10) / 10;
+  }
+  function talentText(root) {
+    if (!root || !root.els) return '无';
+    return root.els.map((e) => `${e}·${ROOT_TALENT[e].name}（${ROOT_TALENT[e].fmt(talentVal(root.type, e))}）`).join('　');
+  }
   // ---- 法宝 ----
   function gearOf(d, slot) {
     const g = d.gear && d.gear[slot];
@@ -1809,6 +1837,7 @@
     p *= 1 + petBonus(d, 'power');
     p *= 1 + relicVal(d, 'power') / 100;
     p *= 1 + 0.01 * tokenLv(d);
+    p *= 1 + rootTal(d, 'power') / 100;
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -1872,7 +1901,7 @@
       let v = Array.isArray(rw.stones) ? randInt(rw.stones[0], rw.stones[1]) : rw.stones;
       v = v * (d.realm + 1);
       if (v > 0 && buffActive(d, 'caiyun')) v = Math.round(v * 1.5);
-      if (v > 0) v = Math.round(v * (1 + petBonus(d, 'money')));
+      if (v > 0) v = Math.round(v * (1 + petBonus(d, 'money') + rootTal(d, 'money') / 100));
       if (v < 0) v = -Math.min(d.stones, -v);
       d.stones += v;
       if (v > 0) parts.push(`灵石 +${v}`);
@@ -1952,6 +1981,11 @@
     if (d.root && d.root.type === 'five') {
       rate += 8;
       notes.push('主角光环 +8%');
+    }
+    const rb = Math.round(rootTal(d, 'break'));
+    if (rb) {
+      rate += rb;
+      notes.push(`雷灵根 +${rb}%`);
     }
     if (d.breakBuff) {
       rate += d.breakBuff;
@@ -2195,7 +2229,7 @@
     '🛡️ 护法：群友修为圆满时 .护法 @TA，提高突破成功率，成功了你也沾仙气',
     '🏯 副本：境界越高解锁越多副本，组队（.组队 / .加入 / .出发）更安全',
     '🔥 法宝：.炼器 升阶，.强化 用强化石强化到 +10（+5 以上失败会掉级）',
-    '🗼 镇妖塔：.镇妖塔 无尽爬塔，每 3 层选祝福；副本通关 3 次还能挑战噩梦难度',
+    '🗼 镇妖塔：.镇妖塔 无尽爬塔，每 3 层选祝福，灵根克制、奇遇、塔魂天赋；副本通关 3 次还能挑战噩梦难度',
     '🌟 群活动：群里聊天时会「天降机缘」（.抢）或「妖兽来袭」（.讨伐）',
     '⛩️ 宗门：.宗门 创建 / 加入，每天做宗门任务攒贡献，宗门升级全员修炼加成',
     '🪷 共修：.共修 召集群友一起修炼，人越多收益越高',
@@ -2318,6 +2352,7 @@
       `🏔️ ${me.name} 来到宗门山门前，将手按在测灵石上……`,
       t.comment,
       `灵根：${rootName(me.root)}（修炼速度 ×${t.mult}）`,
+      `🌱 灵根天赋：${talentText(me.root)}`,
       `境界：${realmName(me)}`,
       `🎁 宗门发放新手物资：灵石 ×${cfg.newbie}、灵草 ×3`,
       '',
@@ -2344,6 +2379,7 @@
       `🏔️ ${titled(d)} 的仙途${d.rebirth ? `（第 ${d.rebirth + 1} 世）` : ''}`,
       `成就：${Object.keys(d.ach || {}).length}/${ACHIEVEMENTS.length}`,
       `灵根：${rootName(d.root)}（修炼 ×${ROOT_TYPES[d.root.type].mult}）`,
+      `🌱 天赋：${talentText(d.root)}`,
       `境界：${realmName(d)}`,
       `修为：${bar(d.exp, need)} ${d.exp}/${need}`,
       `战力：${power(d)}　灵石：${d.stones}${d.bank ? `（钱庄 ${d.bank}）` : ''}　仙玉：${d.jade || 0}`,
@@ -2715,6 +2751,7 @@
       `🔄 ${me.name} 散去一身仙力，投入轮回……`,
       `第 ${me.rebirth + 1} 世，重新踏上仙途！`,
       `灵根：${old} → ${rootName(me.root)}（修炼 ×${ROOT_TYPES[me.root.type].mult}，转世加成 +${me.rebirth * 20}%）`,
+      `🌱 灵根天赋：${talentText(me.root)}`,
     ];
   });
 
@@ -2789,6 +2826,7 @@
     if (me.root && me.root.type === 'five') luck *= 1.6;
     if (buffActive(me, 'jixing')) luck *= 1.5;
     luck *= 1 + petBonus(me, 'luck');
+    luck *= 1 + rootTal(me, 'luck') / 100;
     luck *= 1 + relicVal(me, 'luck') / 100;
     const isGood = (o) => !o.injure && !(o.stones < 0) && (o.exp > 0 || o.stones > 0 || (o.items && Object.keys(o.items).some((k) => o.items[k] > 0)));
     const out = weighted(opt.outs, (o) => o.w * (isGood(o) ? luck : 1));
@@ -2828,7 +2866,7 @@
     const can = Math.floor(herbs / rc.herbs);
     if (can < 1) return `灵草不够！炼一炉${name}需要 ${rc.herbs} 株，你只有 ${herbs} 株。可以去 .坊市 买，或者 .历练 碰碰运气。`;
     times = Math.min(times, can);
-    const rate = clamp(rc.rate + me.realm * 3 + (buffActive(me, 'danhuo') ? 20 : 0), 5, 95);
+    const rate = clamp(Math.round(rc.rate + me.realm * 3 + (buffActive(me, 'danhuo') ? 20 : 0) + rootTal(me, 'craft')), 5, 95);
     let made = 0;
     let doubles = 0;
     let coal = 0;
@@ -2980,7 +3018,7 @@
         const old = rootName(me.root);
         me.root = rollRoot(me.rebirth);
         const t = ROOT_TYPES[me.root.type];
-        lines.push(`🧪 ${me.name} 服下洗髓丹，经脉中如有万千细针游走……`, `灵根：${old} → ${rootName(me.root)}（修炼 ×${t.mult}）`, t.comment);
+        lines.push(`🧪 ${me.name} 服下洗髓丹，经脉中如有万千细针游走……`, `灵根：${old} → ${rootName(me.root)}（修炼 ×${t.mult}）`, t.comment, `🌱 灵根天赋：${talentText(me.root)}`);
         break;
       }
       case '焦炭丸': {
@@ -5043,7 +5081,7 @@
     const members = run.members.map((uid) => ({ uid: uid, d: U.get(uid) }));
     const n = members.length;
     const T = members.reduce((a, m) => a + power(m.d), 0);
-    const red = members.reduce((a, m) => a + gearRed(m.d) + petBonus(m.d, 'guard') * 100, 0) / n;
+    const red = members.reduce((a, m) => a + gearRed(m.d) + petBonus(m.d, 'guard') * 100 + rootTal(m.d, 'guard'), 0) / n;
     const scale = Math.pow(n, 0.6); // 人多怪也变强，但没人数涨得快
     const rec = recPower(dg);
     const hit = (base, S) => clamp(base * Math.pow(T / S, -1.5) * rand(0.6, 1.4) * (1 - red / 100), 1, 95);
@@ -5573,24 +5611,26 @@
     return Object.keys(need).every((k) => itemCount(d, k) >= need[k]);
   }
 
-  // ======================= 镇妖塔（无尽爬塔，肉鸽祝福，每周重置） =======================
+  // ======================= 镇妖塔（无尽爬塔，肉鸽：祝福、灵根克制、奇遇、塔魂天赋、每周塔规） =======================
   const TOWER_DAILY = 2; // 每天能登塔几次
   const TOWER_SEG = 3; // 每次连爬几层，然后选一个祝福
   const TOWER_IDLE_MS = 30 * 60000;
   const TOWER_RELIC = 5; // 本周第一次打倒的守关首领掉镇妖塔印的概率（%）
+  const TOWER_EVENT = 25; // 每段结束时遇到奇遇的概率（%），第一段之后才会有
   const TOWER_BOSSES = [
-    { name: '石狮守卫', skill: '镇山一吼' },
-    { name: '黑风熊王', skill: '黑风卷地' },
-    { name: '白骨夫人', skill: '白骨幻阵' },
-    { name: '九头蛇妖', skill: '九首齐噬' },
-    { name: '平天牛魔', skill: '蛮牛冲阵' },
-    { name: '金翅大鹏', skill: '扶摇九万里' },
-    { name: '血河老祖', skill: '血河倒灌' },
-    { name: '六耳魔猴', skill: '千幻乱心' },
-    { name: '烛龙残影', skill: '睁眼为昼' },
-    { name: '天魔投影', skill: '万魔噬心' },
+    { name: '石狮守卫', skill: '镇山一吼', el: '土' },
+    { name: '黑风熊王', skill: '黑风卷地', el: '木' },
+    { name: '白骨夫人', skill: '白骨幻阵', el: '金' },
+    { name: '九头蛇妖', skill: '九首齐噬', el: '水' },
+    { name: '平天牛魔', skill: '蛮牛冲阵', el: '火' },
+    { name: '金翅大鹏', skill: '扶摇九万里', el: '风' },
+    { name: '血河老祖', skill: '血河倒灌', el: '水' },
+    { name: '六耳魔猴', skill: '千幻乱心', el: '金' },
+    { name: '烛龙残影', skill: '睁眼为昼', el: '火' },
+    { name: '天魔投影', skill: '万魔噬心', el: '雷' },
   ];
   const TOWER_MOBS = ['塔中游魂', '石像鬼', '锁链妖', '镇塔铜人', '噬灵鼠群', '阴风骷髅', '塔壁画妖', '守阶石龟', '无面书生', '倒吊铃妖'];
+  // 普通祝福
   const TOWER_BLESS = [
     { id: 'kuang', name: '狂暴', desc: '战力 +15%（最多叠 4 层）', max: 4 },
     { id: 'jin', name: '金身', desc: '受到的伤害 -12%（最多叠 3 层）', max: 3 },
@@ -5603,9 +5643,59 @@
     { id: 'du', name: '赌徒', desc: '每层战力随机 ×0.8～×1.6', max: 1 },
     { id: 'ji', name: '献祭', desc: '立刻失去 25% 气血，换这次登塔战力 +30%（最多 2 次）', max: 2 },
     { id: 'wu', name: '悟道', desc: '这次登塔新层数的修为翻倍', max: 1 },
+    { id: 'hun', name: '聚魂', desc: '这次登塔的塔魂 +50%（可叠加）' },
+  ];
+  // 稀有祝福
+  const TOWER_RARE = [
+    { id: 'xiu', name: '修罗', desc: '战力 +50%，但受到的伤害 +25%', max: 1, rare: true },
+    { id: 'zai', name: '涅槃', desc: '倒下时满血复活一次', max: 1, rare: true },
+    { id: 'xing', name: '天命', desc: '这次登塔的塔魂翻倍', max: 1, rare: true },
+    { id: 'shen', name: '神行', desc: '之后每段多爬 1 层再选祝福', max: 1, rare: true },
+  ];
+  // 灵根祝福：只有灵根里带这个属性的人才会遇到
+  const TOWER_ROOT_BLESS = [
+    { id: 'r金', el: '金', name: '庚金剑意', desc: '战力 +30%', max: 1, root: true },
+    { id: 'r木', el: '木', name: '青木长生', desc: '每过一层回复 6% 气血', max: 1, root: true },
+    { id: 'r水', el: '水', name: '玄水护体', desc: '受到的伤害 -20%', max: 1, root: true },
+    { id: 'r火', el: '火', name: '焚天离火', desc: '打精英和守关首领战力 +45%', max: 1, root: true },
+    { id: 'r土', el: '土', name: '厚土不动', desc: '立刻得到 2 面护心镜', max: 1, root: true },
+    { id: 'r雷', el: '雷', name: '九霄神雷', desc: '普通妖物有 35% 概率被一道雷劈死，不受伤', max: 1, root: true },
+    { id: 'r冰', el: '冰', name: '冰封千里', desc: '守关首领造成的伤害减半', max: 1, root: true },
+    { id: 'r风', el: '风', name: '御风而行', desc: '每层有 20% 概率直接从妖物头顶飞过去', max: 1, root: true },
+  ];
+  const TOWER_ALL_BLESS = TOWER_BLESS.concat(TOWER_RARE, TOWER_ROOT_BLESS);
+  // 每周塔规（按周轮换）
+  const TOWER_RULES = [
+    { id: 'el', el: '火', name: '烈焰之周', desc: '塔里大多数妖物是火属性（水灵根的好时候）' },
+    { id: 'el', el: '水', name: '寒潮之周', desc: '塔里大多数妖物是水属性（土灵根的好时候）' },
+    { id: 'el', el: '金', name: '金戈之周', desc: '塔里大多数妖物是金属性（火灵根的好时候）' },
+    { id: 'el', el: '木', name: '万木之周', desc: '塔里大多数妖物是木属性（金灵根的好时候）' },
+    { id: 'el', el: '土', name: '山崩之周', desc: '塔里大多数妖物是土属性（木灵根的好时候）' },
+    { id: 'blood', name: '血月当空', desc: '妖物伤害 +20%，但塔魂 +50%' },
+    { id: 'spring', name: '灵泉涌动', desc: '灵泉出现得更多，每次回 30% 气血' },
+    { id: 'boss', name: '首领狂暴', desc: '守关首领强 30%，打倒给更多塔魂' },
+    { id: 'luck', name: '天降祥瑞', desc: '稀有祝福、灵根祝福和奇遇都更容易出现' },
+  ];
+  // 塔魂天赋（永久，不随每周重置）
+  const TOWER_TAL = [
+    { id: 'feng', name: '锋芒', desc: '塔里战力 +5%', cost: [20, 40, 70, 110, 160] },
+    { id: 'gu', name: '铁骨', desc: '塔里受到的伤害 -4%', cost: [20, 40, 70, 110, 160] },
+    { id: 'yan', name: '慧眼', desc: '每次登塔能刷新祝福 1 次（.镇妖塔 刷新）', cost: [50, 120] },
+    { id: 'fu', name: '福缘', desc: '稀有祝福、灵根祝福、奇遇更容易出现', cost: [40, 80, 140] },
+    { id: 'qi', name: '起手', desc: '每次登塔先送一个随机普通祝福', cost: [100] },
+    { id: 'bu', name: '不屈', desc: '每次登塔第一次倒下时留 30% 气血', cost: [200] },
   ];
   function towerBless(id) {
-    return TOWER_BLESS.filter((b) => b.id === id)[0];
+    return TOWER_ALL_BLESS.filter((b) => b.id === id)[0];
+  }
+  function towerTal(T, id) {
+    return (T.tal && T.tal[id]) || 0;
+  }
+  function towerRule() {
+    const wk = weekStr();
+    let h = 13;
+    for (let i = 0; i < wk.length; i++) h = (h * 31 + wk.charCodeAt(i)) >>> 0;
+    return TOWER_RULES[h % TOWER_RULES.length];
   }
   function towerOf(d) {
     const wk = weekStr();
@@ -5620,6 +5710,14 @@
     if (T.day !== day) {
       T.day = day;
       T.n = 0;
+    }
+    if (!T.tal) T.tal = {};
+    if (!T.soul) T.soul = 0;
+    if (T.cur) {
+      const C = T.cur;
+      if (!C.soul) C.soul = 0;
+      if (!C.reroll) C.reroll = 0;
+      if (!C.risk) C.risk = 0;
     }
     return T;
   }
@@ -5637,71 +5735,126 @@
   function towerS(f) {
     return 35 * Math.pow(1.15, f - 1);
   }
-  function towerPow(d, C, boss) {
+  function rootEls(d) {
+    return (d.root && d.root.els && d.root.els.length ? d.root.els : [element(d)]).slice();
+  }
+  // 灵根和这一层妖物的克制关系：灵根里任何一个属性克制它都算，越纯的灵根加成越高
+  function towerCounter(d, el) {
+    const els = rootEls(d);
+    if (els.some((e) => (COUNTER[e] || []).indexOf(el) >= 0)) {
+      const n = els.length;
+      return { m: n === 1 ? 1.35 : n === 2 ? 1.25 : n === 3 ? 1.2 : 1.15, tag: '克制' };
+    }
+    if ((COUNTER[el] || []).indexOf(element(d)) >= 0) return { m: 0.85, tag: '被克' };
+    return { m: 1, tag: '' };
+  }
+  function towerPow(d, C, T, kind, cm) {
     const b = C.bl;
     let p = power(d) * (1 + relicVal(d, 'tower') / 100) * (buffActive(d, 'dengta') ? 1.2 : 1);
+    p *= 1 + 0.05 * towerTal(T, 'feng');
     p *= 1 + 0.15 * (b.kuang || 0);
     p *= 1 + 0.3 * (b.ji || 0);
+    if (b['r金']) p *= 1.3;
+    if (b.xiu) p *= 1.5;
     if (b.bei && C.hp < 40) p *= 1.4;
-    if (boss) p *= 1 + 0.3 * (b.po || 0);
+    if (kind === 'boss') p *= 1 + 0.3 * (b.po || 0);
+    if (b['r火'] && kind !== 'mob') p *= 1.45;
     if (b.du) p *= rand(0.8, 1.6);
-    return p;
+    return p * cm;
+  }
+  function towerSoul(C, n) {
+    const rule = towerRule();
+    C.soul += n * (1 + 0.5 * (C.bl.hun || 0)) * (C.bl.xing ? 2 : 1) * (rule.id === 'blood' ? 1.5 : 1) * (C.risk > 0 ? 2 : 1);
   }
   // 爬一层，返回 { lines, dead }
   function towerFloor(d, C, T) {
     C.f++;
     const f = C.f;
+    const rule = towerRule();
     const boss = f % 5 === 0;
-    const red = clamp(gearRed(d) + petBonus(d, 'guard') * 100 + 12 * (C.bl.jin || 0), 0, 75);
+    const red = clamp(gearRed(d) + petBonus(d, 'guard') * 100 + rootTal(d, 'guard') + 12 * (C.bl.jin || 0) + 4 * towerTal(T, 'gu') + (C.bl['r水'] ? 20 : 0), 0, 75);
     const mv = () => `一记【${pick(MOVES[element(d)] || MOVES['土'])}】`;
-    let S = towerS(f);
+    const mobEl = () => (rule.el && Math.random() < 0.6 ? rule.el : pick(ELEMENTS));
+    let S = towerS(f) * (C.risk > 0 ? 1.25 : 1);
     let base = 0;
     let head;
+    let kind = '';
+    let el = '';
+    let soulN = 1;
     if (boss) {
       const k = f / 5 - 1;
       const B = TOWER_BOSSES[k % TOWER_BOSSES.length];
       const lap = Math.floor(k / TOWER_BOSSES.length);
-      S *= 1.6;
+      S *= 1.6 * (rule.id === 'boss' ? 1.3 : 1);
       base = 30;
-      head = `👹 第${f}层 · 守关首领【${B.name}${lap ? `·第${lap + 1}世` : ''}】发动【${B.skill}】！${d.name} ${mv()}迎了上去`;
+      kind = 'boss';
+      el = B.el;
+      soulN = rule.id === 'boss' ? 8 : 4;
+      head = `👹 第${f}层 · 守关首领【${B.name}${lap ? `·第${lap + 1}世` : ''}】〔${el}〕发动【${B.skill}】！${d.name} ${mv()}迎了上去`;
     } else {
       const r = Math.random() * 100;
-      if (r < 10) {
-        const h = Math.min(100 - C.hp, 20);
+      const sp = rule.id === 'spring' ? 18 : 10;
+      if (r < sp) {
+        const h = Math.min(100 - C.hp, rule.id === 'spring' ? 30 : 20);
         C.hp += h;
         head = h ? `💧 第${f}层 · 塔角渗出一汪灵泉，气血 +${h}%` : `💧 第${f}层 · 塔角渗出一汪灵泉，你喝了两口解渴`;
-      } else if (r < 18) {
+      } else if (r < sp + 8) {
         const v = 2 * f;
         C.loot.chest = (C.loot.chest || 0) + v;
         head = `🎁 第${f}层 · 不知哪位前辈落下的储物袋，灵石 +${v}`;
-      } else if (r < 30) {
+      } else if (r < sp + 20) {
         S *= 1.3;
         base = 22;
-        head = `☠️ 第${f}层 · 精英【${pick(['披甲', '赤目', '三头', '千年'])}${pick(TOWER_MOBS)}】挡住了楼梯！${d.name} ${mv()}`;
+        kind = 'elite';
+        el = mobEl();
+        soulN = 2;
+        head = `☠️ 第${f}层 · 精英【${pick(['披甲', '赤目', '三头', '千年'])}${pick(TOWER_MOBS)}】〔${el}〕挡住了楼梯！${d.name} ${mv()}`;
       } else {
         base = 16;
-        head = `⚔️ 第${f}层 · ${pick(['一群', '几只', '一头'])}${pick(TOWER_MOBS)}扑了上来，${d.name} ${mv()}`;
+        kind = 'mob';
+        el = mobEl();
+        head = `⚔️ 第${f}层 · ${pick(['一群', '几只', '一头'])}${pick(TOWER_MOBS)}〔${el}〕扑了上来`;
+        if (C.bl['r风'] && Math.random() < 0.2) {
+          base = 0;
+          head += `，${d.name} 御风而起，从它们头顶飞了过去 🍃`;
+        } else if (C.bl['r雷'] && Math.random() < 0.35) {
+          base = 0;
+          head += `，${d.name} 掐诀引雷——轰！一道九霄神雷把它们劈成了焦炭 ⚡`;
+        } else head += `，${d.name} ${mv()}`;
       }
     }
     const lines = [];
     if (base) {
-      const P = towerPow(d, C, boss);
-      const dmg = Math.round(clamp(base * Math.pow(P / S, -1.5) * rand(0.7, 1.3) * (1 - red / 100), 1, 95));
+      const cn = towerCounter(d, el);
+      const P = towerPow(d, C, T, kind, cn.m);
+      const mult = (1 - red / 100) * (C.bl.xiu ? 1.25 : 1) * (rule.id === 'blood' ? 1.2 : 1) * (kind === 'boss' && C.bl['r冰'] ? 0.5 : 1);
+      const dmg = Math.round(clamp(base * Math.pow(P / S, -1.5) * rand(0.7, 1.3) * mult, 1, 95));
+      const tag = cn.tag === '克制' ? '（灵根克制！）' : cn.tag === '被克' ? '（被克制了…）' : '';
+      head += `${tag}——气血 -${dmg}%`;
       C.hp -= dmg;
       if (C.hp <= 0) {
         if (C.bl.hu) {
           C.bl.hu--;
           C.hp = 1;
-          lines.push(`${head}——气血 -${dmg}%`, `🪞 护心镜应声碎裂，替 ${d.name} 挡下了致命一击！（气血 1%）`);
+          lines.push(head, `🪞 护心镜应声碎裂，替 ${d.name} 挡下了致命一击！（气血 1%）`);
+        } else if (C.bl.zai) {
+          C.bl.zai = 0;
+          C.hp = 100;
+          lines.push(head, `🔥 ${d.name} 倒下的瞬间燃起一团火焰——涅槃重生！（气血 100%）`);
+        } else if (towerTal(T, 'bu') && !C.bu) {
+          C.bu = 1;
+          C.hp = 30;
+          lines.push(head, `💢 ${d.name} 咬着牙又站了起来——不屈！（气血 30%）`);
         } else {
           C.hp = 0;
           C.f--;
-          lines.push(`${head}——气血 -${dmg}%`, `💥 ${d.name} 再也撑不住，被打出了镇妖塔……`);
+          lines.push(head, `💥 ${d.name} 再也撑不住，被打出了镇妖塔……`);
           return { lines: lines, dead: true };
         }
-      } else lines.push(`${head}——气血 -${dmg}%`);
+      } else lines.push(head);
     } else lines.push(head);
     if (boss) lines.push(`🎉 第${f}层守关首领倒下了！`);
+    towerSoul(C, soulN);
     // 本周第一次爬到的层数才有奖励
     if (f > T.best) {
       T.best = f;
@@ -5715,32 +5868,195 @@
       const t = relicDrop(d, { key: '镇妖塔' }, TOWER_RELIC);
       if (t) lines.push(t);
     }
-    if (C.bl.xi && C.hp < 100) C.hp = Math.min(100, C.hp + 4 * C.bl.xi);
+    const heal = 4 * (C.bl.xi || 0) + (C.bl['r木'] ? 6 : 0);
+    if (heal && C.hp < 100) C.hp = Math.min(100, C.hp + heal);
     return { lines: lines, dead: false };
   }
-  function towerOffer(C) {
-    const pool = TOWER_BLESS.filter((b) => !(b.max && (C.bl[b.id] || 0) >= b.max) && !(b.id === 'chun' && C.hp >= 80) && !(b.id === 'ji' && C.hp <= 30));
-    return pickN(pool, 3).map((b) => b.id);
+  function towerCanTake(C, b) {
+    if (b.max && (C.bl[b.id] || 0) >= b.max) return false;
+    if (b.id === 'chun' && C.hp >= 80) return false;
+    if (b.id === 'ji' && C.hp <= 30) return false;
+    return true;
+  }
+  function towerLuck(T) {
+    return towerTal(T, 'fu') * 8 + (towerRule().id === 'luck' ? 12 : 0);
+  }
+  // 三个祝福：每格有机会变成灵根祝福或稀有祝福
+  function towerOffer(d, C, T) {
+    const els = rootEls(d);
+    const out = [];
+    const take = (pool) => {
+      const p = pool.filter((b) => towerCanTake(C, b) && out.indexOf(b.id) < 0);
+      if (!p.length) return false;
+      out.push(pick(p).id);
+      return true;
+    };
+    const lk = towerLuck(T);
+    for (let i = 0; i < 3; i++) {
+      const r = Math.random() * 100;
+      if (r < 22 + lk && take(TOWER_ROOT_BLESS.filter((b) => els.indexOf(b.el) >= 0))) continue;
+      if (r > 100 - (8 + lk / 2) && take(TOWER_RARE)) continue;
+      if (!take(TOWER_BLESS)) take(TOWER_ALL_BLESS.filter((b) => !b.root || els.indexOf(b.el) >= 0));
+    }
+    return out;
+  }
+  function blessLine(b, i) {
+    return `${i + 1}.${b.rare ? '✨' : b.root ? '🌱' : ''}【${b.name}】${b.desc}${b.rare ? '（稀有）' : b.root ? `（${b.el}灵根专属）` : ''}`;
+  }
+  function towerSoulPool(T, C) {
+    return Math.floor((T.soul || 0) + (C ? C.soul : 0));
+  }
+  function towerPaySoul(T, C, n) {
+    const a = Math.min(n, Math.floor(C.soul));
+    C.soul -= a;
+    T.soul -= n - a;
+  }
+  // 奇遇
+  const TOWER_EVENTS = {
+    shop: {
+      title: '🏮 楼梯拐角坐着一个戴斗笠的商人，面前摆着几样发光的东西：「客官，用塔魂换点好东西？」',
+      opts: ['花 15 塔魂，买一个稀有或灵根祝福', '花 8 塔魂，回复 50% 气血', '不买，随手拿一个普通祝福走人'],
+    },
+    altar: {
+      title: '⛩️ 塔中央立着一座古老的祭坛，上面刻着：「有舍才有得。」',
+      opts: ['献上 30% 气血，换一个稀有或灵根祝福', '献上一个已有的祝福，回满气血', '拜一拜就走（塔魂 +5）'],
+    },
+    chest: {
+      title: '📦 角落里放着一只雕花宝箱，箱盖缝里好像有什么东西在眨眼……',
+      opts: ['打开它！', '不开了，随手拿一个普通祝福'],
+    },
+    fork: {
+      title: '🔀 楼梯在这里分成两条：一条阴风阵阵，一条平平无奇。',
+      opts: ['走险路：下一段妖物强 25%，但塔魂翻倍', '走稳路：随手拿一个普通祝福'],
+    },
+  };
+  // 拿到一个祝福，返回描述
+  function towerGive(C, id) {
+    const b = towerBless(id);
+    C.bl[id] = (C.bl[id] || 0) + 1;
+    let extra = '';
+    if (id === 'chun') {
+      const h = Math.min(100 - C.hp, 40);
+      C.hp += h;
+      extra = `，气血 +${h}%`;
+    }
+    if (id === 'ji') {
+      C.hp = Math.max(1, C.hp - 25);
+      extra = '，气血 -25%';
+    }
+    if (id === 'r土') {
+      C.bl.hu = (C.bl.hu || 0) + 2;
+      extra = '，护心镜 +2';
+    }
+    return `${b.rare ? '✨' : b.root ? '🌱' : '🌟'}【${b.name}】${extra}`;
+  }
+  function towerCommonGift(C) {
+    const p = TOWER_BLESS.filter((b) => towerCanTake(C, b) && b.id !== 'ji');
+    return towerGive(C, pick(p).id);
+  }
+  function towerPickSpecial(d, C) {
+    const els = rootEls(d);
+    const p = TOWER_RARE.concat(TOWER_ROOT_BLESS.filter((b) => els.indexOf(b.el) >= 0)).filter((b) => towerCanTake(C, b));
+    return p.length ? pick(p).id : '';
+  }
+  // 处理奇遇选项，返回 { lines, ok }（ok=false 表示没选成，不继续爬）
+  function towerEvent(d, C, T, k) {
+    const ev = C.ev;
+    const L = [];
+    if (ev === 'shop') {
+      if (k === 1 || k === 2) {
+        const cost = k === 1 ? 15 : 8;
+        if (towerSoulPool(T, C) < cost) return { lines: [`塔魂不够（现在 ${towerSoulPool(T, C)}，要 ${cost}）。换个选项吧。`], ok: false };
+        if (k === 1) {
+          const id = towerPickSpecial(d, C);
+          if (!id) return { lines: ['商人摊开手：「稀罕货都被你拿光啦。」换个选项吧。'], ok: false };
+          towerPaySoul(T, C, cost);
+          L.push(`💰 ${d.name} 付了 ${cost} 塔魂，商人递过来一团光——得到 ${towerGive(C, id)}`);
+        } else {
+          towerPaySoul(T, C, cost);
+          const h = Math.min(100 - C.hp, 50);
+          C.hp += h;
+          L.push(`💰 ${d.name} 付了 ${cost} 塔魂，喝下商人的药汤，气血 +${h}%`);
+        }
+      } else L.push(`🙅 ${d.name} 摆摆手走了，路上捡到 ${towerCommonGift(C)}`);
+    } else if (ev === 'altar') {
+      if (k === 1) {
+        if (C.hp <= 30) return { lines: ['气血太少了，再献就要死了。换个选项吧。'], ok: false };
+        const id = towerPickSpecial(d, C);
+        if (!id) return { lines: ['祭坛毫无反应——好东西你已经拿光了。换个选项吧。'], ok: false };
+        C.hp -= 30;
+        L.push(`🩸 ${d.name} 把血滴在祭坛上（气血 -30%）……祭坛亮起，得到 ${towerGive(C, id)}`);
+      } else if (k === 2) {
+        const own = Object.keys(C.bl).filter((x) => C.bl[x] > 0 && x !== 'hu');
+        if (!own.length) return { lines: ['你身上还没有能献的祝福。换个选项吧。'], ok: false };
+        const id = pick(own);
+        C.bl[id]--;
+        C.hp = 100;
+        L.push(`🕯️ ${d.name} 献上了祝福【${towerBless(id).name}】，一股暖流涌遍全身——气血回满！`);
+      } else {
+        towerSoul(C, 5);
+        L.push(`🙏 ${d.name} 恭恭敬敬拜了三拜，祭坛吐出几缕塔魂。`);
+      }
+    } else if (ev === 'chest') {
+      if (k === 1) {
+        if (Math.random() < 0.65) {
+          const v = 8 * C.f;
+          C.loot.chest = (C.loot.chest || 0) + v;
+          const ore = Math.random() < 0.5;
+          if (ore) C.loot.items['强化石'] = (C.loot.items['强化石'] || 0) + 1;
+          L.push(`✨ 箱子里金光闪闪——灵石 +${v}${ore ? '、强化石 +1' : ''}！`);
+        } else {
+          const dmg = Math.min(C.hp - 1, 25);
+          C.hp -= dmg;
+          towerSoul(C, 10);
+          L.push(`😱 是宝箱怪！它一口咬住了 ${d.name} 的胳膊（气血 -${dmg}%）。打跑它之后，掉出了一团塔魂。`);
+        }
+      } else L.push(`🙈 ${d.name} 决定不冒险，绕开宝箱时捡到 ${towerCommonGift(C)}`);
+    } else if (ev === 'fork') {
+      if (k === 1) {
+        C.risk = 1;
+        L.push(`😈 ${d.name} 踏上了险路，阴风扑面……（下一段妖物更强，塔魂翻倍）`);
+      } else L.push(`🚶 ${d.name} 走了稳路，路边捡到 ${towerCommonGift(C)}`);
+    }
+    C.ev = null;
+    return { lines: L, ok: true };
+  }
+  function towerPendLines(d, C, T) {
+    const L = [];
+    if (C.ev) {
+      const E = TOWER_EVENTS[C.ev];
+      L.push('❓ 奇遇！' + E.title);
+      E.opts.forEach((t, i) => L.push(`${i + 1}. ${t}`));
+      L.push(`（身上塔魂 ${towerSoulPool(T, C)}）.镇妖塔 数字 —— 选择　.镇妖塔 收手 —— 离开`);
+    } else if (C.pend) {
+      L.push('✨ 塔中灵光汇聚，选一个祝福继续往上爬：');
+      C.pend.forEach((id, i) => L.push(blessLine(towerBless(id), i)));
+      const left = towerTal(T, 'yan') - (C.reroll || 0);
+      L.push(`.镇妖塔 1/2/3 —— 选好就接着爬　.镇妖塔 收手 —— 带着奖励离开${left > 0 ? `　.镇妖塔 刷新 —— 换一批（还剩 ${left} 次）` : ''}`);
+    }
+    return L;
   }
   function towerClimb(d, T) {
     const C = T.cur;
     const lines = [];
-    for (let i = 0; i < TOWER_SEG; i++) {
+    const seg = TOWER_SEG + (C.bl.shen ? 1 : 0);
+    for (let i = 0; i < seg; i++) {
       const r = towerFloor(d, C, T);
       lines.push(...r.lines);
       if (r.dead) return lines.concat(towerEnd(d, T, 'dead'));
     }
+    if (C.risk > 0) C.risk--;
     C.ts = now();
-    C.pend = towerOffer(C);
     const own = Object.keys(C.bl).filter((k) => C.bl[k] > 0).map((k) => towerBless(k).name + (C.bl[k] > 1 ? '×' + C.bl[k] : ''));
-    lines.push(`❤️ 气血 ${bar(C.hp, 100)} ${C.hp}%　第 ${C.f} 层（本周最高 ${T.best}）${own.length ? '\n🌟 已有祝福：' + own.join('、') : ''}`);
-    lines.push('✨ 塔中灵光汇聚，选一个祝福继续往上爬：');
-    C.pend.forEach((id, i) => {
-      const b = towerBless(id);
-      lines.push(`${i + 1}.【${b.name}】${b.desc}`);
-    });
-    lines.push('.镇妖塔 1/2/3 —— 选好就接着爬　.镇妖塔 收手 —— 带着奖励离开');
-    return lines;
+    lines.push(`❤️ 气血 ${bar(C.hp, 100)} ${C.hp}%　第 ${C.f} 层（本周最高 ${T.best}）　塔魂 +${Math.floor(C.soul)}${own.length ? '\n🌟 已有祝福：' + own.join('、') : ''}`);
+    if (C.f > TOWER_SEG && Math.random() * 100 < TOWER_EVENT + towerLuck(T) / 2) {
+      C.ev = pick(Object.keys(TOWER_EVENTS));
+      C.pend = null;
+    } else {
+      C.ev = null;
+      C.pend = towerOffer(d, C, T);
+    }
+    return lines.concat(towerPendLines(d, C, T));
   }
   function towerEnd(d, T, mode) {
     const C = T.cur;
@@ -5769,7 +6085,10 @@
       d.jade = (d.jade || 0) + L.jade;
       parts.push(`仙玉 +${L.jade}`);
     }
+    const soul = Math.floor(C.soul || 0);
+    T.soul = Math.floor((T.soul || 0) + soul);
     out.push(`🗼 这次爬到第 ${C.f} 层。` + (parts.length ? `📦 ${parts.join('　')}` : '没超过本周纪录，只捡了点零碎。（修为、灵石、强化石只给本周第一次爬到的层数）'));
+    out.push(`👻 塔魂 +${soul}（共 ${T.soul}）—— .镇妖塔 天赋 用塔魂永久变强`);
     if (C.f > C.rec0 && C.rec0 > 0) out.push(`🏅 个人纪录刷新：第 ${C.f} 层！（原来是第 ${C.rec0} 层）`);
     cnt(d, 'tower');
     return out.concat(notes);
@@ -5783,8 +6102,19 @@
       .filter((x) => x.best > 0 || x.rec > 0)
       .sort((a, b) => b.best - a.best || b.rec - a.rec);
   }
+  function towerTalLines(T) {
+    const L = [`👻 塔魂天赋（永久有效，不随每周重置）　身上塔魂：${Math.floor(T.soul || 0)}`];
+    TOWER_TAL.forEach((t) => {
+      const lv = towerTal(T, t.id);
+      const max = t.cost.length;
+      L.push(`· ${t.name} ${lv}/${max}：${t.desc}${max > 1 ? '（每级）' : ''}　${lv >= max ? '已满级' : `升级要 ${t.cost[lv]} 塔魂`}`);
+    });
+    L.push('升级：.镇妖塔 天赋 名字（比如 .镇妖塔 天赋 锋芒）');
+    L.push('塔魂怎么来：每过一层 +1，精英 +2，守关首领 +4，奇遇里也有；破不破纪录都给');
+    return L;
+  }
 
-  defCmd(['镇妖塔', '爬塔', '登塔'], `无尽的镇妖塔：一层比一层难，每爬 ${TOWER_SEG} 层从三个祝福里挑一个（肉鸽玩法），看你能爬多高。\n每天能登塔 ${TOWER_DAILY} 次，不花体力；被打出塔也不会受伤、不丢东西。每周一重置。\n修为、灵石只给本周第一次爬到的层数；每 5 层守关首领给强化石，每 10 层给 1 仙玉，首领还可能掉宝物【镇妖塔印】。\n.镇妖塔 —— 登塔 / 看进度\n.镇妖塔 1/2/3 —— 选祝福，接着爬\n.镇妖塔 收手 —— 带着奖励离开\n.镇妖塔 榜 —— 本群本周排行`, (ctx, msg, cmdArgs) => {
+  defCmd(['镇妖塔', '爬塔', '登塔'], `无尽的镇妖塔（肉鸽玩法）：一层比一层难，每爬 ${TOWER_SEG} 层从三个祝福里挑一个，有时会碰到奇遇（商人、祭坛、宝箱、岔路）。\n妖物有五行属性，你的灵根克制它就更好打；灵根里有的属性还会刷出专属的灵根祝福。\n每天能登塔 ${TOWER_DAILY} 次，不花体力；被打出塔也不会受伤、不丢东西。每周一重置，每周还有不同的塔规。\n修为、灵石只给本周第一次爬到的层数；每层都给塔魂，塔魂能升级永久天赋。\n.镇妖塔 —— 登塔 / 看进度\n.镇妖塔 1/2/3 —— 选祝福 / 选奇遇选项\n.镇妖塔 刷新 —— 换一批祝福（要天赋「慧眼」）\n.镇妖塔 收手 —— 带着奖励离开\n.镇妖塔 天赋 [名字] —— 看 / 升级塔魂天赋\n.镇妖塔 榜 —— 本群本周排行`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
@@ -5805,31 +6135,58 @@
       if (!R.length) return '🗼 本群这周还没人登过镇妖塔。发送 .镇妖塔 第一个上去吧！';
       return [`🗼 镇妖塔 · 本周排行（${weekStr()} 起）`].concat(R.slice(0, 10).map((x, i) => `${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} ${x.name}　本周第 ${x.best} 层　（个人纪录 ${x.rec}）`));
     }
+    if (a === '天赋' || a === '塔魂') {
+      const name = cmdArgs.getArgN(2);
+      if (!name) {
+        saveUser(P.uid, me);
+        return out.concat(towerTalLines(T));
+      }
+      const t = TOWER_TAL.filter((x) => x.name === name)[0];
+      if (!t) return `没有「${name}」这个天赋。可选：${TOWER_TAL.map((x) => x.name).join('、')}`;
+      const lv = towerTal(T, t.id);
+      if (lv >= t.cost.length) return `【${t.name}】已经满级了。`;
+      const cost = t.cost[lv];
+      if ((T.soul || 0) < cost) return `塔魂不够：升级【${t.name}】要 ${cost}，你只有 ${Math.floor(T.soul || 0)}。多爬几次塔吧。`;
+      T.soul -= cost;
+      T.tal[t.id] = lv + 1;
+      saveUser(P.uid, me);
+      return out.concat([`👻 ${me.name} 炼化了 ${cost} 塔魂——【${t.name}】升到 ${lv + 1}/${t.cost.length} 级！（${t.desc}）`, `剩余塔魂：${Math.floor(T.soul)}`]);
+    }
     if (a === '收手' || a === '离开' || a === '撤退' || a === '放弃') {
       if (!T.cur) return out.length ? out : '你不在镇妖塔里。发送 .镇妖塔 登塔。';
       out.push(...towerEnd(me, T, 'quit'));
       saveUser(P.uid, me);
       return out;
     }
-    if (/^[123]$/.test(a)) {
-      if (!T.cur || !T.cur.pend) return out.concat(['你现在不在镇妖塔里选祝福。发送 .镇妖塔 登塔。']);
-      const id = T.cur.pend[parseInt(a, 10) - 1];
-      if (!id) return '没有这个选项。';
+    if (a === '刷新' || a === '换') {
+      if (!T.cur || !T.cur.pend) return out.concat(['现在没有可以刷新的祝福。']);
       const C = T.cur;
-      const b = towerBless(id);
-      C.bl[id] = (C.bl[id] || 0) + 1;
-      C.pend = null;
-      let extra = '';
-      if (id === 'chun') {
-        const h = Math.min(100 - C.hp, 40);
-        C.hp += h;
-        extra = `，气血 +${h}%`;
+      if ((C.reroll || 0) >= towerTal(T, 'yan')) return towerTal(T, 'yan') ? '这次登塔的刷新次数用完了。' : '要先用塔魂点天赋「慧眼」才能刷新祝福（.镇妖塔 天赋）。';
+      C.reroll = (C.reroll || 0) + 1;
+      C.pend = towerOffer(me, C, T);
+      C.ts = now();
+      saveUser(P.uid, me);
+      return out.concat(['🔄 塔中灵光重新流转……'], towerPendLines(me, C, T));
+    }
+    if (/^[123]$/.test(a)) {
+      const C = T.cur;
+      if (!C || (!C.pend && !C.ev)) return out.concat(['你现在不在镇妖塔里做选择。发送 .镇妖塔 登塔。']);
+      const k = parseInt(a, 10);
+      if (C.ev) {
+        if (k > TOWER_EVENTS[C.ev].opts.length) return '没有这个选项。';
+        const r = towerEvent(me, C, T, k);
+        out.push(...r.lines);
+        if (!r.ok) {
+          saveUser(P.uid, me);
+          return out;
+        }
+        out.push('继续往上爬……');
+      } else {
+        const id = C.pend[k - 1];
+        if (!id) return '没有这个选项。';
+        C.pend = null;
+        out.push(`${me.name} 得到祝福 ${towerGive(C, id)}，继续往上爬……`);
       }
-      if (id === 'ji') {
-        C.hp = Math.max(1, C.hp - 25);
-        extra = '，气血 -25%';
-      }
-      out.push(`🌟 ${me.name} 得到祝福【${b.name}】${extra}，继续往上爬……`);
       out.push(...towerClimb(me, T));
       saveUser(P.uid, me);
       return out;
@@ -5837,26 +6194,26 @@
     if (T.cur) {
       const C = T.cur;
       out.push(`🗼 ${me.name} 正在镇妖塔第 ${C.f} 层，气血 ${C.hp}%。`);
-      if (C.pend) {
-        out.push('等你选祝福：');
-        C.pend.forEach((id, i) => out.push(`${i + 1}.【${towerBless(id).name}】${towerBless(id).desc}`));
-        out.push('.镇妖塔 1/2/3 —— 选好接着爬　.镇妖塔 收手 —— 离开');
-      }
+      out.push(...towerPendLines(me, C, T));
       saveUser(P.uid, me);
       return out;
     }
     const busy = busyText(me);
     if (busy) return out.concat([busy]);
+    const rule = towerRule();
     if (T.n >= towerCap(T)) {
       out.push(`🗼 今天已经登过 ${T.n} 次镇妖塔了，塔门紧闭，明天再来。（珍宝阁的登塔令能多爬一次）`);
-      out.push(`本周最高：第 ${T.best} 层　个人纪录：第 ${T.rec} 层　（.镇妖塔 榜 看排行）`);
+      out.push(`本周最高：第 ${T.best} 层　个人纪录：第 ${T.rec} 层　塔魂：${Math.floor(T.soul || 0)}（.镇妖塔 天赋）`);
+      out.push(`📜 本周塔规：${rule.name} —— ${rule.desc}`);
       saveUser(P.uid, me);
       return out;
     }
     T.n++;
-    T.cur = { f: 0, hp: 100, bl: {}, pend: null, ts: now(), rec0: T.rec || 0, loot: { exp: 0, stones: 0, items: {}, jade: 0, chest: 0 } };
+    T.cur = { f: 0, hp: 100, bl: {}, pend: null, ev: null, ts: now(), rec0: T.rec || 0, soul: 0, reroll: 0, risk: 0, loot: { exp: 0, stones: 0, items: {}, jade: 0, chest: 0 } };
     out.push(`🗼 ${me.name} 推开了镇妖塔沉重的大门……（今天第 ${T.n}/${towerCap(T)} 次 · 本周最高第 ${T.best} 层 · 战力 ${power(me)}）`);
+    out.push(`📜 本周塔规：${rule.name} —— ${rule.desc}`);
     if (isInjured(me)) out.push('（带着伤登塔，战力只有七成，要不要先 .服用 回春丹？）');
+    if (towerTal(T, 'qi')) out.push(`🎁 天赋「起手」：得到 ${towerCommonGift(T.cur)}`);
     out.push(...towerClimb(me, T));
     saveUser(P.uid, me);
     return out;
@@ -5904,7 +6261,7 @@
     if (!hasMats(me, rc.mats) || me.stones < rc.stones) {
       return `材料不够，炼不了【${name}】：\n${matLine(me, rc.mats)}　灵石 ${me.stones}/${rc.stones}\n（材料可以去 .副本 ${DUNGEONS[fg.tier].key} 刷）`;
     }
-    const rate = Math.min(95, rc.rate + (buffActive(me, 'danhuo') ? 10 : 0));
+    const rate = Math.min(95, Math.round(rc.rate + (buffActive(me, 'danhuo') ? 10 : 0) + rootTal(me, 'craft')));
     me.stones -= rc.stones;
     if (Math.random() * 100 < rate) {
       Object.keys(rc.mats).forEach((k) => addItem(me, k, -rc.mats[k]));
@@ -6911,6 +7268,7 @@
     let exp = 0;
     let count = 0;
     let petExtra = 0;
+    let woodExtra = 0;
     const notes = [];
     f.plots.forEach((p, i) => {
       if (!p || !plotReady(p)) return;
@@ -6934,6 +7292,10 @@
         n += 1;
         petExtra++;
       }
+      if (!crop.money && !crop.jade && Math.random() < rootTal(me, 'farm') / 100) {
+        n += 1;
+        woodExtra++;
+      }
       if (crop.money) stones += n;
       else if (crop.jade) jade += n;
       else got[crop.key] = (got[crop.key] || 0) + n;
@@ -6956,6 +7318,7 @@
     if (stones) parts.unshift(`灵石×${stones}`);
     if (jade) parts.push(`仙玉×${jade}`);
     const lines = [`🧺 ${me.name} 收获了 ${count} 块地：${parts.join('、')}`].concat(notes);
+    if (woodExtra) lines.push(`🌿 木灵根·长生：作物长得格外饱满，多收了 ${woodExtra} 份！`);
     if (petExtra) lines.push(`${petSpec(petActiveSp(me)).emoji} ${activePet(me).name}帮你多收了 ${petExtra} 份作物！`);
     lines.push(`农场经验 +${exp}`);
     ups.forEach((lv) => {
@@ -7654,7 +8017,7 @@
         me.jade = (me.jade || 0) + f.jade;
         reward = `仙玉 +${f.jade}`;
       } else {
-        const v = Math.round(f.value * mult * (0.8 + size / f.size[1] * 0.4) * (1 + petBonus(me, 'money')));
+        const v = Math.round(f.value * mult * (0.8 + size / f.size[1] * 0.4) * (1 + petBonus(me, 'money') + rootTal(me, 'money') / 100));
         me.stones += v;
         reward = `卖给鱼贩得 ${v} 灵石`;
       }
@@ -8764,7 +9127,7 @@
     const lines = [`🦮 ${fill(ev.text, { pet: p.name, other: randomOther(msg, P.uid) })}`];
     const parts = [];
     if (ev.stones) {
-      const v = Math.round(ev.stones * (me.realm + 1) * (1 + petBonus(me, 'money')));
+      const v = Math.round(ev.stones * (me.realm + 1) * (1 + petBonus(me, 'money') + rootTal(me, 'money') / 100));
       me.stones += v;
       parts.push(`灵石 +${v}`);
     }
@@ -10493,6 +10856,9 @@
             '🌱 灵根',
             '入道时随机测出，决定修炼速度——打坐、闭关、历练、双修得到的修为都要乘这个倍率：',
             ROOT_ORDER.map((k, i) => `${ROOT_TYPES[k].label} ×${ROOT_TYPES[k].mult}（${chances[i]}%）`).join('、'),
+            '· 🌱 灵根天赋：灵根里的每种属性都带一个被动，灵根越纯越强（天灵根 ×1.6，单/变异 ×1.3，双 ×0.8，三 ×0.6，四 ×0.5，五 ×0.4；杂灵根数值小但样样都沾）：',
+            '　' + Object.keys(ROOT_TALENT).map((e) => `${e}·${ROOT_TALENT[e].name}：${ROOT_TALENT[e].fmt(ROOT_TALENT[e].v)}`).join('；') + '（以上是 ×1 时的数值）',
+            '· 🗼 镇妖塔里妖物有五行属性：灵根里任何一个属性克制它，战力就会上升（纯灵根 +35%，越杂越少）；被克 -15%。灵根里有的属性还会刷出专属的灵根祝福',
             '· 五灵根最慢，但自带「主角光环」：历练遇到好事的概率 ×1.6，突破成功率 +8%',
             '· 变异灵根是雷、冰、风三种。斗法、双修看的是灵根的「主属性」（斗法时会显示）',
             '· 想换灵根：服用洗髓丹，结果完全随机，可能更好也可能更差',
@@ -10573,14 +10939,18 @@
         ],
       },
       镇妖塔: {
-        brief: '无尽爬塔、祝福、每周排行',
+        brief: '无尽爬塔、祝福、灵根克制、奇遇、塔魂天赋',
         lines: () => [
-          '🗼 镇妖塔',
-          `· 每天 ${TOWER_DAILY} 次，不花体力。气血 100% 往上爬，每 ${TOWER_SEG} 层停下来从三个祝福里挑一个，再接着爬；气血打空就出塔`,
-          '· 被打出塔不会受伤，也不丢这次的奖励。30 分钟不选祝福会自动出塔',
-          '· 每层：七成普通妖物、一成二精英、一成灵泉（+20%）、近一成储物袋（白捡灵石）；每 5 层是守关首领，越往上越强（每层强 15%）',
-          '· 受到的伤害看「你的战力 ÷ 这一层的强度」，护甲减伤、仙宠护主也算',
+          '🗼 镇妖塔（肉鸽玩法）',
+          `· 每天 ${TOWER_DAILY} 次，不花体力。气血 100% 往上爬，每 ${TOWER_SEG} 层停下来从三个祝福里挑一个，再接着爬；气血打空就出塔。被打出塔不会受伤，也不丢这次的奖励。30 分钟不选会自动出塔`,
+          '· 每层：普通妖物、精英、灵泉（回血）、储物袋（白捡灵石）；每 5 层是守关首领，越往上越强（每层强 15%）。受到的伤害看「你的战力 ÷ 这一层的强度」，护甲减伤、仙宠护主、土/冰灵根天赋都算',
+          '· 🌱 灵根克制：妖物带五行属性（首领有固定属性）。你灵根里任何一个属性克制它，战力就上升（单灵根 +35%、双 +25%、三 +20%、更杂 +15%）；它克制你的主属性则 -15%',
           '· 祝福：' + TOWER_BLESS.map((b) => `${b.name}（${b.desc}）`).join('；'),
+          '· ✨ 稀有祝福（偶尔出现）：' + TOWER_RARE.map((b) => `${b.name}（${b.desc}）`).join('；'),
+          '· 🌱 灵根祝福（只有灵根里有这个属性才会出现）：' + TOWER_ROOT_BLESS.map((b) => `${b.el}·${b.name}（${b.desc}）`).join('；'),
+          `· ❓ 奇遇：第一段之后，每段结束有 ${TOWER_EVENT}% 概率碰到奇遇代替祝福——塔中商人（花塔魂买稀有祝福/回血）、古老祭坛（献血换稀有祝福/献祝福回满血）、宝箱（可能是宝箱怪）、岔路（险路塔魂翻倍）`,
+          '· 📜 每周塔规（每周一换）：' + TOWER_RULES.map((r) => r.name).join('、') + '。.镇妖塔 进塔时会显示本周是哪个',
+          '· 👻 塔魂：每过一层 +1、精英 +2、首领 +4，破不破纪录都给，永久保存。用 .镇妖塔 天赋 名字 升级：' + TOWER_TAL.map((t) => `${t.name}（${t.desc}${t.cost.length > 1 ? `，${t.cost.length} 级` : ''}）`).join('；'),
           '· 奖励只给「本周第一次爬到」的层数：每层约半次打坐的修为和 3×层数 灵石；每 5 层强化石，每 10 层 1 个仙玉。每周一重置本周纪录，个人纪录永久保留',
           `· 本周第一次打倒的守关首领有 ${TOWER_RELIC}% 概率掉宝物【镇妖塔印】（在塔里加战力）`,
           '· .镇妖塔 榜 看本群本周排行，周报会点名那周爬得最高的人',
@@ -10872,7 +11242,7 @@
     资质: '灵根', 洗髓: '灵根', 五行: '斗法', 战力: '境界', 修为: '境界', 瓶颈: '境界',
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
     渡劫: '突破', 雷劫: '突破', 飞升: '突破', 护法: '突破',
-    选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本', 噩梦: '副本', 猎妖: '副本', 猎妖令: '副本', 爬塔: '镇妖塔', 登塔: '镇妖塔', 祝福: '镇妖塔', 塔: '镇妖塔',
+    选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本', 噩梦: '副本', 猎妖: '副本', 猎妖令: '副本', 爬塔: '镇妖塔', 登塔: '镇妖塔', 祝福: '镇妖塔', 塔: '镇妖塔', 塔魂: '镇妖塔', 奇遇: '镇妖塔', 塔规: '镇妖塔', 灵根天赋: '灵根', 天赋: '灵根',
     法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
     切磋: '斗法', 打劫: '斗法', 相克: '斗法',
@@ -10936,7 +11306,7 @@
         `.扫荡 副本名 [次数] —— 通关过的副本一键刷完（最多 ${SWEEP_MAX} 次）`,
         `.进入 副本名 噩梦 —— 噩梦难度（普通通关 ${NM_UNLOCK} 次解锁，更难、掉得更多；组队：.组队 副本名 噩梦）`,
         '📜 猎妖令：每天三个副本里各有一只悬赏妖兽，遇到打倒就领赏金（.副本 顶部能看到今天的）',
-        `.镇妖塔 —— 无尽爬塔，每 ${TOWER_SEG} 层选一个祝福，每天 ${TOWER_DAILY} 次（.镇妖塔 榜 看排行）`,
+        `.镇妖塔 —— 无尽爬塔，每 ${TOWER_SEG} 层选一个祝福，每天 ${TOWER_DAILY} 次（.镇妖塔 天赋 用塔魂升级，.镇妖塔 榜 看排行）`,
         '.法宝 图鉴 —— 每个副本首领都会掉专属宝物（.法宝 宝物名 换戴）',
         `（每层可能遇到妖兽、宝箱、陷阱、灵泉，第 ${FLOORS} 层是首领；全灭会丢一半战利品）`,
         `（进副本消耗体力，每 5 分钟回 1 点，上限 ${STAMINA_MAX}）`,
