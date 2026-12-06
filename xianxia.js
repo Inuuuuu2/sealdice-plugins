@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.4.1
+// @version      2.5.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.4.1';
+  const VERSION = '2.5.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -263,6 +263,174 @@
   const RUN_IDLE_MS = 30 * 60000; // 副本里 30 分钟没动静就自动撤退
   const TRAP_LINES = ['触发了机关，万箭齐发！', '脚下一空，掉进了毒沼！', '头顶的石板轰然砸落！', '误入迷阵，被幻象折腾得精疲力尽。'];
   const SPRING_LINES = ['发现一汪灵泉，众人饮下，精神一振。', '石缝里长着几株疗伤灵药，正好用上。', '一处天然灵脉节点，众人调息片刻。'];
+  // ---- 第二批副本：每阶一个，同样产出该阶材料，但各有特殊机制 ----
+  // ev: 普通楼层里 [妖兽, 宝箱, 陷阱, 灵泉] 的权重；mobMult: 妖兽强度；dropMult: 掉落倍率；
+  // hpTick: 每层额外掉的气血（%）；mimic: 宝箱是宝箱怪的概率；bossMult: 首领强度
+  DUNGEONS.push(
+    {
+      key: '灵蜂花海', tier: 0, minRealm: 0, cost: 15, ev: [50, 30, 12, 8], mimic: 0.25,
+      mech: '花海里到处是蜂蜜罐（宝箱很多），但有不少是伪装的蜂巢',
+      intro: '漫山遍野的灵花，嗡嗡声从不停歇。灵蜂酿的蜜能入药，就是脾气不太好。',
+      mobs: ['毒针灵蜂', '花妖', '采蜜熊精', '食人花'],
+      boss: { name: '万花蜂后', skill: '万蜂蜇心' },
+      drops: [['青木藤', 55, 1, 2], ['妖狼牙', 45, 1, 2], ['灵草', 60, 1, 3], ['强化石', 12, 1, 1]],
+      bossDrops: [['青木藤', 100, 2, 3], ['妖狼牙', 100, 2, 3], ['灵草', 100, 3, 5], ['回春丹', 50, 1, 2]],
+    },
+    {
+      key: '焚天炉渊', tier: 1, minRealm: 1, cost: 18, ev: [64, 14, 14, 8], hpTick: 4, dropMult: 1.3,
+      tick: '炉渊热浪灼人，每走一步都在掉血',
+      mech: '酷热：每层额外掉 4% 气血，但掉落 ×1.3',
+      intro: '上古炼器师留下的巨型丹炉，炉火烧了几千年还没灭，炉壁上结满了赤铜。',
+      mobs: ['炉火精', '熔铜傀儡', '火鸦', '炼废的剑灵'],
+      boss: { name: '炉渊火灵', skill: '熔金炼骨' },
+      drops: [['赤铜矿', 60, 1, 2], ['火灵晶', 50, 1, 2], ['强化石', 18, 1, 1], ['焦炭丸', 20, 1, 1]],
+      bossDrops: [['赤铜矿', 100, 2, 4], ['火灵晶', 100, 2, 4], ['强化石', 80, 1, 2], ['破境丹', 15, 1, 1]],
+    },
+    {
+      key: '寒潭水府', tier: 2, minRealm: 2, cost: 20, ev: [62, 10, 8, 20], mobMult: 1.15,
+      mech: '灵泉很多，但水里的妖兽格外凶（妖兽强度 ×1.15）',
+      intro: '深潭底下的水府，一条老蛟在这里盘踞了上千年，潭水冷得能冻住神魂。',
+      mobs: ['寒潭水鬼', '冰鳞鱼妖', '虾兵蟹将', '玄龟'],
+      boss: { name: '寒潭老蛟', skill: '寒潭冰涌' },
+      drops: [['寒铁', 55, 1, 2], ['冰魄珠', 45, 1, 2], ['强化石', 18, 1, 1], ['回春丹', 10, 1, 1]],
+      bossDrops: [['寒铁', 100, 2, 4], ['冰魄珠', 100, 2, 4], ['强化石', 80, 1, 3], ['避雷符', 35, 1, 1]],
+    },
+    {
+      key: '妖狐古城', tier: 3, minRealm: 3, cost: 22, ev: [55, 25, 12, 8], mimic: 0.35, dropMult: 1.15,
+      mech: '幻术：宝箱多、掉落 ×1.15，但三成宝箱是幻化的妖狐',
+      intro: '一座被狐族幻术笼罩的古城，城里张灯结彩，却一个活人都没有。',
+      mobs: ['幻化狐女', '狐火', '纸人傀儡', '城隍阴兵'],
+      boss: { name: '九尾狐后', skill: '魅惑众生' },
+      drops: [['妖兽筋', 55, 1, 2], ['妖丹', 22, 1, 1], ['强化石', 20, 1, 2], ['替身傀儡', 6, 1, 1]],
+      bossDrops: [['妖兽筋', 100, 2, 4], ['妖丹', 100, 1, 2], ['强化石', 80, 2, 3], ['洗髓丹', 3, 1, 1]],
+    },
+    {
+      key: '剑冢', tier: 4, minRealm: 5, cost: 25, ev: [80, 8, 8, 4], mobMult: 1.25, dropMult: 1.5,
+      mech: '剑意考验：几乎每层都要战斗，剑灵强度 ×1.25，但掉落 ×1.5',
+      intro: '万千古剑插在荒原上，每一柄都还残留着主人的剑意，见人就斩。',
+      mobs: ['残剑剑灵', '剑痴亡魂', '断剑傀儡', '剑气风暴'],
+      boss: { name: '剑冢之主', skill: '万剑朝宗' },
+      drops: [['星辰砂', 50, 1, 2], ['古修残卷', 32, 1, 1], ['强化石', 30, 1, 2]],
+      bossDrops: [['星辰砂', 100, 2, 4], ['古修残卷', 100, 1, 2], ['强化石', 100, 2, 4], ['破境丹', 25, 1, 1]],
+    },
+    {
+      key: '血海魔窟', tier: 5, minRealm: 7, cost: 30, ev: [66, 12, 14, 8], hpTick: 5, bossMult: 1.15, dropMult: 1.4,
+      tick: '血海的煞气侵蚀着护体灵光',
+      mech: '嗜血：每层额外掉 5% 气血，首领更强，掉落 ×1.4',
+      intro: '翻涌的血海下藏着魔修的老巢，空气里都是铁锈味。',
+      mobs: ['血傀儡', '嗜血蝙蝠', '血河魔将', '血煞阴魂'],
+      boss: { name: '血海魔尊', skill: '血海滔天' },
+      drops: [['魔晶', 50, 1, 2], ['龙鳞', 35, 1, 1], ['强化石', 25, 1, 2], ['妖丹', 10, 1, 1]],
+      bossDrops: [['魔晶', 100, 2, 4], ['龙鳞', 100, 2, 3], ['强化石', 100, 2, 4], ['破境丹', 40, 1, 1]],
+    },
+    {
+      key: '蟠桃仙园', tier: 6, minRealm: 9, cost: 32, ev: [50, 22, 6, 22], mobMult: 0.9,
+      mech: '仙园祥和：宝箱和灵泉多、妖兽较弱，偶尔能摘到蟠桃',
+      intro: '仙界的蟠桃园，桃树三千年一开花，看园的灵猴却总是偷吃。',
+      mobs: ['看园灵猴', '桃木精', '仙鹤护卫', '土地公的傀儡'],
+      boss: { name: '园中灵猴王', skill: '大闹仙园' },
+      drops: [['天河晶', 50, 1, 2], ['星辉羽', 35, 1, 1], ['强化石', 28, 1, 2], ['蟠桃', 4, 1, 1]],
+      bossDrops: [['天河晶', 100, 2, 4], ['星辉羽', 100, 2, 3], ['强化石', 100, 2, 4], ['蟠桃', 30, 1, 1]],
+    },
+    {
+      key: '轮回殿', tier: 7, minRealm: 11, cost: 35, ev: [60, 15, 15, 10], mobMult: 1.1, bossMult: 1.1, dropMult: 1.3,
+      mech: '六道轮回：妖兽和首领都更强，掉落 ×1.3，宝物更容易出',
+      relicBonus: 2,
+      intro: '传说中掌管轮回的大殿，殿里的东西都不太像活物，也不太像死物。',
+      mobs: ['孟婆的傀儡', '六道游魂', '判官笔灵', '无常使者'],
+      boss: { name: '轮回殿主', skill: '六道轮回' },
+      drops: [['混沌石', 50, 1, 2], ['道纹玉', 32, 1, 1], ['强化石', 35, 1, 2], ['洗髓丹', 3, 1, 1]],
+      bossDrops: [['混沌石', 100, 2, 4], ['道纹玉', 100, 2, 3], ['强化石', 100, 3, 5], ['破境丹', 50, 1, 1]],
+    },
+  );
+  // 按阶数排好的副本顺序（展示用；DUNGEONS 本身的顺序不能动，存档里记的是下标）
+  const DUNGEON_ORDER = DUNGEONS.slice().sort((a, b) => a.tier - b.tier || DUNGEONS.indexOf(a) - DUNGEONS.indexOf(b));
+  const CORPSE_LOOT = ['聚气丹', '回春丹', '回元丹', '强化石', '灵草', '替身傀儡'];
+  const CORPSE_LINES = ['角落里倒着一具散修的遗骸，储物袋还挂在腰上。', '石缝里卡着一个破旧的储物袋，不知是哪位前辈留下的。', '一位前辈坐化在这里，身边还放着几样东西。'];
+  const SECRET_LINES = ['墙上的砖缝透出一丝灵光——推开竟是一间密室！', '踩到一块松动的地砖，脚下露出一条通往秘境的暗道。', '阵法残纹忽然亮起，把队伍传送进一间藏宝密室。'];
+
+  // ======================= 宝物（副本专属的特殊装备） =======================
+  // 每个副本有一件，首领小概率掉落；重复获得会升星（最高 5 星）。只能佩戴一件。
+  const RELIC_MAX_STAR = 5;
+  const RELIC_BOSS = 5; // 打倒首领时掉本副本宝物的概率（%）
+  const RELIC_SECRET = 35; // 秘境密室里掉宝物的概率（%）
+  const RELIC_KINDS = {
+    power: (v) => `战力 +${v}%`,
+    red: (v) => `副本减伤 +${v}%`,
+    spd: (v) => `修炼速度 +${v}%`,
+    drop: (v) => `副本掉落概率 +${v}%`,
+    stones: (v) => `副本灵石 +${v}%`,
+    stamina: (v) => `进副本少花 ${v} 点体力`,
+    heal: (v) => `副本里每过一层回复 ${v}% 气血`,
+    revive: (v) => `全灭时 ${v}% 概率保住全部战利品、不受伤`,
+    clearExp: (v) => `每次通关额外得到约 ${v} 次打坐的修为（扫荡减半）`,
+    luck: (v) => `历练遇到好事的概率 +${v}%`,
+    relicLuck: (v) => `宝物掉率 +${v}%`,
+  };
+  const RELICS = [
+    { name: '狼王獠牙', dg: '青木林', kind: 'power', base: 4, per: 2, lore: '青木狼王最锋利的一颗牙，握在手里隐约能听见狼嚎。' },
+    { name: '蜂王浆玉瓶', dg: '灵蜂花海', kind: 'heal', base: 4, per: 1, lore: '装着万花蜂后珍藏的蜂王浆，抿一口伤口就不疼了。' },
+    { name: '炎魔之心', dg: '赤炎洞', kind: 'stones', base: 15, per: 5, lore: '还在跳动的岩浆之心，妖兽身上的灵石会被它吸过来。' },
+    { name: '不灭炉心', dg: '焚天炉渊', kind: 'stamina', base: 2, per: 1, lore: '炉渊最深处那团几千年没灭的火种，揣在怀里浑身是劲。' },
+    { name: '冰凰尾羽', dg: '玄冰窟', kind: 'red', base: 4, per: 2, lore: '冰凰残魂留下的一根尾羽，寒气自成一层护盾。' },
+    { name: '蛟龙逆鳞', dg: '寒潭水府', kind: 'revive', base: 35, per: 15, lore: '老蛟脖子下那片逆鳞，危急关头会自己挡在你身前。' },
+    { name: '妖王血玉', dg: '万妖谷', kind: 'drop', base: 10, per: 5, lore: '万妖之主的精血凝成的玉，妖兽死后总会多掉点东西。' },
+    { name: '狐仙铃铛', dg: '妖狐古城', kind: 'luck', base: 15, per: 5, lore: '九尾狐后的贴身铃铛，叮当一响，好运自来。' },
+    { name: '古修道印', dg: '古修遗府', kind: 'spd', base: 6, per: 2, lore: '上古大能的随身道印，印纹里刻着一套吐纳法门。' },
+    { name: '无名剑意', dg: '剑冢', kind: 'power', base: 8, per: 3, lore: '剑冢之主留下的一缕剑意，没有剑身，却比任何剑都利。' },
+    { name: '魔君冠冕', dg: '九幽魔域', kind: 'relicLuck', base: 40, per: 15, lore: '戴上它，副本里的宝物仿佛都在向你招手。' },
+    { name: '血海魔珠', dg: '血海魔窟', kind: 'clearExp', base: 1, per: 0.5, lore: '吸饱了血煞之气的珠子，每打倒一个首领就会反哺主人。' },
+    { name: '星河棋盘', dg: '天河秘境', kind: 'drop', base: 18, per: 6, lore: '天河镇守下了一万年的棋盘，落子之处必有收获。' },
+    { name: '仙园桃枝', dg: '蟠桃仙园', kind: 'heal', base: 7, per: 2, lore: '蟠桃树上折下的一截桃枝，生机源源不断。' },
+    { name: '混沌珠', dg: '混沌天墟', kind: 'power', base: 12, per: 4, lore: '混沌古神的本源所化，握在掌心如握天地。' },
+    { name: '轮回镜', dg: '轮回殿', kind: 'revive', base: 55, per: 10, lore: '照见前世今生的镜子。只要镜子不碎，你就不会真的倒下。' },
+  ];
+  function findRelic(name) {
+    if (!name) return null;
+    return RELICS.filter((r) => r.name === name)[0] || RELICS.filter((r) => r.name.indexOf(name) === 0)[0] || null;
+  }
+  function relicStars(n) {
+    return '★'.repeat(n) + '☆'.repeat(RELIC_MAX_STAR - n);
+  }
+  function relicNum(r, s) {
+    return Math.round((r.base + r.per * (s - 1)) * 10) / 10;
+  }
+  function relicEffect(r, s) {
+    return RELIC_KINDS[r.kind](relicNum(r, s));
+  }
+  function relicOf(d) {
+    const r = d.relic && findRelic(d.relic);
+    const s = r && d.relics && d.relics[r.name];
+    return r && s ? { r: r, s: s } : null;
+  }
+  function relicVal(d, kind) {
+    const a = relicOf(d);
+    return a && a.r.kind === kind ? relicNum(a.r, a.s) : 0;
+  }
+  function relicCost(d, dg) {
+    return Math.max(5, dg.cost - relicVal(d, 'stamina'));
+  }
+  // 掉宝物（chance：基础概率 %），返回播报文字
+  function relicDrop(d, dg, chance) {
+    const r = RELICS.filter((x) => x.dg === dg.key)[0];
+    if (!r) return '';
+    if (Math.random() * 100 >= chance * (dg.relicBonus || 1) * (1 + relicVal(d, 'relicLuck') / 100)) return '';
+    if (!d.relics) d.relics = {};
+    const s = d.relics[r.name] || 0;
+    cnt(d, 'relic');
+    if (s >= RELIC_MAX_STAR) {
+      d.jade = (d.jade || 0) + 3;
+      return `🌟 ${d.name} 又得到一件【${r.name}】——已经满星了，化作 3 仙玉。`;
+    }
+    d.relics[r.name] = s + 1;
+    let t = s ? `🌟 ${d.name} 又得到一件【${r.name}】，融合升星！${relicStars(s + 1)}（${relicEffect(r, s + 1)}）` : `🌟✨ 稀有掉落！${d.name} 得到宝物【${r.name}】${relicStars(1)}：${relicEffect(r, 1)}\n　「${r.lore}」`;
+    if (!d.relic) {
+      d.relic = r.name;
+      t += '\n　（已自动佩戴。宝物一次只能戴一件，换的话发 .法宝 宝物名）';
+    } else if (d.relic !== r.name && !s) t += `\n　（想换上它：.法宝 ${r.name}）`;
+    return t;
+  }
+
 
   // ======================= 每日机缘 =======================
   const BUFFS = [
@@ -1244,6 +1412,8 @@
       run: null, // 自己当队长的副本进度
       runOf: '', // 所在副本队伍的队长 uid
       cleared: {}, // 各副本通关次数
+      relics: {}, // 宝物 { 名字: 星级 }
+      relic: '', // 佩戴中的宝物
       runs: 0,
       dualInvite: null, // 收到的双修邀请 { uid, ts }
       robShield: 0,
@@ -1382,11 +1552,11 @@
   }
   function gearRed(d) {
     const a = gearOf(d, '护甲');
-    return a ? a.red + a.lv * 0.5 : 0;
+    return (a ? a.red + a.lv * 0.5 : 0) + relicVal(d, 'red');
   }
   function gearSpd(d) {
     const a = gearOf(d, '饰品');
-    return a ? a.spd + a.lv : 0;
+    return (a ? a.spd + a.lv : 0) + relicVal(d, 'spd');
   }
   function gearLabel(g) {
     return `${g.name}${g.lv ? ' +' + g.lv : ''}`;
@@ -1449,6 +1619,7 @@
     if (isInjured(d)) p *= 0.7;
     if (buffActive(d, 'doufa')) p *= 1.15;
     p *= 1 + petBonus(d, 'power');
+    p *= 1 + relicVal(d, 'power') / 100;
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -2427,6 +2598,7 @@
     if (me.root && me.root.type === 'five') luck *= 1.6;
     if (buffActive(me, 'jixing')) luck *= 1.5;
     luck *= 1 + petBonus(me, 'luck');
+    luck *= 1 + relicVal(me, 'luck') / 100;
     const isGood = (o) => !o.injure && !(o.stones < 0) && (o.exp > 0 || o.stones > 0 || (o.items && Object.keys(o.items).some((k) => o.items[k] > 0)));
     const out = weighted(opt.outs, (o) => o.w * (isGood(o) ? luck : 1));
     me.adv = null;
@@ -3193,14 +3365,20 @@
     else lines.push(`🏃 见好就收——${run.members.length > 1 ? '队伍' : R.leader.name}带着战利品撤出了【${dg.key}】。（走到第 ${run.floor} 层）`);
     run.members.forEach((uid) => {
       const d = U.get(uid);
-      const got = applyLoot(d, run.loot[uid], mode === 'wipe');
+      const saved = mode === 'wipe' && Math.random() * 100 < relicVal(d, 'revive');
+      const got = applyLoot(d, run.loot[uid], mode === 'wipe' && !saved);
       d.runOf = '';
       d.runs = (d.runs || 0) + 1;
-      if (mode === 'wipe') {
+      if (saved) lines.push(`🪞 ${d.name} 的【${d.relic}】亮起灵光，替主人挡下了致命一击——战利品一件没丢，人也没受伤！`);
+      else if (mode === 'wipe') {
         injure(d, 60);
         cnt(d, 'wipe');
       }
       lines.push(`📦 ${d.name}：${lootText(got)}`);
+      if (mode === 'clear' && relicVal(d, 'clearExp')) {
+        const res = addExp(d, baseGain(d.realm) * rootMult(d) * relicVal(d, 'clearExp'));
+        if (res.gained) lines.push(`🩸 【${d.relic}】反哺：${d.name} 修为 +${res.gained}`);
+      }
       if (mode === 'clear') {
         d.cleared[dg.key] = (d.cleared[dg.key] || 0) + 1;
         if (d.cleared[dg.key] === 1) {
@@ -3251,24 +3429,49 @@
     const lines = [];
     let dmg = 0;
     let dropMult = 0;
+    let secret = false;
+    const relicLines = [];
     if (isBoss) {
-      const S = rec * 1.5 * scale;
+      const S = rec * 1.5 * scale * (dg.bossMult || 1);
       dmg = hit(26, S);
       lines.push(`👹 第${f}层 · 首领【${dg.boss.name}】现身！`);
       lines.push(`【${dg.boss.name}】发动【${dg.boss.skill}】，${pick(['天地变色', '声势骇人', '威压如山', '整座洞窟都在颤抖'])}！`);
       lines.push(attacks() + '！');
       dropMult = 1;
     } else {
+      const ev = dg.ev || [64, 12, 12, 12];
+      const sum = ev[0] + ev[1] + ev[2] + ev[3];
+      const pre = Math.random() * 100;
       const roll = Math.random() * 100;
-      if (roll < 64) {
-        const S = rec * (0.85 + 0.12 * f) * scale;
+      const at = (i) => ((ev.slice(0, i + 1).reduce((a, b) => a + b, 0)) * 100) / sum;
+      if (pre < 3) {
+        secret = true;
+        lines.push(`🗝️ 第${f}层 · ${pick(SECRET_LINES)}`);
+        dropMult = 2.5;
+        members.forEach((m) => {
+          const t = relicDrop(m.d, dg, RELIC_SECRET);
+          if (t) relicLines.push(t);
+        });
+      } else if (pre < 7) {
+        lines.push(`💀 第${f}层 · ${pick(CORPSE_LINES)}`);
+        members.forEach((m) => {
+          const it = pick(CORPSE_LOOT);
+          const v = randInt(10, 20) * (dg.tier + 1);
+          addLoot(run, m.uid, it, 1);
+          addLoot(run, m.uid, '灵石', v);
+          lines.push(`📦 ${n > 1 ? m.d.name + '：' : ''}${it}×1、灵石×${v}`);
+        });
+      } else if (roll < at(0)) {
+        const elite = Math.random() < 0.15;
+        const S = rec * (0.85 + 0.12 * f) * scale * (dg.mobMult || 1) * (elite ? 1.35 : 1);
         const x = T / S;
-        dmg = hit(18, S);
-        lines.push(`⚔️ 第${f}层 · ${pick(['一群', '几只', '一头凶悍的', '成群的'])}${pick(dg.mobs)}扑了上来！`);
+        dmg = hit(elite ? 24 : 18, S);
+        if (elite) lines.push(`☠️ 第${f}层 · 精英怪！一头${pick(['身形巨大的', '浑身冒着黑气的', '双眼血红的', '披着骨甲的'])}${pick(dg.mobs)}拦住了去路！`);
+        else lines.push(`⚔️ 第${f}层 · ${pick(['一群', '几只', '一头凶悍的', '成群的'])}${pick(dg.mobs)}扑了上来！`);
         lines.push(attacks() + (x > 2.5 ? '——妖兽一个照面就被打散了。' : x < 0.8 ? '——苦战良久，才勉强得胜。' : '，妖兽尽数伏诛。'));
-        dropMult = 1;
-      } else if (roll < 76) {
-        if (Math.random() < 0.15) {
+        dropMult = elite ? 2 : 1;
+      } else if (roll < at(1)) {
+        if (Math.random() < (dg.mimic || 0.15)) {
           dmg = clamp(10 * rand(0.7, 1.3) * (1 - red / 100), 1, 95);
           lines.push(`🎁 第${f}层 · 发现一个宝箱……宝箱忽然张开獠牙扑了过来，是宝箱怪！`);
           dropMult = 1;
@@ -3276,7 +3479,7 @@
           lines.push(`🎁 第${f}层 · 角落里静静躺着一个宝箱！`);
           dropMult = 1.6;
         }
-      } else if (roll < 88) {
+      } else if (roll < at(2)) {
         dmg = clamp(rand(8, 15) * (1 - red / 100), 1, 95);
         lines.push(`🪤 第${f}层 · ${pick(TRAP_LINES)}`);
       } else {
@@ -3284,6 +3487,10 @@
         run.hp = Math.min(100, run.hp + heal);
         lines.push(`💧 第${f}层 · ${pick(SPRING_LINES)}气血 +${heal}%`);
       }
+    }
+    if (!isBoss && dg.hpTick) {
+      dmg += dg.hpTick * (1 - red / 100);
+      lines.push(`🔥 ${dg.tick}。`);
     }
     dmg = Math.round(dmg);
     if (dmg > 0) {
@@ -3298,15 +3505,27 @@
     if (dropMult > 0) {
       const table = isBoss ? dg.bossDrops : dg.drops;
       members.forEach((m) => {
-        const got = rollDrops(table, f, dropMult);
-        got['灵石'] = randInt(3, 8) * (dg.tier + 1) * (isBoss ? 4 : 1);
+        const got = rollDrops(table, f, dropMult * (dg.dropMult || 1) * (1 + relicVal(m.d, 'drop') / 100));
+        got['灵石'] = Math.round(randInt(3, 8) * (dg.tier + 1) * (isBoss ? 4 : secret ? 3 : 1) * (1 + relicVal(m.d, 'stones') / 100));
         Object.keys(got).forEach((k) => addLoot(run, m.uid, k, got[k]));
         lines.push(`📦 ${n > 1 ? m.d.name + '：' : ''}${lootText(got)}`);
       });
     }
+    lines.push(...relicLines);
     if (isBoss) {
       lines.push(`🎉【${dg.boss.name}】轰然倒下！`);
+      members.forEach((m) => {
+        const t = relicDrop(m.d, dg, RELIC_BOSS);
+        if (t) lines.push(t);
+      });
       return lines.concat(settleRun(U, R, 'clear'));
+    }
+    const heal = Math.max(...members.map((m) => relicVal(m.d, 'heal')));
+    if (heal > 0 && run.hp < 100) {
+      const h = Math.min(100 - run.hp, Math.round(heal));
+      run.hp += h;
+      const who = members.filter((m) => relicVal(m.d, 'heal') === heal)[0].d;
+      lines.push(`🍃 ${who.name} 的【${who.relic}】泛起灵光，${hpWord} +${h}%`);
     }
     lines.push(`❤️ 气血 ${bar(run.hp, 100)} ${run.hp}%`);
     if (run.hp < 35) lines.push('⚠️ 气血告急！可以 .服用 回春丹 回复 40%，或者见好就收。');
@@ -3319,7 +3538,7 @@
     uids.forEach((uid) => {
       const d = U.get(uid);
       getStamina(d);
-      d.stamina -= dg.cost;
+      d.stamina -= relicCost(d, dg);
       d.runOf = leaderUid;
     });
     leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now() };
@@ -3332,17 +3551,28 @@
     if (d.retreatStart) return '正在闭关';
     if (currentRun(U, uid)) return '已经在副本里了';
     if (d.realm < dg.minRealm) return `境界不足（需要${REALMS[dg.minRealm]}）`;
-    if (getStamina(d) < dg.cost) return `体力不足（${d.stamina}/${dg.cost}）`;
+    if (getStamina(d) < relicCost(d, dg)) return `体力不足（${d.stamina}/${relicCost(d, dg)}）`;
     return '';
   }
   function dungeonList(me) {
     const lines = [];
-    DUNGEONS.forEach((dg) => {
+    const open = DUNGEON_ORDER.filter((dg) => me.realm >= dg.minRealm);
+    const maxTier = open.length ? open[open.length - 1].tier : -1;
+    let hidden = 0;
+    let lastTier = -1;
+    DUNGEON_ORDER.forEach((dg) => {
+      if (dg.tier > maxTier + 1) return hidden++;
+      if (dg.tier !== lastTier) {
+        lastTier = dg.tier;
+        lines.push(`—— ${dg.tier + 1}阶（${REALMS[dg.minRealm]}起）产出 ${MATERIAL_TIERS[dg.tier].join('、')} ——`);
+      }
       const lock = me.realm < dg.minRealm;
       const c = me.cleared[dg.key] || 0;
-      lines.push(`${lock ? '🔒' : '🗺️'}【${dg.key}】${REALMS[dg.minRealm]}以上 · 体力 ${dg.cost} · 推荐战力 ${recPower(dg)}${c ? ` · 通关 ${c} 次` : ''}${!cantSweep(me, dg) ? ' · 🧹可扫荡' : ''}`);
-      lines.push(`　　产出：${MATERIAL_TIERS[dg.tier].join('、')}、强化石`);
+      const r = RELICS.filter((x) => x.dg === dg.key)[0];
+      const own = r && me.relics && me.relics[r.name];
+      lines.push(`${lock ? '🔒' : '🗺️'}【${dg.key}】体力 ${relicCost(me, dg)} · 推荐战力 ${recPower(dg)}${c ? ` · 通关 ${c}` : ''}${!cantSweep(me, dg) ? ' · 🧹' : ''}${own ? ` · 💎${own}★` : ''}${dg.mech ? '\n　　✦ ' + dg.mech : ''}`);
     });
+    if (hidden) lines.push(`（还有 ${hidden} 个更高阶的副本，境界到了就会出现）`);
     return lines;
   }
 
@@ -3361,6 +3591,13 @@
         `要求：${REALMS[dg.minRealm]}以上　体力：${dg.cost}　推荐战力：${recPower(dg)}（你：${power(me)}）`,
         `妖兽：${dg.mobs.join('、')}`,
         `首领：${dg.boss.name}（第 ${FLOORS} 层）`,
+        dg.mech ? `✦ 特殊机制：${dg.mech}` : '',
+        (() => {
+          const r = RELICS.filter((x) => x.dg === dg.key)[0];
+          if (!r) return '';
+          const own = me.relics && me.relics[r.name];
+          return `💎 专属宝物：【${r.name}】${own ? relicStars(own) : '（未获得）'} —— ${relicEffect(r, own || 1)}（首领约 ${RELIC_BOSS * (dg.relicBonus || 1)}% 掉落，秘境密室更高）`;
+        })(),
         `掉落：${mats(dg.drops)}（越深概率越高、数量越多）`,
         `首领掉落：${mats(dg.bossDrops)}`,
         `首次通关额外奖励灵石 ${100 * (dg.tier + 1)}${me.cleared[dg.key] ? `（你已通关 ${me.cleared[dg.key]} 次）` : ''}`,
@@ -3375,7 +3612,7 @@
         else lines.push(`📍 正在【${R.dg.key}】第 ${R.run.floor} 层，气血 ${R.run.hp}%（队长 ${R.leader.name}）`);
       }
       lines = lines.concat(dungeonList(me));
-      lines.push('单刷：.进入 副本名　组队：.组队 副本名　详情：.副本 副本名');
+      lines.push('单刷：.进入 副本名　组队：.组队 副本名　详情：.副本 副本名　宝物：.法宝 图鉴');
     }
     U.saveAll();
     return lines;
@@ -3398,7 +3635,7 @@
       U.saveAll();
       return `进不去【${dg.key}】：${why}。${why.indexOf('体力') === 0 ? '体力每 5 分钟回 1 点，也可以服用回元丹。' : ''}`;
     }
-    const lines = [`🚪 ${me.name} 独自踏入【${dg.key}】……（体力 -${dg.cost}）`].concat(startRun(U, P.uid, [P.uid], dg));
+    const lines = [`🚪 ${me.name} 独自踏入【${dg.key}】……（体力 -${relicCost(me, dg)}）`].concat(startRun(U, P.uid, [P.uid], dg));
     U.saveAll();
     return lines;
   });
@@ -3483,7 +3720,7 @@
     }
     g.lobby = null;
     saveGroup(msg.groupId, g);
-    const lines = [`🚪 ${going.map((uid) => U.get(uid).name).join('、')} 结伴踏入【${dg.key}】！（每人体力 -${dg.cost}）`];
+    const lines = [`🚪 ${going.map((uid) => U.get(uid).name).join('、')} 结伴踏入【${dg.key}】！（每人体力 -${dg.cost}，戴着不灭炉心的少扣一点）`];
     if (left.length) lines.push(`（${left.join('、')} 没能同行）`);
     const out = lines.concat(startRun(U, P.uid, going, dg));
     U.saveAll();
@@ -3537,17 +3774,24 @@
     return '';
   }
   // 按手动通关同样的楼层分布（妖兽/宝箱/陷阱/灵泉）模拟一遍，再打八折
-  function sweepOnce(dg) {
+  function sweepOnce(dg, d, notes) {
     const got = {};
     const add = (loot) => Object.keys(loot).forEach((k) => (got[k] = (got[k] || 0) + loot[k]));
+    const ev = dg.ev || [64, 12, 12, 12];
+    const sum = ev[0] + ev[1] + ev[2] + ev[3];
+    const dm = (dg.dropMult || 1) * (1 + relicVal(d, 'drop') / 100);
+    const sm = 1 + relicVal(d, 'stones') / 100;
     for (let f = 1; f < FLOORS; f++) {
-      const r = Math.random() * 100;
-      if (r >= 76) continue; // 陷阱、灵泉没有掉落
-      add(rollDrops(dg.drops, f, r < 64 || Math.random() < 0.15 ? 1 : 1.6));
-      add({ 灵石: randInt(3, 8) * (dg.tier + 1) });
+      const r = Math.random() * sum;
+      if (r >= ev[0] + ev[1]) continue; // 陷阱、灵泉没有掉落
+      const mob = r < ev[0];
+      add(rollDrops(dg.drops, f, (mob ? (Math.random() < 0.15 ? 2 : 1) : Math.random() < (dg.mimic || 0.15) ? 1 : 1.6) * dm));
+      add({ 灵石: Math.round(randInt(3, 8) * (dg.tier + 1) * sm) });
     }
-    add(rollDrops(dg.bossDrops, FLOORS, 1));
-    add({ 灵石: randInt(3, 8) * (dg.tier + 1) * 4 });
+    add(rollDrops(dg.bossDrops, FLOORS, dm));
+    add({ 灵石: Math.round(randInt(3, 8) * (dg.tier + 1) * 4 * sm) });
+    const t = relicDrop(d, dg, RELIC_BOSS * SWEEP_RATE);
+    if (t) notes.push(t);
     Object.keys(got).forEach((k) => {
       const v = got[k] * SWEEP_RATE;
       got[k] = Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0);
@@ -3564,9 +3808,10 @@
     const dg = findDungeon(arg);
     if (!dg) {
       const lines = [`🧹 扫荡（体力 ${staminaText(me)}）`];
-      DUNGEONS.forEach((d) => {
+      DUNGEON_ORDER.forEach((d) => {
+        if (me.realm < d.minRealm) return;
         const why = cantSweep(me, d);
-        lines.push(`${why ? '⬜' : '✅'}【${d.key}】体力 ${d.cost}/次${why ? ' —— ' + why : ''}`);
+        lines.push(`${why ? '⬜' : '✅'}【${d.key}】体力 ${relicCost(me, d)}/次${why ? ' —— ' + why : ''}`);
       });
       lines.push(`用法：.扫荡 副本名 [次数]（最多 ${SWEEP_MAX} 次）`);
       return lines;
@@ -3584,25 +3829,32 @@
     const st = getStamina(me);
     let n = numberArg(cmdArgs);
     n = clamp(isNaN(n) ? 1 : n, 1, SWEEP_MAX);
-    const can = Math.floor(st / dg.cost);
+    const cost = relicCost(me, dg);
+    const can = Math.floor(st / cost);
     if (can < 1) {
       U.saveAll();
-      return `体力不足：扫荡一次【${dg.key}】要 ${dg.cost}，你只有 ${st}。体力每 5 分钟回 1 点，也可以服用回元丹或灵米。`;
+      return `体力不足：扫荡一次【${dg.key}】要 ${cost}，你只有 ${st}。体力每 5 分钟回 1 点，也可以服用回元丹或灵米。`;
     }
     const note = n > can ? `（体力只够扫 ${can} 次）` : '';
     n = Math.min(n, can);
-    me.stamina -= n * dg.cost;
+    me.stamina -= n * cost;
     const total = {};
+    const notes = [];
     for (let i = 0; i < n; i++) {
-      const got = sweepOnce(dg);
+      const got = sweepOnce(dg, me, notes);
       Object.keys(got).forEach((k) => (total[k] = (total[k] || 0) + got[k]));
     }
     applyLoot(me, total, false);
+    if (relicVal(me, 'clearExp')) {
+      const res = addExp(me, baseGain(me.realm) * rootMult(me) * relicVal(me, 'clearExp') * 0.5 * n);
+      if (res.gained) notes.push(`🩸 【${me.relic}】反哺：修为 +${res.gained}`);
+    }
     me.cleared[dg.key] += n;
     me.runs = (me.runs || 0) + n;
     const lines = [
-      `🧹 ${me.name} 扫荡【${dg.key}】×${n}${note}，${dg.boss.name}应声倒地${n > 1 ? ` ${n} 次` : ''}。（体力 -${n * dg.cost}，剩余 ${me.stamina}）`,
+      `🧹 ${me.name} 扫荡【${dg.key}】×${n}${note}，${dg.boss.name}应声倒地${n > 1 ? ` ${n} 次` : ''}。（体力 -${n * cost}，剩余 ${me.stamina}）`,
       `📦 ${lootText(total)}`,
+      ...notes,
       tutEvent(me, 'dungeon'),
     ];
     U.saveAll();
@@ -3722,9 +3974,31 @@
     return lines;
   });
 
-  defCmd(['法宝'], '查看法宝。\n.法宝 —— 自己的\n.法宝 @某人 —— 别人的', (ctx, msg, cmdArgs) => {
+  defCmd(['法宝', '宝物'], '查看法宝和宝物。\n.法宝 —— 自己的\n.法宝 @某人 —— 别人的\n.法宝 图鉴 —— 所有宝物和出处\n.法宝 宝物名 —— 换戴这件宝物', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     let d = P.me;
+    const a1 = cmdArgs.getArgN(1);
+    if (d.joined && a1 === '图鉴') {
+      const own = d.relics || {};
+      const lines = [`💎 宝物图鉴（${Object.keys(own).length}/${RELICS.length}）　每个副本的首领都可能掉落自己的宝物，重复获得会升星`];
+      DUNGEON_ORDER.forEach((dg) => {
+        const r = RELICS.filter((x) => x.dg === dg.key)[0];
+        if (!r) return;
+        const s = own[r.name];
+        lines.push(s ? `${d.relic === r.name ? '👉' : '·'} 【${r.name}】${relicStars(s)} ${relicEffect(r, s)}　—— ${dg.key}` : `· 【？？？】${RELIC_KINDS[r.kind]('?')}　—— ${dg.key}`);
+      });
+      lines.push('换戴：.法宝 宝物名');
+      return lines;
+    }
+    const fr = d.joined && a1 && findRelic(a1);
+    if (fr) {
+      if (!(d.relics && d.relics[fr.name])) return `你还没有【${fr.name}】。它在【${fr.dg}】的首领身上，运气好才会掉。`;
+      if (d.relic === fr.name) return `你已经戴着【${fr.name}】了。`;
+      const old = d.relic;
+      d.relic = fr.name;
+      saveUser(P.uid, d);
+      return `💎 ${d.name} ${old ? `摘下【${old}】，` : ''}戴上了【${fr.name}】${relicStars(d.relics[fr.name])}：${relicEffect(fr, d.relics[fr.name])}`;
+    }
     const t = firstTarget(ctx, cmdArgs);
     if (t && t.userId !== P.uid) {
       d = loadUser(t.userId);
@@ -3738,7 +4012,10 @@
       lines.push(`【${slot}】${g.tier + 1}阶 ${gearLabel(g)} —— ${gearEffect(g)}`);
       if (d === P.me) lines.push(next);
     });
+    const ra = relicOf(d);
+    lines.push(ra ? `【宝物】${ra.r.name} ${relicStars(ra.s)} —— ${relicEffect(ra.r, ra.s)}` : '【宝物】空（副本首领小概率掉落）');
     lines.push(`法宝战力合计 +${gearPower(d)}　副本减伤 ${gearRed(d)}%　修炼速度 +${gearSpd(d)}%`);
+    lines.push(`宝物收集 ${Object.keys(d.relics || {}).length}/${RELICS.length}${d === P.me ? '　图鉴：.法宝 图鉴　换戴：.法宝 宝物名' : ''}`);
     return lines;
   }, { delegate: true });
 
@@ -6785,6 +7062,10 @@
     { id: 'redeem', name: '回头是岸', desc: '改邪归正', hidden: true, check: (d) => cntOf(d, 'redeem') >= 1 },
     { id: 'purge', name: '正道之光', desc: '除魔成功 10 次', check: (d) => cntOf(d, 'purge') >= 10 },
     { id: 'drain', name: '吸星大法', desc: '吸灵成功 20 次', check: (d) => cntOf(d, 'drain') >= 20 },
+    { id: 'relic1', name: '寻宝人', desc: '获得第一件宝物', check: (d) => Object.keys(d.relics || {}).length >= 1 },
+    { id: 'relic8', name: '珍宝满堂', desc: '收集 8 种宝物', check: (d) => Object.keys(d.relics || {}).length >= 8 },
+    { id: 'relicAll', name: '天下奇珍', desc: '集齐全部宝物', hidden: true, check: (d) => Object.keys(d.relics || {}).length >= RELICS.length },
+    { id: 'relic5', name: '千锤百炼', desc: '把一件宝物升到满星', check: (d) => Object.keys(d.relics || {}).some((k) => d.relics[k] >= RELIC_MAX_STAR) },
     { id: 'tide1', name: '守山人', desc: '参与打退一次兽潮', check: (d) => cntOf(d, 'tide') >= 1 },
     { id: 'tide5', name: '兽潮克星', desc: '参与打退 5 次兽潮', check: (d) => cntOf(d, 'tide') >= 5 },
     { id: 'tideMvp', name: '万夫莫敌', desc: '在兽潮中拿到伤害第一', check: (d) => cntOf(d, 'tideMvp') >= 1 },
@@ -7112,7 +7393,7 @@
     if ((d.adv && t - d.adv.ts < 10 * 60000) || t - (d.lastAdv || 0) >= cfg.cdAdv * 60000) s.push('🗺️ .历练');
     if (d.farm && d.farm.plots.some((p) => plotReady(p))) s.push('🧺 .收获');
     const st = getStamina(d);
-    const sw = DUNGEONS.filter((g) => !cantSweep(d, g) && st >= g.cost).pop();
+    const sw = DUNGEON_ORDER.filter((g) => !cantSweep(d, g) && st >= relicCost(d, g)).pop();
     if (sw) s.push(`🧹 .扫荡 ${sw.key}`);
     else if (st >= 15) s.push('🏯 .副本');
     if (activePet(d) && t - (d.lastPat || 0) >= PAT_CD) s.push('🐾 .摸摸');
@@ -7602,7 +7883,7 @@
         brief: '体力、层数、组队、全灭',
         lines: () => [
           '🏯 副本',
-          `· 体力：上限 ${STAMINA_MAX}，每 5 分钟回 1 点；回元丹 +40。每个副本消耗 ${DUNGEONS.map((d) => d.cost).join('/')} 点`,
+          `· 体力：上限 ${STAMINA_MAX}，每 5 分钟回 1 点；回元丹 +40。每个副本消耗 ${DUNGEON_ORDER.map((d) => d.cost).join('/')} 点`,
           `· 每个副本 ${FLOORS} 层，第 ${FLOORS} 层是首领。普通层：64% 妖兽、12% 宝箱（其中 15% 是宝箱怪）、12% 陷阱、12% 灵泉（回 25～35% 气血）`,
           '· 每过一层选 .继续 或 .撤退：越深掉落概率越高、材料数量越多，也越危险',
           '· 全队共用一条气血（100%）。受到的伤害取决于「队伍总战力 ÷ 怪物强度」，护甲减伤按全队平均算',
@@ -7611,7 +7892,11 @@
           '· 全军覆没：战利品丢一半，全员受伤 1 小时。30 分钟没动静会自动撤退（战利品保留）',
           '· 在副本里 .服用 回春丹 回复全队 40% 气血；每个副本首次通关有额外灵石和仙玉',
           `· 扫荡：亲手通关过、战力达到推荐值的副本可以 .扫荡 副本名 [次数]（一次最多 ${SWEEP_MAX} 次），照常花体力，不用逐层打、没有风险，掉落约为手动的 ${SWEEP_RATE * 100}%，没有首通奖励`,
-          '推荐战力：' + DUNGEONS.map((d) => `${d.key} ${recPower(d)}`).join('、'),
+          '推荐战力：' + DUNGEON_ORDER.map((d) => `${d.key} ${recPower(d)}`).join('、'),
+          `· 一共 ${DUNGEONS.length} 个副本，每阶两个：一个经典的，一个带特殊机制的（宝箱多、酷热掉血、精英多掉落多…….副本 副本名 可以看）`,
+          '· 每层还可能遇到：精英怪（更难打，掉落 ×2）、散修遗骸（白捡丹药灵石）、秘境密室（掉落 ×2.5，还有机会出宝物）',
+          `· 💎 宝物：每个副本有一件专属宝物，首领约 ${RELIC_BOSS}% 掉落（扫荡 ${RELIC_BOSS * SWEEP_RATE}%），秘境密室 ${RELIC_SECRET}%。重复获得升星，最高 ${RELIC_MAX_STAR} 星，满星后再掉化为仙玉`,
+          '· 宝物一次只能戴一件：' + RELICS.map((r) => `${r.name}（${RELIC_KINDS[r.kind]('x')}）`).join('、'),
         ],
       },
       炼器: {
@@ -7862,7 +8147,7 @@
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
     渡劫: '突破', 雷劫: '突破', 飞升: '突破', 护法: '突破',
     选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本',
-    法宝: '炼器', 强化: '炼器', 装备: '炼器',
+    法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
     切磋: '斗法', 打劫: '斗法', 相克: '斗法',
     双修: '道侣', 默契: '道侣', 传功: '道侣', 赠送: '道侣', 社交: '道侣',
@@ -7923,6 +8208,7 @@
         `.组队 副本名 → .加入 → .出发 —— 组队刷（最多 ${TEAM_MAX} 人）`,
         '.继续 / .撤退 —— 深入下一层 / 带着战利品离开',
         `.扫荡 副本名 [次数] —— 通关过的副本一键刷完（最多 ${SWEEP_MAX} 次）`,
+        '.法宝 图鉴 —— 每个副本首领都会掉专属宝物（.法宝 宝物名 换戴）',
         `（每层可能遇到妖兽、宝箱、陷阱、灵泉，第 ${FLOORS} 层是首领；全灭会丢一半战利品）`,
         `（进副本消耗体力，每 5 分钟回 1 点，上限 ${STAMINA_MAX}）`,
       ],
