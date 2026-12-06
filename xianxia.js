@@ -2,7 +2,7 @@
 // @name         修仙模拟器
 // @author       Inuuuuu2
 // @version      2.10.0
-// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
+// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
 // @sealVersion  1.4.6
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.10.0';
+  const VERSION = '2.11.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -283,6 +283,21 @@
   const TEAM_MAX = 4;
   const LOBBY_MS = 10 * 60000;
   const RUN_IDLE_MS = 30 * 60000; // 副本里 30 分钟没动静就自动撤退
+  // 噩梦难度：普通难度通关几次后解锁，怪更强、掉落更好，每次随机一个词缀
+  const NM_UNLOCK = 3;
+  const NM_MULT = 1.7;
+  const NM_DROP = 1.8;
+  const NM_AFFIX = {
+    狂暴: '妖兽更加凶残（强度再 ×1.15）',
+    腐蚀: '瘴气侵体，每层额外 -4% 气血',
+    贪婪: '掉落再 ×1.3，但宝箱怪多了一倍',
+    迷雾: '迷雾笼罩，找不到灵泉（灵泉都变成了陷阱）',
+    不死: '首领倒下后会复生一次',
+    宝藏: '秘境密室出现的概率 ×3',
+  };
+  // 猎妖令：每天三个副本里各出现一只悬赏妖兽，打倒它每人每天领一次赏金
+  const WANTED_PRE = ['独眼', '断尾', '千年', '血爪', '白毛', '疯癫', '吞金', '无影', '铁背', '鬼面'];
+  const WANTED_CHANCE = 0.3;
   const TRAP_LINES = ['触发了机关，万箭齐发！', '脚下一空，掉进了毒沼！', '头顶的石板轰然砸落！', '误入迷阵，被幻象折腾得精疲力尽。'];
   const SPRING_LINES = ['发现一汪灵泉，众人饮下，精神一振。', '石缝里长着几株疗伤灵药，正好用上。', '一处天然灵脉节点，众人调息片刻。'];
   // ---- 第二批副本：每阶一个，同样产出该阶材料，但各有特殊机制 ----
@@ -388,6 +403,7 @@
     clearExp: (v) => `每次通关额外得到约 ${v} 次打坐的修为（扫荡减半）`,
     luck: (v) => `历练遇到好事的概率 +${v}%`,
     relicLuck: (v) => `宝物掉率 +${v}%`,
+    tower: (v) => `镇妖塔里战力 +${v}%`,
   };
   const RELICS = [
     { name: '狼王獠牙', dg: '青木林', kind: 'power', base: 4, per: 2, lore: '青木狼王最锋利的一颗牙，握在手里隐约能听见狼嚎。' },
@@ -406,6 +422,7 @@
     { name: '仙园桃枝', dg: '蟠桃仙园', kind: 'heal', base: 7, per: 2, lore: '蟠桃树上折下的一截桃枝，生机源源不断。' },
     { name: '混沌珠', dg: '混沌天墟', kind: 'power', base: 12, per: 4, lore: '混沌古神的本源所化，握在掌心如握天地。' },
     { name: '轮回镜', dg: '轮回殿', kind: 'revive', base: 55, per: 10, lore: '照见前世今生的镜子。只要镜子不碎，你就不会真的倒下。' },
+    { name: '镇妖塔印', dg: '镇妖塔', kind: 'tower', base: 10, per: 4, lore: '历代塔主留下的印信。握着它，塔里的妖物都要让你三分。' },
   ];
   function findRelic(name) {
     if (!name) return null;
@@ -2144,6 +2161,7 @@
     '🛡️ 护法：群友修为圆满时 .护法 @TA，提高突破成功率，成功了你也沾仙气',
     '🏯 副本：境界越高解锁越多副本，组队（.组队 / .加入 / .出发）更安全',
     '🔥 法宝：.炼器 升阶，.强化 用强化石强化到 +10（+5 以上失败会掉级）',
+    '🗼 镇妖塔：.镇妖塔 无尽爬塔，每 3 层选祝福；副本通关 3 次还能挑战噩梦难度',
     '🌟 群活动：群里聊天时会「天降机缘」（.抢）或「妖兽来袭」（.讨伐）',
     '⛩️ 宗门：.宗门 创建 / 加入，每天做宗门任务攒贡献，宗门升级全员修炼加成',
     '🪷 共修：.共修 召集群友一起修炼，人越多收益越高',
@@ -3986,7 +4004,7 @@
     const dg = R.dg;
     const lines = [];
     if (mode === 'wipe') lines.push(`💀 全军覆没！${run.members.length > 1 ? '众人' : R.leader.name}拼死逃出【${dg.key}】，战利品丢了一半，人也受了伤（1 小时）。`);
-    else if (mode === 'clear') lines.push(`🏆 通关【${dg.key}】！`);
+    else if (mode === 'clear') lines.push(`🏆 通关【${dg.key}】${run.nm ? '·☠️噩梦' : ''}！`);
     else if (mode === 'expire') lines.push(`⌛ 在【${dg.key}】里逗留太久，队伍自动撤了出来。`);
     else lines.push(`🏃 见好就收——${run.members.length > 1 ? '队伍' : R.leader.name}带着战利品撤出了【${dg.key}】。（走到第 ${run.floor} 层）`);
     run.members.forEach((uid) => {
@@ -4012,6 +4030,17 @@
           d.stones += bonus;
           d.jade = (d.jade || 0) + dg.tier + 1;
           lines.push(`🌟 ${d.name} 首次通关【${dg.key}】，额外奖励灵石 ${bonus}、仙玉 ${dg.tier + 1}！`);
+        }
+        if (run.nm) {
+          if (!d.nmCleared) d.nmCleared = {};
+          d.nmCleared[dg.key] = (d.nmCleared[dg.key] || 0) + 1;
+          cnt(d, 'nmClear');
+          if (d.nmCleared[dg.key] === 1) {
+            const bonus = 200 * (dg.tier + 1);
+            d.stones += bonus;
+            d.jade = (d.jade || 0) + 2 * (dg.tier + 1);
+            lines.push(`☠️ ${d.name} 首次征服噩梦【${dg.key}】，额外奖励灵石 ${bonus}、仙玉 ${2 * (dg.tier + 1)}！`);
+          }
         }
       }
       lines.push(tutEvent(d, 'dungeon'));
@@ -4057,8 +4086,15 @@
     let dropMult = 0;
     let secret = false;
     const relicLines = [];
+    const nm = run.nm || '';
+    const nmS = nm ? NM_MULT * (nm === '狂暴' ? 1.15 : 1) : 1;
+    const relicX = nm ? 2 : 1;
+    const day = todayStr();
+    const W = !isBoss ? wantedOf(dg) : null;
+    const hunters = W ? members.filter((m) => m.d.wantDay !== day) : [];
+    let wanted = false;
     if (isBoss) {
-      const S = rec * 1.5 * scale * (dg.bossMult || 1);
+      const S = rec * 1.5 * scale * (dg.bossMult || 1) * nmS;
       dmg = hit(26, S);
       lines.push(`👹 第${f}层 · 首领【${dg.boss.name}】现身！`);
       lines.push(`【${dg.boss.name}】发动【${dg.boss.skill}】，${pick(['天地变色', '声势骇人', '威压如山', '整座洞窟都在颤抖'])}！`);
@@ -4070,15 +4106,23 @@
       const pre = Math.random() * 100;
       const roll = Math.random() * 100;
       const at = (i) => ((ev.slice(0, i + 1).reduce((a, b) => a + b, 0)) * 100) / sum;
-      if (pre < 3) {
+      const sec = nm === '宝藏' ? 9 : 3;
+      if (hunters.length && Math.random() < WANTED_CHANCE) {
+        wanted = true;
+        const S = rec * (0.85 + 0.12 * f) * scale * (dg.mobMult || 1) * nmS * 1.5;
+        dmg = hit(26, S);
+        lines.push(`📜 第${f}层 · 猎妖令上的【${W.name}】现身了！${pick(['它舔了舔爪子上的血', '它身上挂着好几支断箭', '它看你的眼神像在看点心'])}……`);
+        lines.push(attacks() + '！');
+        dropMult = 2;
+      } else if (pre < sec) {
         secret = true;
         lines.push(`🗝️ 第${f}层 · ${pick(SECRET_LINES)}`);
         dropMult = 2.5;
         members.forEach((m) => {
-          const t = relicDrop(m.d, dg, RELIC_SECRET);
+          const t = relicDrop(m.d, dg, RELIC_SECRET * relicX);
           if (t) relicLines.push(t);
         });
-      } else if (pre < 7) {
+      } else if (pre < sec + 4) {
         lines.push(`💀 第${f}层 · ${pick(CORPSE_LINES)}`);
         members.forEach((m) => {
           const it = pick(CORPSE_LOOT);
@@ -4089,7 +4133,7 @@
         });
       } else if (roll < at(0)) {
         const elite = Math.random() < 0.15;
-        const S = rec * (0.85 + 0.12 * f) * scale * (dg.mobMult || 1) * (elite ? 1.35 : 1);
+        const S = rec * (0.85 + 0.12 * f) * scale * (dg.mobMult || 1) * (elite ? 1.35 : 1) * nmS;
         const x = T / S;
         dmg = hit(elite ? 24 : 18, S);
         if (elite) lines.push(`☠️ 第${f}层 · 精英怪！一头${pick(['身形巨大的', '浑身冒着黑气的', '双眼血红的', '披着骨甲的'])}${pick(dg.mobs)}拦住了去路！`);
@@ -4097,17 +4141,17 @@
         lines.push(attacks() + (x > 2.5 ? '——妖兽一个照面就被打散了。' : x < 0.8 ? '——苦战良久，才勉强得胜。' : '，妖兽尽数伏诛。'));
         dropMult = elite ? 2 : 1;
       } else if (roll < at(1)) {
-        if (Math.random() < (dg.mimic || 0.15)) {
-          dmg = clamp(10 * rand(0.7, 1.3) * (1 - red / 100), 1, 95);
+        if (Math.random() < (dg.mimic || 0.15) * (nm === '贪婪' ? 2 : 1)) {
+          dmg = clamp(10 * rand(0.7, 1.3) * (1 - red / 100) * (nm ? 1.5 : 1), 1, 95);
           lines.push(`🎁 第${f}层 · 发现一个宝箱……宝箱忽然张开獠牙扑了过来，是宝箱怪！`);
           dropMult = 1;
         } else {
           lines.push(`🎁 第${f}层 · 角落里静静躺着一个宝箱！`);
           dropMult = 1.6;
         }
-      } else if (roll < at(2)) {
-        dmg = clamp(rand(8, 15) * (1 - red / 100), 1, 95);
-        lines.push(`🪤 第${f}层 · ${pick(TRAP_LINES)}`);
+      } else if (roll < at(2) || nm === '迷雾') {
+        dmg = clamp(rand(8, 15) * (1 - red / 100) * (nm ? 1.3 : 1), 1, 95);
+        lines.push(`🪤 第${f}层 · ${nm === '迷雾' && roll >= at(2) ? '迷雾里摸到的不是灵泉——' : ''}${pick(TRAP_LINES)}`);
       } else {
         const heal = randInt(25, 35);
         run.hp = Math.min(100, run.hp + heal);
@@ -4117,6 +4161,11 @@
     if (!isBoss && dg.hpTick) {
       dmg += dg.hpTick * (1 - red / 100);
       lines.push(`🔥 ${dg.tick}。`);
+    }
+    if (!isBoss && nm === '腐蚀') dmg += 4;
+    if (isBoss && nm === '不死') {
+      lines.push(`☠️【${dg.boss.name}】倒下又站了起来，浑身黑气翻涌——复生了！`);
+      dmg += hit(14, rec * 1.05 * scale * (dg.bossMult || 1) * nmS);
     }
     dmg = Math.round(dmg);
     if (dmg > 0) {
@@ -4128,11 +4177,24 @@
       }
       lines.push(`${hpWord} -${dmg}%`);
     }
+    if (wanted) {
+      hunters.forEach((m) => {
+        const v = 50 * (dg.tier + 1);
+        addLoot(run, m.uid, '灵石', v);
+        addLoot(run, m.uid, '强化石', 2);
+        const dan = Math.random() < 0.35;
+        if (dan) addLoot(run, m.uid, '妖丹', 1);
+        m.d.wantDay = day;
+        cnt(m.d, 'wanted');
+        lines.push(`💰 ${m.d.name} 领到猎妖赏金：灵石×${v}、强化石×2${dan ? '、妖丹×1' : ''}`);
+      });
+    }
     if (dropMult > 0) {
       const table = isBoss ? dg.bossDrops : dg.drops;
+      const nmD = nm ? NM_DROP * (nm === '贪婪' ? 1.3 : 1) : 1;
       members.forEach((m) => {
-        const got = rollDrops(table, f, dropMult * (dg.dropMult || 1) * (1 + relicVal(m.d, 'drop') / 100));
-        got['灵石'] = Math.round(randInt(3, 8) * (dg.tier + 1) * (isBoss ? 4 : secret ? 3 : 1) * (1 + relicVal(m.d, 'stones') / 100));
+        const got = rollDrops(table, f, dropMult * nmD * (dg.dropMult || 1) * (1 + relicVal(m.d, 'drop') / 100));
+        got['灵石'] = Math.round(randInt(3, 8) * (dg.tier + 1) * (isBoss ? 4 : secret ? 3 : 1) * (nm ? 2 : 1) * (1 + relicVal(m.d, 'stones') / 100));
         Object.keys(got).forEach((k) => addLoot(run, m.uid, k, got[k]));
         lines.push(`📦 ${n > 1 ? m.d.name + '：' : ''}${lootText(got)}`);
       });
@@ -4141,7 +4203,7 @@
     if (isBoss) {
       lines.push(`🎉【${dg.boss.name}】轰然倒下！`);
       members.forEach((m) => {
-        const t = relicDrop(m.d, dg, RELIC_BOSS);
+        const t = relicDrop(m.d, dg, RELIC_BOSS * relicX);
         if (t) lines.push(t);
       });
       return lines.concat(settleRun(U, R, 'clear'));
@@ -4159,25 +4221,53 @@
     return lines;
   }
 
-  function startRun(U, leaderUid, uids, dg) {
+  function runCost(d, dg, nm) {
+    return Math.ceil(relicCost(d, dg) * (nm ? 1.5 : 1));
+  }
+  function nmOpen(d, dg) {
+    return (d.cleared[dg.key] || 0) >= NM_UNLOCK;
+  }
+  // 今天的猎妖令：低/中/高三档副本各一只
+  function wantedToday() {
+    const day = todayStr();
+    let h = 7;
+    for (let i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) >>> 0;
+    return [[0, 1], [2, 3, 4], [5, 6, 7]].map((band, i) => {
+      const list = DUNGEON_ORDER.filter((g) => band.indexOf(g.tier) >= 0);
+      const hh = (h ^ ((i + 1) * 2654435761)) >>> 0;
+      const dg = list[hh % list.length];
+      return { dg: dg, name: WANTED_PRE[(hh >>> 5) % WANTED_PRE.length] + dg.mobs[(hh >>> 9) % dg.mobs.length] };
+    });
+  }
+  function wantedOf(dg) {
+    return wantedToday().filter((w) => w.dg === dg)[0] || null;
+  }
+  function wantedLine(d) {
+    const day = todayStr();
+    return `📜 今日猎妖令：${wantedToday().map((w) => `【${w.name}】在${w.dg.key}`).join('、')}${d && d.wantDay === day ? '（你今天的赏金已经领过了）' : '（副本里遇到就打，每人每天领一次赏金）'}`;
+  }
+  function startRun(U, leaderUid, uids, dg, nm) {
     const leader = U.get(leaderUid);
     uids.forEach((uid) => {
       const d = U.get(uid);
       getStamina(d);
-      d.stamina -= relicCost(d, dg);
+      d.stamina -= runCost(d, dg, nm);
       d.runOf = leaderUid;
     });
-    leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now() };
-    return resolveFloor(U, { leaderUid: leaderUid, leader: leader, run: leader.run, dg: dg });
+    const affix = nm ? pick(Object.keys(NM_AFFIX)) : '';
+    leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now(), nm: affix };
+    const pre = affix ? [`☠️ 噩梦难度！本次词缀【${affix}】：${NM_AFFIX[affix]}`] : [];
+    return pre.concat(resolveFloor(U, { leaderUid: leaderUid, leader: leader, run: leader.run, dg: dg }));
   }
   // 能不能进这个副本，返回不能进的原因（能进返回空字符串）
-  function cantEnter(U, uid, dg) {
+  function cantEnter(U, uid, dg, nm) {
     const d = U.get(uid);
     if (!d.joined) return '还未入道';
     if (d.retreatStart) return '正在闭关';
     if (currentRun(U, uid)) return '已经在副本里了';
     if (d.realm < dg.minRealm) return `境界不足（需要${REALMS[dg.minRealm]}）`;
-    if (getStamina(d) < relicCost(d, dg)) return `体力不足（${d.stamina}/${relicCost(d, dg)}）`;
+    if (nm && !nmOpen(d, dg)) return `还没解锁噩梦难度（普通难度通关 ${NM_UNLOCK} 次解锁，已通关 ${d.cleared[dg.key] || 0} 次）`;
+    if (getStamina(d) < runCost(d, dg, nm)) return `体力不足（${d.stamina}/${runCost(d, dg, nm)}）`;
     return '';
   }
   function dungeonList(me) {
@@ -4196,7 +4286,9 @@
       const c = me.cleared[dg.key] || 0;
       const r = RELICS.filter((x) => x.dg === dg.key)[0];
       const own = r && me.relics && me.relics[r.name];
-      lines.push(`${lock ? '🔒' : '🗺️'}【${dg.key}】体力 ${relicCost(me, dg)} · 推荐战力 ${recPower(dg)}${c ? ` · 通关 ${c}` : ''}${!cantSweep(me, dg) ? ' · 🧹' : ''}${own ? ` · 💎${own}★` : ''}${dg.mech ? '\n　　✦ ' + dg.mech : ''}`);
+      const nmc = (me.nmCleared || {})[dg.key] || 0;
+      const want = wantedOf(dg);
+      lines.push(`${lock ? '🔒' : '🗺️'}【${dg.key}】体力 ${relicCost(me, dg)} · 推荐战力 ${recPower(dg)}${c ? ` · 通关 ${c}` : ''}${!cantSweep(me, dg) ? ' · 🧹' : ''}${!lock && nmOpen(me, dg) ? ` · ☠️噩梦${nmc ? '✓' : ''}` : ''}${own ? ` · 💎${own}★` : ''}${want ? ' · 📜猎妖' : ''}${dg.mech ? '\n　　✦ ' + dg.mech : ''}`);
     });
     if (hidden) lines.push(`（还有 ${hidden} 个更高阶的副本，境界到了就会出现）`);
     return lines;
@@ -4227,6 +4319,10 @@
         `掉落：${mats(dg.drops)}（越深概率越高、数量越多）`,
         `首领掉落：${mats(dg.bossDrops)}`,
         `首次通关额外奖励灵石 ${100 * (dg.tier + 1)}${me.cleared[dg.key] ? `（你已通关 ${me.cleared[dg.key]} 次）` : ''}`,
+        nmOpen(me, dg)
+          ? `☠️ 噩梦难度已解锁${(me.nmCleared || {})[dg.key] ? `（已征服 ${me.nmCleared[dg.key]} 次）` : ''}：.进入 ${dg.key} 噩梦 —— 妖兽 ×${NM_MULT}、掉落 ×${NM_DROP}、灵石 ×2、宝物掉率 ×2，体力 ×1.5，每次随机一个词缀；首次征服奖励灵石 ${200 * (dg.tier + 1)}、仙玉 ${2 * (dg.tier + 1)}`
+          : `☠️ 噩梦难度：普通难度通关 ${NM_UNLOCK} 次解锁（你 ${me.cleared[dg.key] || 0}/${NM_UNLOCK}）`,
+        wantedOf(dg) ? `📜 今天这里有猎妖令目标【${wantedOf(dg).name}】` : '',
         `单刷：.进入 ${dg.key}　组队：.组队 ${dg.key}`,
       ];
     } else {
@@ -4235,20 +4331,30 @@
       if (R) {
         const exp = expireRun(U, R);
         if (exp) lines = lines.concat(exp);
-        else lines.push(`📍 正在【${R.dg.key}】第 ${R.run.floor} 层，气血 ${R.run.hp}%（队长 ${R.leader.name}）`);
+        else lines.push(`📍 正在【${R.dg.key}】${R.run.nm ? '·☠️噩梦' : ''}第 ${R.run.floor} 层，气血 ${R.run.hp}%（队长 ${R.leader.name}）`);
       }
+      lines.push(wantedLine(me));
       lines = lines.concat(dungeonList(me));
       lines.push('单刷：.进入 副本名　组队：.组队 副本名　详情：.副本 副本名　宝物：.法宝 图鉴');
+      lines.push(`☠️ 普通难度通关 ${NM_UNLOCK} 次解锁噩梦：.进入 副本名 噩梦　🗼 无尽爬塔：.镇妖塔`);
     }
     U.saveAll();
     return lines;
   });
 
-  defCmd(['进入'], '独自进入副本。\n.进入 副本名　例如 .进入 青木林', (ctx, msg, cmdArgs) => {
+  // 副本名 + 可选的「噩梦」
+  function dgArgs(cmdArgs) {
+    const args = cmdArgs.args.filter((a) => a);
+    const nm = args.some((a) => a === '噩梦' || a === '噩梦难度');
+    const name = args.filter((a) => a !== '噩梦' && a !== '噩梦难度')[0] || '';
+    return { name: name, nm: nm };
+  }
+  defCmd(['进入'], `独自进入副本。\n.进入 副本名　例如 .进入 青木林\n.进入 副本名 噩梦 —— 噩梦难度（普通难度通关 ${NM_UNLOCK} 次解锁）`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
-    const dg = findDungeon(cmdArgs.getArgN(1));
+    const DA = dgArgs(cmdArgs);
+    const dg = findDungeon(DA.name);
     if (!dg) return ['要进哪个副本呢？例如 .进入 青木林'].concat(dungeonList(me));
     const U = userCache({ [P.uid]: me });
     const R = currentRun(U, P.uid);
@@ -4256,12 +4362,12 @@
       const exp = expireRun(U, R);
       if (!exp) return `你还在【${R.dg.key}】第 ${R.run.floor} 层呢。发送 .继续 或 .撤退。`;
     }
-    const why = cantEnter(U, P.uid, dg);
+    const why = cantEnter(U, P.uid, dg, DA.nm);
     if (why) {
       U.saveAll();
-      return `进不去【${dg.key}】：${why}。${why.indexOf('体力') === 0 ? '体力每 5 分钟回 1 点，也可以服用回元丹。' : ''}`;
+      return `进不去【${dg.key}】${DA.nm ? '·噩梦' : ''}：${why}。${why.indexOf('体力') === 0 ? '体力每 5 分钟回 1 点，也可以服用回元丹。' : ''}`;
     }
-    const lines = [`🚪 ${me.name} 独自踏入【${dg.key}】……（体力 -${relicCost(me, dg)}）`].concat(startRun(U, P.uid, [P.uid], dg));
+    const lines = [`🚪 ${me.name} 独自踏入【${dg.key}】${DA.nm ? '·☠️噩梦' : ''}……（体力 -${runCost(me, dg, DA.nm)}）`].concat(startRun(U, P.uid, [P.uid], dg, DA.nm));
     U.saveAll();
     return lines;
   });
@@ -4282,19 +4388,20 @@
       return '队伍解散了。';
     }
     if (lobby && lobby.leader !== P.uid) {
-      return `本群已经有一支【${DUNGEONS[lobby.idx].key}】队伍在招人（队长 ${loadUser(lobby.leader).name}，${lobby.members.length}/${TEAM_MAX}），发送 .加入 入队吧。`;
+      return `本群已经有一支【${DUNGEONS[lobby.idx].key}】${lobby.nm ? '·噩梦' : ''}队伍在招人（队长 ${loadUser(lobby.leader).name}，${lobby.members.length}/${TEAM_MAX}），发送 .加入 入队吧。`;
     }
-    const dg = findDungeon(arg);
-    if (!dg) return ['要组哪个副本呢？例如 .组队 赤炎洞'].concat(dungeonList(me));
+    const DA = dgArgs(cmdArgs);
+    const dg = findDungeon(DA.name);
+    if (!dg) return ['要组哪个副本呢？例如 .组队 赤炎洞（噩梦难度：.组队 赤炎洞 噩梦）'].concat(dungeonList(me));
     const U = userCache({ [P.uid]: me });
-    const why = cantEnter(U, P.uid, dg);
+    const why = cantEnter(U, P.uid, dg, DA.nm);
     U.saveAll();
-    if (why) return `你没法进【${dg.key}】：${why}。`;
-    g.lobby = { leader: P.uid, idx: DUNGEONS.indexOf(dg), members: [P.uid], ts: now() };
+    if (why) return `你没法进【${dg.key}】${DA.nm ? '·噩梦' : ''}：${why}。`;
+    g.lobby = { leader: P.uid, idx: DUNGEONS.indexOf(dg), members: [P.uid], ts: now(), nm: DA.nm };
     saveGroup(msg.groupId, g);
     return [
-      `🚩 ${me.name} 发起【${dg.key}】组队！`,
-      `要求：${REALMS[dg.minRealm]}以上，每人体力 ${dg.cost}，最多 ${TEAM_MAX} 人（推荐总战力 ${recPower(dg)}+）`,
+      `🚩 ${me.name} 发起【${dg.key}】${DA.nm ? '·☠️噩梦' : ''}组队！`,
+      `要求：${REALMS[dg.minRealm]}以上${DA.nm ? `、普通难度通关 ${NM_UNLOCK} 次` : ''}，每人体力 ${DA.nm ? Math.ceil(dg.cost * 1.5) : dg.cost}，最多 ${TEAM_MAX} 人（推荐总战力 ${recPower(dg)}+${DA.nm ? `，噩梦怪物强 ${NM_MULT} 倍` : ''}）`,
       '发送 .加入 入队（10 分钟内有效），队长发送 .出发 开始。',
     ];
   });
@@ -4313,9 +4420,9 @@
     if (lobby.members.length >= TEAM_MAX) return '队伍已经满员了。';
     const dg = DUNGEONS[lobby.idx];
     const U = userCache({ [P.uid]: me });
-    const why = cantEnter(U, P.uid, dg);
+    const why = cantEnter(U, P.uid, dg, lobby.nm);
     U.saveAll();
-    if (why) return `你没法进【${dg.key}】：${why}。`;
+    if (why) return `你没法进【${dg.key}】${lobby.nm ? '·噩梦' : ''}：${why}。`;
     lobby.members.push(P.uid);
     saveGroup(msg.groupId, g);
     const names = lobby.members.map((uid) => loadUser(uid).name);
@@ -4336,7 +4443,7 @@
     const going = [];
     const left = [];
     lobby.members.forEach((uid) => {
-      const why = cantEnter(U, uid, dg);
+      const why = cantEnter(U, uid, dg, lobby.nm);
       if (why) left.push(`${U.get(uid).name}（${why}）`);
       else going.push(uid);
     });
@@ -4346,9 +4453,9 @@
     }
     g.lobby = null;
     saveGroup(msg.groupId, g);
-    const lines = [`🚪 ${going.map((uid) => U.get(uid).name).join('、')} 结伴踏入【${dg.key}】！（每人体力 -${dg.cost}，戴着不灭炉心的少扣一点）`];
+    const lines = [`🚪 ${going.map((uid) => U.get(uid).name).join('、')} 结伴踏入【${dg.key}】${lobby.nm ? '·☠️噩梦' : ''}！（每人体力 -${lobby.nm ? Math.ceil(dg.cost * 1.5) : dg.cost}，戴着不灭炉心的少扣一点）`];
     if (left.length) lines.push(`（${left.join('、')} 没能同行）`);
-    const out = lines.concat(startRun(U, P.uid, going, dg));
+    const out = lines.concat(startRun(U, P.uid, going, dg, lobby.nm));
     U.saveAll();
     return out;
   });
@@ -4497,6 +4604,292 @@
     return Object.keys(need).every((k) => itemCount(d, k) >= need[k]);
   }
 
+  // ======================= 镇妖塔（无尽爬塔，肉鸽祝福，每周重置） =======================
+  const TOWER_DAILY = 2; // 每天能登塔几次
+  const TOWER_SEG = 3; // 每次连爬几层，然后选一个祝福
+  const TOWER_IDLE_MS = 30 * 60000;
+  const TOWER_RELIC = 5; // 本周第一次打倒的守关首领掉镇妖塔印的概率（%）
+  const TOWER_BOSSES = [
+    { name: '石狮守卫', skill: '镇山一吼' },
+    { name: '黑风熊王', skill: '黑风卷地' },
+    { name: '白骨夫人', skill: '白骨幻阵' },
+    { name: '九头蛇妖', skill: '九首齐噬' },
+    { name: '平天牛魔', skill: '蛮牛冲阵' },
+    { name: '金翅大鹏', skill: '扶摇九万里' },
+    { name: '血河老祖', skill: '血河倒灌' },
+    { name: '六耳魔猴', skill: '千幻乱心' },
+    { name: '烛龙残影', skill: '睁眼为昼' },
+    { name: '天魔投影', skill: '万魔噬心' },
+  ];
+  const TOWER_MOBS = ['塔中游魂', '石像鬼', '锁链妖', '镇塔铜人', '噬灵鼠群', '阴风骷髅', '塔壁画妖', '守阶石龟', '无面书生', '倒吊铃妖'];
+  const TOWER_BLESS = [
+    { id: 'kuang', name: '狂暴', desc: '战力 +15%（最多叠 4 层）', max: 4 },
+    { id: 'jin', name: '金身', desc: '受到的伤害 -12%（最多叠 3 层）', max: 3 },
+    { id: 'chun', name: '回春', desc: '立刻回复 40% 气血' },
+    { id: 'xi', name: '吸血', desc: '每过一层回复 4% 气血（最多叠 3 层）', max: 3 },
+    { id: 'tan', name: '贪婪', desc: '这次登塔的灵石奖励 +40%（可叠加）' },
+    { id: 'bei', name: '背水', desc: '气血低于 40% 时战力 +40%', max: 1 },
+    { id: 'hu', name: '护心镜', desc: '挡下一次致命伤，留 1 点气血（可叠加）' },
+    { id: 'po', name: '破军', desc: '打守关首领时战力 +30%（最多叠 3 层）', max: 3 },
+    { id: 'du', name: '赌徒', desc: '每层战力随机 ×0.8～×1.6', max: 1 },
+    { id: 'ji', name: '献祭', desc: '立刻失去 25% 气血，换这次登塔战力 +30%（最多 2 次）', max: 2 },
+    { id: 'wu', name: '悟道', desc: '这次登塔新层数的修为翻倍', max: 1 },
+  ];
+  function towerBless(id) {
+    return TOWER_BLESS.filter((b) => b.id === id)[0];
+  }
+  function towerOf(d) {
+    const wk = weekStr();
+    const day = todayStr();
+    if (!d.tower) d.tower = { wk: wk, best: 0, rec: 0, day: day, n: 0, cur: null, last: null };
+    const T = d.tower;
+    if (T.wk !== wk) {
+      if (T.best) T.last = { wk: T.wk, best: T.best };
+      T.wk = wk;
+      T.best = 0;
+    }
+    if (T.day !== day) {
+      T.day = day;
+      T.n = 0;
+    }
+    return T;
+  }
+  // 某一周的最高层（周报用，不改存档）
+  function towerWeekBest(d, wk) {
+    const T = d.tower;
+    if (!T) return 0;
+    if (T.wk === wk) return T.best || 0;
+    if (T.last && T.last.wk === wk) return T.last.best || 0;
+    return 0;
+  }
+  function towerS(f) {
+    return 35 * Math.pow(1.15, f - 1);
+  }
+  function towerPow(d, C, boss) {
+    const b = C.bl;
+    let p = power(d) * (1 + relicVal(d, 'tower') / 100);
+    p *= 1 + 0.15 * (b.kuang || 0);
+    p *= 1 + 0.3 * (b.ji || 0);
+    if (b.bei && C.hp < 40) p *= 1.4;
+    if (boss) p *= 1 + 0.3 * (b.po || 0);
+    if (b.du) p *= rand(0.8, 1.6);
+    return p;
+  }
+  // 爬一层，返回 { lines, dead }
+  function towerFloor(d, C, T) {
+    C.f++;
+    const f = C.f;
+    const boss = f % 5 === 0;
+    const red = clamp(gearRed(d) + petBonus(d, 'guard') * 100 + 12 * (C.bl.jin || 0), 0, 75);
+    const mv = () => `一记【${pick(MOVES[element(d)] || MOVES['土'])}】`;
+    let S = towerS(f);
+    let base = 0;
+    let head;
+    if (boss) {
+      const k = f / 5 - 1;
+      const B = TOWER_BOSSES[k % TOWER_BOSSES.length];
+      const lap = Math.floor(k / TOWER_BOSSES.length);
+      S *= 1.6;
+      base = 30;
+      head = `👹 第${f}层 · 守关首领【${B.name}${lap ? `·第${lap + 1}世` : ''}】发动【${B.skill}】！${d.name} ${mv()}迎了上去`;
+    } else {
+      const r = Math.random() * 100;
+      if (r < 10) {
+        const h = Math.min(100 - C.hp, 20);
+        C.hp += h;
+        head = h ? `💧 第${f}层 · 塔角渗出一汪灵泉，气血 +${h}%` : `💧 第${f}层 · 塔角渗出一汪灵泉，你喝了两口解渴`;
+      } else if (r < 18) {
+        const v = 2 * f;
+        C.loot.chest = (C.loot.chest || 0) + v;
+        head = `🎁 第${f}层 · 不知哪位前辈落下的储物袋，灵石 +${v}`;
+      } else if (r < 30) {
+        S *= 1.3;
+        base = 22;
+        head = `☠️ 第${f}层 · 精英【${pick(['披甲', '赤目', '三头', '千年'])}${pick(TOWER_MOBS)}】挡住了楼梯！${d.name} ${mv()}`;
+      } else {
+        base = 16;
+        head = `⚔️ 第${f}层 · ${pick(['一群', '几只', '一头'])}${pick(TOWER_MOBS)}扑了上来，${d.name} ${mv()}`;
+      }
+    }
+    const lines = [];
+    if (base) {
+      const P = towerPow(d, C, boss);
+      const dmg = Math.round(clamp(base * Math.pow(P / S, -1.5) * rand(0.7, 1.3) * (1 - red / 100), 1, 95));
+      C.hp -= dmg;
+      if (C.hp <= 0) {
+        if (C.bl.hu) {
+          C.bl.hu--;
+          C.hp = 1;
+          lines.push(`${head}——气血 -${dmg}%`, `🪞 护心镜应声碎裂，替 ${d.name} 挡下了致命一击！（气血 1%）`);
+        } else {
+          C.hp = 0;
+          C.f--;
+          lines.push(`${head}——气血 -${dmg}%`, `💥 ${d.name} 再也撑不住，被打出了镇妖塔……`);
+          return { lines: lines, dead: true };
+        }
+      } else lines.push(`${head}——气血 -${dmg}%`);
+    } else lines.push(head);
+    if (boss) lines.push(`🎉 第${f}层守关首领倒下了！`);
+    // 本周第一次爬到的层数才有奖励
+    if (f > T.best) {
+      T.best = f;
+      C.loot.exp += baseGain(d.realm) * 0.5 * rootMult(d) * (C.bl.wu ? 2 : 1);
+      C.loot.stones += Math.round(3 * f * (1 + 0.4 * (C.bl.tan || 0)));
+      if (f % 5 === 0) C.loot.items['强化石'] = (C.loot.items['强化石'] || 0) + Math.min(5, f / 5);
+      if (f % 10 === 0) C.loot.jade += 1;
+    }
+    if (f > T.rec) T.rec = f;
+    if (boss && f === T.best) {
+      const t = relicDrop(d, { key: '镇妖塔' }, TOWER_RELIC);
+      if (t) lines.push(t);
+    }
+    if (C.bl.xi && C.hp < 100) C.hp = Math.min(100, C.hp + 4 * C.bl.xi);
+    return { lines: lines, dead: false };
+  }
+  function towerOffer(C) {
+    const pool = TOWER_BLESS.filter((b) => !(b.max && (C.bl[b.id] || 0) >= b.max) && !(b.id === 'chun' && C.hp >= 80) && !(b.id === 'ji' && C.hp <= 30));
+    return pickN(pool, 3).map((b) => b.id);
+  }
+  function towerClimb(d, T) {
+    const C = T.cur;
+    const lines = [];
+    for (let i = 0; i < TOWER_SEG; i++) {
+      const r = towerFloor(d, C, T);
+      lines.push(...r.lines);
+      if (r.dead) return lines.concat(towerEnd(d, T, 'dead'));
+    }
+    C.ts = now();
+    C.pend = towerOffer(C);
+    const own = Object.keys(C.bl).filter((k) => C.bl[k] > 0).map((k) => towerBless(k).name + (C.bl[k] > 1 ? '×' + C.bl[k] : ''));
+    lines.push(`❤️ 气血 ${bar(C.hp, 100)} ${C.hp}%　第 ${C.f} 层（本周最高 ${T.best}）${own.length ? '\n🌟 已有祝福：' + own.join('、') : ''}`);
+    lines.push('✨ 塔中灵光汇聚，选一个祝福继续往上爬：');
+    C.pend.forEach((id, i) => {
+      const b = towerBless(id);
+      lines.push(`${i + 1}.【${b.name}】${b.desc}`);
+    });
+    lines.push('.镇妖塔 1/2/3 —— 选好就接着爬　.镇妖塔 收手 —— 带着奖励离开');
+    return lines;
+  }
+  function towerEnd(d, T, mode) {
+    const C = T.cur;
+    T.cur = null;
+    const out = [];
+    if (mode === 'quit') out.push(`🏃 ${d.name} 在第 ${C.f} 层见好就收，走出了镇妖塔。`);
+    else if (mode === 'expire') out.push(`⌛ ${d.name} 在塔里发呆太久，被塔灵请了出去。（停在第 ${C.f} 层）`);
+    const L = C.loot;
+    const parts = [];
+    let notes = [];
+    if (L.exp > 0) {
+      const res = addExp(d, L.exp);
+      if (res.gained) parts.push(`修为 +${res.gained}`);
+      notes = expNotes(res, d);
+    }
+    const st = L.stones + (L.chest || 0);
+    if (st) {
+      d.stones += st;
+      parts.push(`灵石 +${st}`);
+    }
+    Object.keys(L.items).forEach((k) => {
+      addItem(d, k, L.items[k]);
+      parts.push(`${k} +${L.items[k]}`);
+    });
+    if (L.jade) {
+      d.jade = (d.jade || 0) + L.jade;
+      parts.push(`仙玉 +${L.jade}`);
+    }
+    out.push(`🗼 这次爬到第 ${C.f} 层。` + (parts.length ? `📦 ${parts.join('　')}` : '没超过本周纪录，只捡了点零碎。（修为、灵石、强化石只给本周第一次爬到的层数）'));
+    if (C.f > C.rec0 && C.rec0 > 0) out.push(`🏅 个人纪录刷新：第 ${C.f} 层！（原来是第 ${C.rec0} 层）`);
+    cnt(d, 'tower');
+    return out.concat(notes);
+  }
+  function towerRank(gid) {
+    const wk = weekStr();
+    return loadGroup(gid)
+      .members.map((u) => loadUser(u))
+      .filter((x) => x.joined && x.tower)
+      .map((x) => ({ name: x.name, best: towerWeekBest(x, wk), rec: x.tower.rec || 0 }))
+      .filter((x) => x.best > 0 || x.rec > 0)
+      .sort((a, b) => b.best - a.best || b.rec - a.rec);
+  }
+
+  defCmd(['镇妖塔', '爬塔', '登塔'], `无尽的镇妖塔：一层比一层难，每爬 ${TOWER_SEG} 层从三个祝福里挑一个（肉鸽玩法），看你能爬多高。\n每天能登塔 ${TOWER_DAILY} 次，不花体力；被打出塔也不会受伤、不丢东西。每周一重置。\n修为、灵石只给本周第一次爬到的层数；每 5 层守关首领给强化石，每 10 层给 1 仙玉，首领还可能掉宝物【镇妖塔印】。\n.镇妖塔 —— 登塔 / 看进度\n.镇妖塔 1/2/3 —— 选祝福，接着爬\n.镇妖塔 收手 —— 带着奖励离开\n.镇妖塔 榜 —— 本群本周排行`, (ctx, msg, cmdArgs) => {
+    const P = getMe(ctx, msg);
+    const me = P.me;
+    if (!me.joined) return NOT_JOINED;
+    const T = towerOf(me);
+    const a = cmdArgs.getArgN(1);
+    const out = [];
+    if (T.cur && now() - T.cur.ts > TOWER_IDLE_MS) {
+      out.push(...towerEnd(me, T, 'expire'));
+      if (!a) {
+        saveUser(P.uid, me);
+        return out.concat([`（今天还能登塔 ${Math.max(0, TOWER_DAILY - T.n)} 次）`]);
+      }
+    }
+    if (a === '榜' || a === '排行') {
+      if (ctx.isPrivate) return '排行要在群里看哦。';
+      const R = towerRank(msg.groupId);
+      saveUser(P.uid, me);
+      if (!R.length) return '🗼 本群这周还没人登过镇妖塔。发送 .镇妖塔 第一个上去吧！';
+      return [`🗼 镇妖塔 · 本周排行（${weekStr()} 起）`].concat(R.slice(0, 10).map((x, i) => `${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} ${x.name}　本周第 ${x.best} 层　（个人纪录 ${x.rec}）`));
+    }
+    if (a === '收手' || a === '离开' || a === '撤退' || a === '放弃') {
+      if (!T.cur) return out.length ? out : '你不在镇妖塔里。发送 .镇妖塔 登塔。';
+      out.push(...towerEnd(me, T, 'quit'));
+      saveUser(P.uid, me);
+      return out;
+    }
+    if (/^[123]$/.test(a)) {
+      if (!T.cur || !T.cur.pend) return out.concat(['你现在不在镇妖塔里选祝福。发送 .镇妖塔 登塔。']);
+      const id = T.cur.pend[parseInt(a, 10) - 1];
+      if (!id) return '没有这个选项。';
+      const C = T.cur;
+      const b = towerBless(id);
+      C.bl[id] = (C.bl[id] || 0) + 1;
+      C.pend = null;
+      let extra = '';
+      if (id === 'chun') {
+        const h = Math.min(100 - C.hp, 40);
+        C.hp += h;
+        extra = `，气血 +${h}%`;
+      }
+      if (id === 'ji') {
+        C.hp = Math.max(1, C.hp - 25);
+        extra = '，气血 -25%';
+      }
+      out.push(`🌟 ${me.name} 得到祝福【${b.name}】${extra}，继续往上爬……`);
+      out.push(...towerClimb(me, T));
+      saveUser(P.uid, me);
+      return out;
+    }
+    if (T.cur) {
+      const C = T.cur;
+      out.push(`🗼 ${me.name} 正在镇妖塔第 ${C.f} 层，气血 ${C.hp}%。`);
+      if (C.pend) {
+        out.push('等你选祝福：');
+        C.pend.forEach((id, i) => out.push(`${i + 1}.【${towerBless(id).name}】${towerBless(id).desc}`));
+        out.push('.镇妖塔 1/2/3 —— 选好接着爬　.镇妖塔 收手 —— 离开');
+      }
+      saveUser(P.uid, me);
+      return out;
+    }
+    const busy = busyText(me);
+    if (busy) return out.concat([busy]);
+    if (T.n >= TOWER_DAILY) {
+      out.push(`🗼 今天已经登过 ${TOWER_DAILY} 次镇妖塔了，塔门紧闭，明天再来。`);
+      out.push(`本周最高：第 ${T.best} 层　个人纪录：第 ${T.rec} 层　（.镇妖塔 榜 看排行）`);
+      saveUser(P.uid, me);
+      return out;
+    }
+    T.n++;
+    T.cur = { f: 0, hp: 100, bl: {}, pend: null, ts: now(), rec0: T.rec || 0, loot: { exp: 0, stones: 0, items: {}, jade: 0, chest: 0 } };
+    out.push(`🗼 ${me.name} 推开了镇妖塔沉重的大门……（今天第 ${T.n}/${TOWER_DAILY} 次 · 本周最高第 ${T.best} 层 · 战力 ${power(me)}）`);
+    if (isInjured(me)) out.push('（带着伤登塔，战力只有七成，要不要先 .服用 回春丹？）');
+    out.push(...towerClimb(me, T));
+    saveUser(P.uid, me);
+    return out;
+  });
+
   defCmd(['炼器'], '用副本材料炼制法宝（武器加战力，护甲加战力和副本减伤，饰品加修炼速度）。\n.炼器 —— 炼器台\n.炼器 武器/护甲/饰品 —— 全部配方\n.炼器 法宝名 —— 开炉', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
@@ -4613,12 +5006,16 @@
         const s = own[r.name];
         lines.push(s ? `${d.relic === r.name ? '👉' : '·'} 【${r.name}】${relicStars(s)} ${relicEffect(r, s)}　—— ${dg.key}` : `· 【？？？】${RELIC_KINDS[r.kind]('?')}　—— ${dg.key}`);
       });
+      RELICS.filter((r) => !findDungeon(r.dg)).forEach((r) => {
+        const s = own[r.name];
+        lines.push(s ? `${d.relic === r.name ? '👉' : '·'} 【${r.name}】${relicStars(s)} ${relicEffect(r, s)}　—— ${r.dg}守关首领` : `· 【？？？】${RELIC_KINDS[r.kind]('?')}　—— ${r.dg}守关首领`);
+      });
       lines.push('换戴：.法宝 宝物名');
       return lines;
     }
     const fr = d.joined && a1 && findRelic(a1);
     if (fr) {
-      if (!(d.relics && d.relics[fr.name])) return `你还没有【${fr.name}】。它在【${fr.dg}】的首领身上，运气好才会掉。`;
+      if (!(d.relics && d.relics[fr.name])) return `你还没有【${fr.name}】。它在【${fr.dg}】的${findDungeon(fr.dg) ? '' : '守关'}首领身上，运气好才会掉。`;
       if (d.relic === fr.name) return `你已经戴着【${fr.name}】了。`;
       const old = d.relic;
       d.relic = fr.name;
@@ -8226,6 +8623,13 @@
     { id: 'tide5', name: '兽潮克星', desc: '参与打退 5 次兽潮', check: (d) => cntOf(d, 'tide') >= 5 },
     { id: 'tideMvp', name: '万夫莫敌', desc: '在兽潮中拿到伤害第一', check: (d) => cntOf(d, 'tideMvp') >= 1 },
     { id: 'holiday', name: '过节达人', desc: '领取 5 次节日礼物', hidden: true, check: (d) => cntOf(d, 'holiday') >= 5 },
+    { id: 'tw10', name: '初登高塔', desc: '镇妖塔爬到第 10 层', check: (d) => ((d.tower && d.tower.rec) || 0) >= 10 },
+    { id: 'tw30', name: '镇妖塔主', desc: '镇妖塔爬到第 30 层', check: (d) => ((d.tower && d.tower.rec) || 0) >= 30 },
+    { id: 'tw50', name: '塔顶的风景', desc: '镇妖塔爬到第 50 层', hidden: true, check: (d) => ((d.tower && d.tower.rec) || 0) >= 50 },
+    { id: 'nm1', name: '噩梦行者', desc: '征服一个噩梦副本', check: (d) => Object.keys(d.nmCleared || {}).length >= 1 },
+    { id: 'nm8', name: '梦魇克星', desc: '征服 8 个不同的噩梦副本', check: (d) => Object.keys(d.nmCleared || {}).length >= 8 },
+    { id: 'nmAll', name: '永夜不眠', desc: '征服全部噩梦副本', hidden: true, check: (d) => Object.keys(d.nmCleared || {}).length >= DUNGEONS.length },
+    { id: 'want10', name: '猎妖人', desc: '拿下 10 只猎妖令妖兽', check: (d) => cntOf(d, 'wanted') >= 10 },
   ];
   // 指令里存档时自动检查成就，解锁提示攒在这里，由 defCmd 附在回复后面
   const NOTES = [];
@@ -8571,6 +8975,7 @@
     const sw = DUNGEON_ORDER.filter((g) => !cantSweep(d, g) && st >= relicCost(d, g)).pop();
     if (sw) s.push(`🧹 .扫荡 ${sw.key}`);
     else if (st >= 15) s.push('🏯 .副本');
+    if (!d.tower || d.tower.cur || d.tower.day !== todayStr() || d.tower.n < TOWER_DAILY) s.push('🗼 .镇妖塔');
     if (activePet(d) && t - (d.lastPat || 0) >= PAT_CD) s.push('🐾 .摸摸');
     if (!d.farm) s.push('🌱 .种植 灵米');
     return s.slice(0, 4);
@@ -8671,6 +9076,7 @@
     }
     if (out.length === 1) out.push('今天能自动做的都做完了（或者还在冷却中）。');
     if (inGroup) out.push(tideLine(loadTide(msg.groupId)));
+    out.push(wantedLine(loadUser(uid)));
     d = loadUser(uid);
     const sg = suggest(d).filter((x) => x.indexOf('.日常') === -1);
     if (sg.length) out.push('👉 接下来可以：' + sg.join('　'));
@@ -8890,6 +9296,8 @@
     { k: 'drain', t: (n, v) => `🩸 ${n} 吸灵得手 ${v} 次，魔焰滔天` },
     { k: 'purge', t: (n, v) => `🛡️ ${n} 除魔 ${v} 次，正道之光` },
     { k: 'wipe', t: (n, v) => `☠️ ${n} 在副本里全灭 ${v} 次，下次带点回春丹吧` },
+    { k: 'nmClear', t: (n, v) => `👻 ${n} 征服噩梦副本 ${v} 次，胆子比天大` },
+    { k: 'wanted', t: (n, v) => `📜 ${n} 拿下猎妖令妖兽 ${v} 只，赏金猎人实锤` },
     { k: 'pat', min: 10, t: (n, v) => `🐾 ${n} 撸宠 ${v} 次，仙宠都快被摸秃了` },
     { k: 'med', min: 10, t: (n, v) => `🧘 ${n} 打坐 ${v} 次，屁股快和蒲团长在一起了` },
     { k: 'adv', min: 5, t: (n, v) => `🗺️ ${n} 历练 ${v} 次，足迹遍布三界` },
@@ -8938,6 +9346,8 @@
       const mvp = tideMvp(prevTide);
       out.push(prevTide.killed ? `🐺 兽潮「${prevTide.name}」被全群打退，伤害第一：${prevTide.names[mvp]}` : `🐺 兽潮「${prevTide.name}」没能打退，灵田遭了殃……`);
     }
+    const tw = deltas.map((p) => ({ name: p.name, f: towerWeekBest(loadUser(p.uid), N.week) })).filter((x) => x.f > 0).sort((a, b) => b.f - a.f)[0];
+    if (tw) out.push(`🗼 镇妖塔那周爬得最高的是 ${tw.name}：第 ${tw.f} 层`);
     out.push(`那周共有 ${active} 位道友在修炼。新的一周，新的八卦，敬请期待！`);
     return out;
   }
@@ -9078,6 +9488,24 @@
           '· 每层还可能遇到：精英怪（更难打，掉落 ×2）、散修遗骸（白捡丹药灵石）、秘境密室（掉落 ×2.5，还有机会出宝物）',
           `· 💎 宝物：每个副本有一件专属宝物，首领约 ${RELIC_BOSS}% 掉落（扫荡 ${RELIC_BOSS * SWEEP_RATE}%），秘境密室 ${RELIC_SECRET}%。重复获得升星，最高 ${RELIC_MAX_STAR} 星，满星后再掉化为仙玉`,
           '· 宝物一次只能戴一件：' + RELICS.map((r) => `${r.name}（${RELIC_KINDS[r.kind]('x')}）`).join('、'),
+          `· ☠️ 噩梦难度：普通难度通关 ${NM_UNLOCK} 次后解锁，.进入 副本名 噩梦（组队 .组队 副本名 噩梦，全员都要解锁）。妖兽 ×${NM_MULT}，掉落 ×${NM_DROP}、灵石 ×2、宝物掉率 ×2，体力 ×1.5；陷阱和宝箱怪也更疼`,
+          '· 噩梦词缀（每次随机一个）：' + Object.keys(NM_AFFIX).map((k) => `${k}（${NM_AFFIX[k]}）`).join('；'),
+          '· 首次征服某个噩梦副本：额外灵石 200×阶数、仙玉 2×阶数。扫荡只能扫普通难度',
+          `· 📜 猎妖令：每天低、中、高三档副本里各出现一只悬赏妖兽（.副本 顶部能看到）。在那个副本的普通层有 ${WANTED_CHANCE * 100}% 概率撞见它（比精英怪还凶），打倒后队伍里今天还没领过的人每人得灵石 50×阶数、强化石 2，35% 再给妖丹。每人每天只领一次；扫荡碰不到它`,
+        ],
+      },
+      镇妖塔: {
+        brief: '无尽爬塔、祝福、每周排行',
+        lines: () => [
+          '🗼 镇妖塔',
+          `· 每天 ${TOWER_DAILY} 次，不花体力。气血 100% 往上爬，每 ${TOWER_SEG} 层停下来从三个祝福里挑一个，再接着爬；气血打空就出塔`,
+          '· 被打出塔不会受伤，也不丢这次的奖励。30 分钟不选祝福会自动出塔',
+          '· 每层：七成普通妖物、一成二精英、一成灵泉（+20%）、近一成储物袋（白捡灵石）；每 5 层是守关首领，越往上越强（每层强 15%）',
+          '· 受到的伤害看「你的战力 ÷ 这一层的强度」，护甲减伤、仙宠护主也算',
+          '· 祝福：' + TOWER_BLESS.map((b) => `${b.name}（${b.desc}）`).join('；'),
+          '· 奖励只给「本周第一次爬到」的层数：每层约半次打坐的修为和 3×层数 灵石；每 5 层强化石，每 10 层 1 个仙玉。每周一重置本周纪录，个人纪录永久保留',
+          `· 本周第一次打倒的守关首领有 ${TOWER_RELIC}% 概率掉宝物【镇妖塔印】（在塔里加战力）`,
+          '· .镇妖塔 榜 看本群本周排行，周报会点名那周爬得最高的人',
         ],
       },
       炼器: {
@@ -9345,7 +9773,7 @@
     资质: '灵根', 洗髓: '灵根', 五行: '斗法', 战力: '境界', 修为: '境界', 瓶颈: '境界',
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
     渡劫: '突破', 雷劫: '突破', 飞升: '突破', 护法: '突破',
-    选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本',
+    选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本', 噩梦: '副本', 猎妖: '副本', 猎妖令: '副本', 爬塔: '镇妖塔', 登塔: '镇妖塔', 祝福: '镇妖塔', 塔: '镇妖塔',
     法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
     切磋: '斗法', 打劫: '斗法', 相克: '斗法',
@@ -9407,6 +9835,9 @@
         `.组队 副本名 → .加入 → .出发 —— 组队刷（最多 ${TEAM_MAX} 人）`,
         '.继续 / .撤退 —— 深入下一层 / 带着战利品离开',
         `.扫荡 副本名 [次数] —— 通关过的副本一键刷完（最多 ${SWEEP_MAX} 次）`,
+        `.进入 副本名 噩梦 —— 噩梦难度（普通通关 ${NM_UNLOCK} 次解锁，更难、掉得更多；组队：.组队 副本名 噩梦）`,
+        '📜 猎妖令：每天三个副本里各有一只悬赏妖兽，遇到打倒就领赏金（.副本 顶部能看到今天的）',
+        `.镇妖塔 —— 无尽爬塔，每 ${TOWER_SEG} 层选一个祝福，每天 ${TOWER_DAILY} 次（.镇妖塔 榜 看排行）`,
         '.法宝 图鉴 —— 每个副本首领都会掉专属宝物（.法宝 宝物名 换戴）',
         `（每层可能遇到妖兽、宝箱、陷阱、灵泉，第 ${FLOORS} 层是首领；全灭会丢一半战利品）`,
         `（进副本消耗体力，每 5 分钟回 1 点，上限 ${STAMINA_MAX}）`,
