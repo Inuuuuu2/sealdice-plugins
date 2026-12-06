@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.7.0
+// @version      2.8.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -501,6 +501,8 @@
   const KE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }; // 五行相克
   // 默契等级：min = 双修次数下限，bonus = 双修收益加成
   const BOND_LEVELS = [
+    { min: 200, name: '三生石上', bonus: 0.3 },
+    { min: 100, name: '生死相随', bonus: 0.25 },
     { min: 60, name: '天作之合', bonus: 0.2 },
     { min: 30, name: '神仙眷侣', bonus: 0.15 },
     { min: 15, name: '琴瑟和鸣', bonus: 0.1 },
@@ -520,6 +522,134 @@
     '{b} 打了个哈欠：“困了，明天吧。”',
   ];
   const DUAL_MS = 10 * 60000; // 双修邀请有效期
+  // ---- 道侣扩展：约会、同心结、大婚贺喜、纪念日、心意相通 ----
+  const DUAL_ROUTES = ['春水', '秋月', '星河']; // 双修时默念的周天路线（.双修 1/2/3）
+  const TOKEN_MAX = 10; // 同心结最高等级
+  const tokenCost = (lv) => 500 * Math.pow(2, lv); // 从 lv 升到 lv+1
+  const WED_MS = 60 * 60000; // 大婚后多久内能贺喜
+  const WED_GUESTS = 8;
+  const DATES = [
+    { text: '{a} 和 {b} 去灵湖上放河灯，{b} 偷偷在灯上写了什么，死活不给 {a} 看。', exp: 1 },
+    { text: '{a} 带 {b} 去坊市逛街，{b} 看中了一支灵玉簪，{a} 二话不说就买了。', exp: 1, item: ['聚气丹', 1] },
+    { text: '两人在山顶看了一整夜的星星。{a} 指着一颗星说那是你，{b} 说那明明是颗流星。', exp: 1.5 },
+    { text: '{a} 亲手给 {b} 煮了一碗灵米粥——糊了。{b} 还是一口一口吃完了。', exp: 1 },
+    { text: '{a} 和 {b} 去后山采灵草，结果光顾着说话，篮子里只有三株。', exp: 1, item: ['灵草', 3] },
+    { text: '两人在桃花树下下了一盘棋，{b} 悔了七次棋，{a} 假装没看见。', exp: 1.2 },
+    { text: '{a} 给 {b} 讲了一个冷笑话，{b} 没笑，旁边的仙宠笑得在地上打滚。', exp: 1 },
+    { text: '下雨了，两人挤在一把油纸伞下，谁的肩膀都湿了一半。', exp: 1.5 },
+    { text: '{a} 和 {b} 去钓鱼，一条也没钓到，但聊了一下午，谁也没觉得可惜。', exp: 1.2, item: ['灵米', 2] },
+    { text: '{b} 在 {a} 打坐时偷偷往 TA 头发上插了一朵花，{a} 顶着花去了宗门大殿。', exp: 1 },
+    { text: '两人路过一家算命摊，老道看了看他们：“三生石上，早有你们的名字。”', exp: 2 },
+    { text: '{a} 练剑时一个失手削掉了 {b} 一缕头发。{b} 收起头发，说要编成同心结。', exp: 1.2 },
+  ];
+  const DUAL_EVENTS = [
+    '🦋 一只灵蝶落在两人相抵的掌心上，久久不肯飞走。',
+    '🌧️ 双修到一半下起了灵雨，两人谁也没动，任雨水打湿衣衫。',
+    '🐾 仙宠蹭进两人中间，硬是挤出了一个位置，然后舒服地睡着了。',
+    '🌈 灵力交融时，洞府上空隐隐浮现出一道七彩虹光。',
+    '🎐 风铃响了一声，两人同时睁眼，相视一笑，又闭上了眼睛。',
+  ];
+  function partnerOf(d) {
+    if (!d.partner) return null;
+    const pd = loadUser(d.partner.uid);
+    return pd.joined && pd.partner && pd.partner.uid === d._uid ? pd : null;
+  }
+  function tokenLv(d) {
+    return (d.partner && d.partner.token) || 0;
+  }
+  function partnerDays(d) {
+    return d.partner ? Math.max(0, Math.round((new Date(todayStr()) - new Date(d.partner.since)) / 86400000)) : 0;
+  }
+  // 两人的道侣数据都要改的时候用
+  function bothPartner(me, pd, fn) {
+    fn(me.partner);
+    fn(pd.partner);
+  }
+  // 纪念日礼物（每人当天看一次）：7、30、100、365 天和之后每满 100 天
+  function annivGift(d) {
+    const days = partnerDays(d);
+    if (!d.partner || !days || !(days === 7 || days === 30 || days % 100 === 0 || days === 365)) return [];
+    if (d.partner.annivSeen === todayStr()) return [];
+    const pd = partnerOf(d);
+    if (!pd) return [];
+    d.partner.annivSeen = todayStr();
+    d.jade = (d.jade || 0) + (days >= 100 ? 3 : 1);
+    const r = applyReward(d, { exp: days >= 100 ? 6 : 3 });
+    return [`💐 今天是 ${d.name} 和 ${pd.name} 结为道侣的第 ${days} 天！${pick(['山间的桃花开得格外好。', '连天上的云都排成了心形。', '宗门的师兄弟们偷偷准备了一桌灵果。'])}`, `${rewardText(r)}　仙玉 +${days >= 100 ? 3 : 1}`];
+  }
+  function coupleSub(ctx, msg, P, sub, arg) {
+    const me = P.me;
+    const t = now();
+    if (sub === '贺喜') {
+      if (ctx.isPrivate) return '贺喜要在群里哦。';
+      const g = loadGroup(msg.groupId);
+      const w = g.wed;
+      if (!w || t - w.ts > WED_MS) return '最近群里没有人大婚。';
+      if (w.a === P.uid || w.b === P.uid) return '新人自己就别贺喜啦，快去招呼宾客！';
+      if (w.guests.indexOf(P.uid) >= 0) return '你已经贺过喜了，喜糖也吃过了。';
+      if (w.guests.length >= WED_GUESTS) return '喜宴已经坐满了，你只能在门口沾沾喜气。';
+      w.guests.push(P.uid);
+      saveGroup(msg.groupId, g);
+      const U = userCache({ [P.uid]: me });
+      const A = U.get(w.a);
+      const B = U.get(w.b);
+      const r = applyReward(me, { exp: 1.5, items: { [pick(['聚气丹', '回春丹', '灵米'])]: 1 } });
+      const lines = [`🧧 ${me.name} 送上贺礼：“${pick(['祝二位道友百年好合，早日飞升！', '恭喜恭喜！记得以后双修别关门！', '愿你们的同心结越系越紧！', '新婚快乐！喜酒我先干为敬！'])}”`, `🍬 ${me.name} 吃到了喜糖：${r.parts.join('　')}`];
+      if (A.partner && A.partner.uid === w.b && B.partner && B.partner.uid === w.a) {
+        bothPartner(A, B, (x) => (x.bond = (x.bond || 0) + 1));
+        lines.push(`💗 ${A.name} 和 ${B.name} 的默契 +1（第 ${w.guests.length} 位宾客）`);
+        lines.push(bondAdd(P.uid, me, w.a, A, 2), bondAdd(P.uid, me, w.b, B, 2));
+      }
+      U.saveAll();
+      return lines;
+    }
+    if (!me.partner) return '你还没有道侣。发送 .道侣 @某人 递上一枝桃花吧。';
+    const pd = partnerOf(me);
+    if (!pd) {
+      me.partner = null;
+      saveUser(P.uid, me);
+      return '你们的道侣契约似乎已经断了……';
+    }
+    const pid = me.partner.uid;
+    if (sub === '约会') {
+      const day = todayStr();
+      if (me.partner.dateDay === day) return `你们今天已经约会过了，${pd.name} 说明天还想去。`;
+      if (me.retreatStart || pd.retreatStart) return `${me.retreatStart ? '你' : pd.name}正在闭关，约会改天吧。`;
+      const D = pick(DATES);
+      bothPartner(me, pd, (x) => {
+        x.dateDay = day;
+        x.bond = (x.bond || 0) + 1;
+        x.dates = (x.dates || 0) + 1;
+      });
+      const ra = applyReward(me, { exp: D.exp, items: D.item ? { [D.item[0]]: D.item[1] } : null });
+      const rb = applyReward(pd, { exp: D.exp });
+      const lines = [`💑 ${fill(D.text, { a: me.name, b: pd.name })}`, `${me.name}：${ra.parts.join('　') || '心情很好'}　${pd.name}：${rb.parts.join('　') || '心情很好'}`, `💗 默契 +1（${bondText(me.partner)}，第 ${me.partner.dates} 次约会）`];
+      lines.push(bondAdd(P.uid, me, pid, pd, 2));
+      saveUser(P.uid, me);
+      saveUser(pid, pd);
+      return lines;
+    }
+    if (sub === '信物' || sub === '同心结') {
+      const lv = tokenLv(me);
+      if (arg !== '升级') {
+        return [
+          `🎗️ ${me.name} 与 ${pd.name} 的同心结 Lv.${lv}/${TOKEN_MAX}`,
+          lv ? `两人修炼速度 +${lv * 2}%、战力 +${lv}%（只要还是道侣就一直生效）` : '还是一根普通的红绳。',
+          lv < TOKEN_MAX ? `升级：.道侣 信物 升级（${tokenCost(lv)} 灵石，谁出都行）` : '已经是最结实的同心结了，系着三生三世。',
+        ];
+      }
+      if (lv >= TOKEN_MAX) return '同心结已经升到顶了。';
+      const cost = tokenCost(lv);
+      if (me.stones < cost) return `把同心结升到 Lv.${lv + 1} 要 ${cost} 灵石，你只有 ${me.stones}。`;
+      me.stones -= cost;
+      bothPartner(me, pd, (x) => (x.token = lv + 1));
+      saveUser(P.uid, me);
+      saveUser(pid, pd);
+      return `🎗️ ${me.name} 请月老用天蚕丝重新编了一遍同心结——Lv.${lv + 1}！${me.name} 和 ${pd.name} 修炼速度 +${(lv + 1) * 2}%、战力 +${lv + 1}%。（-${cost} 灵石）`;
+    }
+    return null;
+  }
+
 
   // ======================= 群活动 =======================
   const DROPS = [
@@ -1558,7 +1688,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (getConfig().speed / 100);
   }
   // ---- 法宝 ----
   function gearOf(d, slot) {
@@ -1642,6 +1772,7 @@
     if (buffActive(d, 'doufa')) p *= 1.15;
     p *= 1 + petBonus(d, 'power');
     p *= 1 + relicVal(d, 'power') / 100;
+    p *= 1 + 0.01 * tokenLv(d);
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -3086,12 +3217,13 @@
   }, { delegate: true });
 
   // ======================= 社交 =======================
-  defCmd(['道侣'], '结为道侣：修炼时对方分得 10% 修为，护法加成 +10%，还能一起 .双修。\n.道侣 @某人 —— 递上桃花\n.道侣 同意 / 拒绝 —— 回应别人的桃花\n.道侣 —— 查看\n.道侣 解除 —— 和离', (ctx, msg, cmdArgs) => {
+  defCmd(['道侣'], '结为道侣：修炼时对方分得 10% 修为，护法加成 +10%，还能一起 .双修。\n.道侣 @某人 —— 递上桃花\n.道侣 同意 / 拒绝 —— 回应别人的桃花\n.道侣 —— 查看\n.道侣 约会 —— 每天一次，涨默契\n.道侣 信物 [升级] —— 两人共用的同心结，花灵石升级\n.道侣 贺喜 —— 群里有人大婚时去吃喜糖\n.道侣 解除 确认 —— 和离', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
     const sub = cmdArgs.getArgN(1);
     const t = now();
+    if (['贺喜', '约会', '信物', '同心结'].indexOf(sub) >= 0) return coupleSub(ctx, msg, P, sub, cmdArgs.getArgN(2));
     if (sub === '同意') {
       const p = me.proposal;
       me.proposal = null;
@@ -3113,11 +3245,18 @@
       pd.partner = { uid: P.uid, since: day, bond: 0 };
       saveUser(P.uid, me);
       saveUser(p.uid, pd);
-      return [
+      const out = [
         `🎎 天地为证，日月为媒——${pd.name} 与 ${me.name} 结为道侣！`,
         '从此同修大道：一方修炼时，另一方分得 10% 修为；护法时成功率 +10%。',
-        '💞 还可以一起 .双修：两人都获得大量修为，越双修越默契。',
+        '💞 一起 .双修 涨修为和默契，每天 .道侣 约会，还能一起升级 .道侣 信物（同心结）。',
       ];
+      if (msg.groupId && !ctx.isPrivate) {
+        const g = loadGroup(msg.groupId);
+        g.wed = { a: p.uid, b: P.uid, ts: t, guests: [] };
+        saveGroup(msg.groupId, g);
+        out.push(`🏮 喜宴开席！各位道友 1 小时内发送 .道侣 贺喜 吃喜糖，每位宾客都会让新人默契 +1（最多 ${WED_GUESTS} 位）。`);
+      }
+      return out;
     }
     if (sub === '拒绝') {
       const p = me.proposal;
@@ -3129,6 +3268,7 @@
     if (sub === '解除' || sub === '和离') {
       if (!me.partner) return '你还没有道侣。';
       const pd = loadUser(me.partner.uid);
+      if (cmdArgs.getArgN(2) !== '确认') return `真的要和 ${pd.name || '道侣'} 和离吗？默契（${me.partner.bond || 0}）和同心结（Lv.${tokenLv(me)}）都会消失。\n确定的话发送 .道侣 ${sub} 确认`;
       if (pd.partner && pd.partner.uid === P.uid) {
         pd.partner = null;
         saveUser(me.partner.uid, pd);
@@ -3150,17 +3290,24 @@
     }
     if (!me.partner) return '你还没有道侣。发送 .道侣 @某人 递上一枝桃花吧。';
     const pd = loadUser(me.partner.uid);
-    const days = Math.max(0, Math.round((new Date(todayStr()) - new Date(me.partner.since)) / 86400000));
-    const lv = bondLevel(me.partner.bond);
+    const days = partnerDays(me);
+    const bond = me.partner.bond || 0;
+    const lv = bondLevel(bond);
+    const next = BOND_LEVELS.slice().reverse().filter((b) => b.min > bond)[0];
+    const tl = tokenLv(me);
+    const ann = annivGift(me);
+    if (ann.length) saveUser(P.uid, me);
     return [
       `💞 ${me.name} 的道侣：${pd.name}（${realmName(pd)}）`,
-      `结缘于 ${me.partner.since}，已相伴 ${days} 天。`,
-      `默契：【${lv.name}】双修 ${me.partner.bond || 0} 次${lv.bonus ? `，双修收益 +${Math.round(lv.bonus * 100)}%` : ''}`,
-      '发送 .双修 邀道侣一起修炼。',
-    ];
+      `结缘于 ${me.partner.since}，已相伴 ${days} 天。约会 ${me.partner.dates || 0} 次，心意相通 ${me.partner.sync || 0} 次。`,
+      `默契：【${lv.name}】${bond}${next ? `（${next.min} 成为【${next.name}】）` : '（已是最高）'}${lv.bonus ? `，双修收益 +${Math.round(lv.bonus * 100)}%` : ''}`,
+      `🎗️ 同心结 Lv.${tl}${tl ? `：修炼 +${tl * 2}%、战力 +${tl}%` : ''}`,
+      me.partner.dateDay === todayStr() ? '今天已经约会过了。' : '💑 今天还没约会：.道侣 约会',
+      '双修：.双修（可以默念一个数字 .双修 1~3，对方应邀时猜中就心意相通）',
+    ].concat(ann);
   }, { delegate: true });
 
-  defCmd(['双修'], '和道侣一起双修：两人都获得大量修为，灵根五行相生时收益更高，越双修越默契。\n一方发送 .双修 发出邀请，另一方 10 分钟内也发送 .双修 即开始（有冷却，两人共用）。\n.双修 拒绝 —— 婉拒道侣的邀请', (ctx, msg, cmdArgs) => {
+  defCmd(['双修'], '和道侣一起双修：两人都获得大量修为，灵根五行相生时收益更高，越双修越默契。\n一方发送 .双修 [1~3] 发出邀请（数字是心里默念的周天路线），另一方 10 分钟内发送 .双修 1~3 应邀——猜中就心意相通，收益 ×1.4（有冷却，两人共用）。\n.双修 拒绝 —— 婉拒道侣的邀请', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
@@ -3174,7 +3321,9 @@
     }
     const t = now();
     const invited = !!(me.dualInvite && me.dualInvite.uid === pid && t - me.dualInvite.ts < DUAL_MS);
-    if (cmdArgs.getArgN(1) === '拒绝') {
+    const a1 = cmdArgs.getArgN(1);
+    const route = /^[123]$/.test(a1) ? parseInt(a1, 10) : 0;
+    if (a1 === '拒绝') {
       if (!invited) return `${pd.name} 现在没有邀你双修。`;
       me.dualInvite = null;
       saveUser(P.uid, me);
@@ -3191,12 +3340,13 @@
       if (pd.dualInvite && pd.dualInvite.uid === P.uid && t - pd.dualInvite.ts < DUAL_MS) {
         return `已经邀请过 ${pd.name} 了，耐心等对方回应吧。（还剩 ${fmtDur(DUAL_MS - (t - pd.dualInvite.ts))}）`;
       }
-      pd.dualInvite = { uid: P.uid, ts: t };
+      pd.dualInvite = { uid: P.uid, ts: t, route: route || randInt(1, 3), chosen: !!route };
       saveUser(pid, pd);
-      return `🌸 ${me.name} 向道侣 ${pd.name} 发出双修之邀：“今日灵气正好，可愿与我共参大道？”\n${pd.name} 发送 .双修 即可应邀，或 .双修 拒绝（10 分钟内有效）。`;
+      return `🌸 ${me.name} 向道侣 ${pd.name} 发出双修之邀：“今日灵气正好，可愿与我共参大道？”${route ? `\n（${me.name} 已在心中默念了一条周天路线……）` : ''}\n${pd.name} 发送 .双修 1 / 2 / 3（${DUAL_ROUTES.map((x, i) => `${i + 1}.${x}`).join(' ')}）应邀——猜中对方默念的路线就心意相通！或 .双修 拒绝（10 分钟内有效）。`;
     }
 
     // —— 应邀，开始双修 ——
+    const inv = me.dualInvite;
     me.dualInvite = null;
     me.lastDual = t;
     pd.lastDual = t;
@@ -3208,6 +3358,12 @@
     const bond0 = Math.max(me.partner.bond || 0, pd.partner.bond || 0);
     const lvl0 = bondLevel(bond0);
     let mult = h.mult * (1 + lvl0.bonus);
+    const guess = route || randInt(1, 3);
+    const sync = guess === (inv.route || 0);
+    if (sync) {
+      mult *= 1.4;
+      lines.push(`🎐 心意相通！两人默念的都是「${DUAL_ROUTES[guess - 1]}」周天，灵力一碰就融在了一起（×1.4，默契额外 +1）`);
+    } else if (inv.chosen || route) lines.push(`🎐 ${A.n} 默念的是「${DUAL_ROUTES[(inv.route || 1) - 1]}」，${B.n} 选的却是「${DUAL_ROUTES[guess - 1]}」……差一点点。`);
     if (buffActive(me, 'taohua') || buffActive(pd, 'taohua')) {
       mult *= 1.5;
       lines.push('🌺 桃花朵朵，情意正浓（×1.5）');
@@ -3221,6 +3377,8 @@
       lines.push('👹 修炼到紧要关头，心魔趁虚而入，两人只好草草收功。（×0.5）');
     } else if (roll < 22) {
       lines.push(`🙈 ${randomOther(msg, P.uid, [pid])} 恰好推门进来，看见两人掌心相抵、闭目凝神，愣了三秒，默默把门关上了。`);
+    } else if (roll < 40) {
+      lines.push(pick(DUAL_EVENTS));
     }
     if (isInjured(me) || isInjured(pd)) {
       me.injuredUntil = 0;
@@ -3245,14 +3403,19 @@
     lines.push('💞 ' + gains.join('，'));
     lines.push(...notes);
     // 默契
-    const bond = bond0 + 1;
+    const bond = bond0 + (sync ? 2 : 1);
     me.partner.bond = bond;
     pd.partner.bond = bond;
+    if (sync) {
+      bothPartner(me, pd, (x) => (x.sync = (x.sync || 0) + 1));
+      cnt(me, 'sync');
+      cnt(pd, 'sync');
+    }
     const lvl1 = bondLevel(bond);
     lines.push(
       lvl1.name !== lvl0.name
         ? `🎊 默契提升！你们成为了【${lvl1.name}】，今后双修收益 +${Math.round(lvl1.bonus * 100)}%`
-        : `💗 默契 +1（${bondText(me.partner)}）`,
+        : `💗 默契 +${sync ? 2 : 1}（${bondText(me.partner)}）`,
     );
     lines.push(bondAdd(P.uid, me, pid, pd, 5));
     saveUser(P.uid, me);
@@ -3313,10 +3476,18 @@
       addItem(T.td, it.name, n);
     }
     const blGift = bondAdd(P.uid, me, T.uid, T.td, 2);
+    let pGift = '';
+    if (me.partner && me.partner.uid === T.uid && T.td.partner && T.td.partner.uid === P.uid && me.partner.giftDay !== todayStr()) {
+      bothPartner(me, T.td, (x) => {
+        x.giftDay = todayStr();
+        x.bond = (x.bond || 0) + 1;
+      });
+      pGift = `💗 送给道侣的礼物，${T.td.name} 收下时笑得眼睛都弯了。默契 +1（每天一次）`;
+    }
     cnt(me, 'gift');
     saveUser(P.uid, me);
     saveUser(T.uid, T.td);
-    return [`🎁 ${me.name} 赠予 ${T.td.name} ${it.name} ×${n}。`, blGift];
+    return [`🎁 ${me.name} 赠予 ${T.td.name} ${it.name} ×${n}。`, blGift, pGift];
   }, { delegate: true });
 
   // ======================= 副本 =======================
@@ -7596,6 +7767,10 @@
     { id: 'pat', name: '撸宠狂魔', desc: '摸摸仙宠 200 次', check: (d) => cntOf(d, 'pat') >= 200 },
     { id: 'partner', name: '道侣', desc: '结成道侣', check: (d) => !!d.partner },
     { id: 'dual100', name: '天作之合', desc: '双修 100 次', check: (d) => stOf(d, 'dual') >= 100 },
+    { id: 'sync10', name: '心意相通', desc: '双修时心意相通 10 次', check: (d) => cntOf(d, 'sync') >= 10 },
+    { id: 'date30', name: '花前月下', desc: '和道侣约会 30 次', check: (d) => ((d.partner && d.partner.dates) || 0) >= 30 },
+    { id: 'token10', name: '三生三世', desc: '同心结升到满级', check: (d) => tokenLv(d) >= TOKEN_MAX },
+    { id: 'bond3', name: '三生石上', desc: '和道侣的默契达到 200', hidden: true, check: (d) => ((d.partner && d.partner.bond) || 0) >= 200 },
     { id: 'bond200', name: '生死之交', desc: '和某人的羁绊达到 200', check: (d) => bondVals(d).some((v) => v >= 200) },
     { id: 'enemy', name: '不共戴天', desc: '和某人的羁绊跌到 -30', hidden: true, check: (d) => bondVals(d).some((v) => v <= -30) },
     { id: 'tags', name: '万人迷', desc: '印象墙上累计 20 票', check: (d) => Object.keys(d.tags || {}).reduce((a, k) => a + d.tags[k].length, 0) >= 20 },
@@ -8003,6 +8178,12 @@
     const hg = holidayGift(d);
     if (hg.length) {
       out.push(...hg);
+      saveUser(uid, d);
+    }
+    d = loadUser(uid);
+    const ag = annivGift(d);
+    if (ag.length) {
+      out.push(...ag);
       saveUser(uid, d);
     }
     if (inGroup) {
@@ -8523,12 +8704,17 @@
         brief: '道侣、双修、默契、传功',
         lines: () => [
           '💞 道侣与双修',
-          '· .道侣 @某人 递桃花，对方 10 分钟内 .道侣 同意 就结成道侣；.道侣 解除 和离',
+          '· .道侣 @某人 递桃花，对方 10 分钟内 .道侣 同意 就结成道侣；.道侣 解除 确认 和离（默契和同心结都会消失）',
+          `· 🏮 大婚：在群里结成道侣会开喜宴，1 小时内群友 .道侣 贺喜 吃喜糖（修为和一颗丹药），每位宾客让新人默契 +1，最多 ${WED_GUESTS} 位`,
+          '· 💑 .道侣 约会：每天一次，随机约会事件，两人都得修为，默契 +1；.赠送 东西给道侣每天也能 +1 默契',
+          `· 🎗️ .道侣 信物：两人共用的同心结，每级让两人修炼 +2%、战力 +1%，最高 ${TOKEN_MAX} 级；.道侣 信物 升级，花 500×2^等级 灵石，谁出都行`,
+          '· 💐 纪念日：结缘第 7、30、100、365 天以及每满 100 天，.日常 或 .道侣 时领纪念礼物',
+          '· 🎐 心意相通：邀请时 .双修 1~3 默念一条周天路线（春水/秋月/星河），对方应邀时也 .双修 1~3，猜中了收益 ×1.4、默契多 +1',
           '· 道侣福利：你打坐、闭关时道侣分得 10% 修为（「桃花朵朵」时 20%）；给道侣护法 +10%',
           `· .双修：一方发 .双修 邀请，另一方 10 分钟内也发 .双修 就开始；冷却 ${cfg.cdDual} 分钟，两人共用`,
           '· 每人得到约 2.5 次打坐的修为，再看两人主属性：相生 ×1.5（金生水、水生木、木生火、火生土、土生金）、同属性 ×1.3、相克 ×0.85',
           '· 境界低的一方每差一个大境界 +25%（最多 ×2）；8% 双双顿悟（×2），5% 心魔打扰（×0.5）；有人受伤会一起治好',
-          '· 默契等级（双修次数）：' + BOND_LEVELS.slice().reverse().map((b) => `${b.name}${b.min ? ` ${b.min}次` : ''}${b.bonus ? ` +${pct(b.bonus * 100)}%` : ''}`).join(' → '),
+          '· 默契等级（双修、约会、送礼、贺喜都会涨）：' + BOND_LEVELS.slice().reverse().map((b) => `${b.name}${b.min ? ` ${b.min}` : ''}${b.bonus ? ` +${pct(b.bonus * 100)}%` : ''}`).join(' → '),
           '· .传功 @某人：大境界比对方高才行，每天一次，消耗你约 2 次打坐的修为，对方得到其中 60%',
           '· .赠送 @某人 物品/灵石 数量：直接送东西',
         ],
@@ -8818,8 +9004,9 @@
       ],
       社交: [
         '💞 社交',
-        '.道侣 @某人 —— 递桃花（.道侣 同意/拒绝/解除）',
-        '.双修 —— 邀道侣双修，对方也发 .双修 就开始（.双修 拒绝）',
+        '.道侣 @某人 —— 递桃花（.道侣 同意/拒绝/解除 确认）',
+        '.道侣 约会 / 信物 [升级] / 贺喜 —— 每日约会、同心结、喜宴吃喜糖',
+        '.双修 [1~3] —— 邀道侣双修，对方 .双修 1~3 应邀，猜中默念的路线就心意相通（.双修 拒绝）',
         '.传功 @某人 —— 高境界给低境界传修为（每天一次）',
         '.赠送 @某人 物品/灵石 数量',
       ],
