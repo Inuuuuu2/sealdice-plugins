@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.5.0
+// @version      2.6.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.5.0';
+  const VERSION = '2.6.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -112,6 +112,28 @@
     回元丹: { herbs: 3, rate: 70 },
     破境丹: { herbs: 6, rate: 45 },
   };
+  // 体力药（回元丹、灵米）每天最多恢复这么多体力
+  const STAMINA_ITEM_DAILY = 120;
+  function staminaItemLeft(d) {
+    const day = todayStr();
+    if (!d.staDay || d.staDay.day !== day) d.staDay = { day: day, n: 0 };
+    return Math.max(0, STAMINA_ITEM_DAILY - d.staDay.n);
+  }
+  // 坊市收购：每种东西每天前 30 个原价，31～100 个五折，再往后一折
+  const SELL_FULL = 30;
+  const SELL_HALF = 100;
+  function sellQuote(d, name, n) {
+    const day = todayStr();
+    if (!d.sellDay || d.sellDay.day !== day) d.sellDay = { day: day, m: {} };
+    const sold = d.sellDay.m[name] || 0;
+    const p = ITEMS[name].sell;
+    let gain = 0;
+    for (let i = 0; i < n; i++) {
+      const k = sold + i;
+      gain += k < SELL_FULL ? p : k < SELL_HALF ? p * 0.5 : p * 0.1;
+    }
+    return { gain: Math.floor(gain), sold: sold };
+  }
   // 丹毒：每天前 3 枚修为丹全效，第 4～6 枚减半，之后只剩一成（聚气丹、妖丹共用）
   const PILL_FULL = 3;
   const PILL_HALF = 6;
@@ -2716,10 +2738,14 @@
       case '灵米': {
         const s0 = getStamina(me);
         if (s0 >= STAMINA_MAX) return `${me.name} 体力满满的，吃不下了。`;
-        const use = Math.min(n, Math.ceil((STAMINA_MAX - s0) / 5));
+        const left = staminaItemLeft(me);
+        if (left <= 0) return `${me.name} 今天已经靠丹药和灵米补了 ${STAMINA_ITEM_DAILY} 点体力，肚子撑得吃不下了。明天再吃吧（体力会自己慢慢回）。`;
+        const use = Math.min(n, Math.ceil(Math.min(STAMINA_MAX - s0, left) / 5));
+        const add = Math.min(use * 5, left);
         addItem(me, name, -use);
-        me.stamina = Math.min(STAMINA_MAX, s0 + use * 5);
-        lines.push(`🍚 ${me.name} 吃了 ${use} 碗灵米饭，香！体力恢复到 ${me.stamina}/${STAMINA_MAX}。`);
+        me.stamina = Math.min(STAMINA_MAX, s0 + add);
+        me.staDay.n += add;
+        lines.push(`🍚 ${me.name} 吃了 ${use} 碗灵米饭，香！体力恢复到 ${me.stamina}/${STAMINA_MAX}。（今天还能补 ${staminaItemLeft(me)} 点）`);
         break;
       }
       case '火灵椒':
@@ -2762,10 +2788,14 @@
       case '回元丹': {
         const s = getStamina(me);
         if (s >= STAMINA_MAX) return `${me.name} 体力满满的，不需要回元丹。`;
-        const use = Math.min(n, Math.ceil((STAMINA_MAX - s) / 40));
+        const left = staminaItemLeft(me);
+        if (left <= 0) return `${me.name} 今天已经补了 ${STAMINA_ITEM_DAILY} 点体力，再吃回元丹经脉要受不了了。明天再吃吧（体力会自己慢慢回）。`;
+        const use = Math.min(n, Math.ceil(Math.min(STAMINA_MAX - s, left) / 40));
+        const add = Math.min(use * 40, left);
         addItem(me, name, -use);
-        me.stamina = Math.min(STAMINA_MAX, s + use * 40);
-        lines.push(`⚡ ${me.name} 服下 ${use} 枚回元丹，体力恢复到 ${me.stamina}/${STAMINA_MAX}。`);
+        me.stamina = Math.min(STAMINA_MAX, s + add);
+        me.staDay.n += add;
+        lines.push(`⚡ ${me.name} 服下 ${use} 枚回元丹，体力恢复到 ${me.stamina}/${STAMINA_MAX}。（今天还能补 ${staminaItemLeft(me)} 点）`);
         break;
       }
       case '破境丹': {
@@ -2883,11 +2913,15 @@
       n = isNaN(n) ? 1 : n;
     }
     n = clamp(n, 1, have);
-    const gain = ITEMS[it.name].sell * n;
+    const q = sellQuote(me, it.name, n);
+    const gain = q.gain;
     addItem(me, it.name, -n);
     me.stones += gain;
+    me.sellDay.m[it.name] = q.sold + n;
     saveUser(P.uid, me);
-    return `💰 ${me.name} 卖掉了 ${it.name} ×${n}，得到 ${gain} 灵石。现有灵石 ${me.stones}。`;
+    const total = q.sold + n;
+    const note = total > SELL_HALF ? `（今天已经卖了 ${total} 个${it.name}，坊市快收不下了，超过 ${SELL_HALF} 个只给一折）` : total > SELL_FULL ? `（今天卖了 ${total} 个，超过 ${SELL_FULL} 个的部分五折收购）` : '';
+    return `💰 ${me.name} 卖掉了 ${it.name} ×${n}，得到 ${gain} 灵石。现有灵石 ${me.stones}。${note}`;
   });
 
   // ======================= 斗法 =======================
@@ -6841,22 +6875,118 @@
     12: { name: '混沌问道', story: '大罗之境，需在混沌天墟中问一问天地本源。', reqs: [{ type: 'boss', dg: '混沌天墟' }] },
     13: { name: '道祖之路', story: '万道归一前的最后一步：同道相护，混沌为基。', reqs: [{ type: 'guard', n: 3 }, { type: 'items', items: { 混沌石: 5, 道纹玉: 3 } }] },
   };
-  // 心魔试炼的题目：每个选项 [文字, good/mid/bad, 结果描述]；mid 有一半机会算过关
-  const DILEMMAS = [
-    { q: '心魔化作一座灵石山堆在你面前：“只要点头，这些都是你的。”', opts: [['点头', 'bad', '灵石化作锁链，把你死死缠住。'], ['视而不见，继续打坐', 'good', '灵石山像雾一样散了。'], ['伸手摸一下就好', 'mid', '指尖刚碰到，你就惊醒了一半。']] },
-    { q: '心魔变成你最在意的那位群友，哭着求你放弃突破、留下来陪 TA。', opts: [['放弃突破', 'bad', '幻影露出了得逞的笑容。'], ['“等我回来。”', 'good', '幻影的眼泪化作光点，消散了。'], ['犹豫不决', 'mid', '你在原地站了很久很久。']] },
-    { q: '幻境里重现当年被人当众退婚的场面，那人正在冷笑。', opts: [['冲上去报仇', 'bad', '你越打，那张脸笑得越大。'], ['一笑而过', 'good', '幻境像镜子一样裂开了。'], ['冷冷地瞪回去', 'mid', '对视良久，那人先移开了目光。']] },
-    { q: '心魔低语：“你的道是假的。你不过是想变强罢了。”', opts: [['“你说得对。”', 'bad', '道心出现了一道裂痕。'], ['“变强也是一种道。”', 'mid', '心魔沉默了，似乎在想怎么反驳。'], ['“我的道，不需要你来定义。”', 'good', '心魔的声音戛然而止。']] },
-    { q: '一个声音告诉你：只要吸干护法道友的修为，你立刻就能突破。', opts: [['吸', 'bad', '你被自己的贪念反噬了。'], ['绝不', 'good', '护法道友的身影在幻境中对你点了点头。'], ['只吸一点点', 'bad', '“一点点”从来都不是一点点。']] },
-    { q: '幻境里，拉拉肥叼着你的储物袋往悬崖边跑。', opts: [['追上去', 'mid', '跑到一半你反应过来：拉拉肥今天明明在睡觉。'], ['这是幻象，不理它', 'good', '“拉拉肥”回头看了你一眼，失望地消失了。'], ['大喊“拉拉肥别跑！”', 'bad', '一出声，心神就乱了。']] },
-    { q: '时间仿佛静止了。你可以永远停在这一刻，再也不用修炼、不用渡劫。', opts: [['留下来', 'bad', '静止的时间开始一点点吞噬你。'], ['继续前行', 'good', '钟声响起，时间重新流动。'], ['再待一会儿', 'mid', '你恋恋不舍地迈出了脚步。']] },
-    { q: '心魔变成另一个你，问：“如果再来一次，你还会选择修仙吗？”', opts: [['会', 'good', '另一个你笑了笑，与你合为一体。'], ['不会', 'bad', '另一个你接过了你的身体。'], ['不知道', 'mid', '另一个你叹了口气，没有再逼问。']] },
-    { q: '面前有两扇门：一扇通往无上力量，一扇通往平凡安宁。', opts: [['推开力量之门', 'mid', '门后是更多的门。'], ['推开安宁之门', 'mid', '门后是一片熟悉的院子。'], ['两扇都不推，原地打坐', 'good', '两扇门同时消失了——原来门本就是心魔造的。']] },
-    { q: '心魔掏出你小时候写的日记，开始大声朗读。', opts: [['冲上去抢回来', 'bad', '你越着急，它念得越大声。'], ['跟着一起念', 'good', '念着念着你笑了，心魔反而念不下去了。'], ['捂住耳朵', 'mid', '声音小了，但没有完全消失。']] },
-    { q: '幻境中妖兽正围攻一座凡人村庄，而突破的时机稍纵即逝。', opts: [['先救人', 'good', '村民的感激化作一道暖流护住了你的心脉。'], ['先突破', 'bad', '你突破了——然后发现自己站在一片废墟里。'], ['边突破边救人', 'mid', '手忙脚乱，好在没酿成大错。']] },
-    { q: '一位白发老者递来一枚丹药：“吃了它，不用渡劫也能成功。”', opts: [['吃下去', 'bad', '丹药在嘴里化成了一团黑雾。'], ['婉言谢绝', 'good', '老者抚须大笑，化作清风而去。'], ['先收起来再说', 'mid', '丹药在怀里越来越烫，你最终还是把它扔了。']] },
-  ];
   const HEART_CD = 30 * 60000;
+  // ---- 心魔·问心：和心魔斗道心（三毒：贪、嗔、痴；以舍破贪、以忍破嗔、以悟破痴） ----
+  // 心魔会用你真实的经历来扰乱你：你的灵石、道侣、仙宠、被打劫和炸炉的次数、群里比你强的人……
+  const HEART_KEYS = ['贪', '嗔', '痴'];
+  const HEART_ANS = ['舍', '忍', '悟']; // .试炼 1 / 2 / 3
+  // [对贪, 对嗔, 对痴] 的效果：2 = 正中要害，1 = 擦边，0 = 被趁虚而入
+  const HEART_HIT = { 贪: [2, 0, 1], 嗔: [1, 2, 0], 痴: [0, 1, 2] };
+  // 心魔伪装时露出的破绽（真正的毒）
+  const HEART_TELL = {
+    贪: ['它说话时，指尖一直闪着灵石的光。', '它的袖口里叮叮当当，全是宝物碰撞的声音。'],
+    嗔: ['它的眼底烧着一团压不住的火。', '它说完这句，周围的空气烫了一下。'],
+    痴: ['它的声音忽然温柔得让人想哭。', '它看你的眼神，像在看一个回不去的从前。'],
+  };
+  function heartCtx(d) {
+    const c = { stones: d.stones, robbed: stOf(d, 'robbed'), boom: stOf(d, 'boom'), zouhuo: cntOf(d, 'zouhuo') };
+    const p = activePet(d);
+    c.pet = p ? p.name : '';
+    c.partner = d.partner && d.partner.uid ? loadUser(d.partner.uid).name : '';
+    const bonds = Object.keys(d.bonds || {}).filter((u) => d.bonds[u] > 0).sort((a, b) => d.bonds[b] - d.bonds[a]);
+    c.friend = bonds.length ? loadUser(bonds[0]).name : '';
+    c.rival = '';
+    c.rich = '';
+    if (d.lastGid) {
+      const others = loadGroup(d.lastGid).members.filter((u) => u !== d._uid).slice(0, 30).map((u) => loadUser(u)).filter((x) => x.joined);
+      const up = others.filter((x) => x.realm > d.realm || (x.realm === d.realm && x.stage > d.stage)).sort((a, b) => a.realm - b.realm)[0];
+      if (up) c.rival = up.name;
+      const rich = others.filter((x) => x.stones > d.stones).sort((a, b) => b.stones - a.stones)[0];
+      if (rich) c.rich = rich.name;
+    }
+    c.next = REALMS[Math.min(MAX_REALM, d.realm + 1)];
+    return c;
+  }
+  // 每条：[毒, 生成函数]；函数返回 '' 表示这条不适用
+  const HEART_SCENES = [
+    ['贪', (c) => `心魔推出一座灵石山：“才 ${c.stones} 灵石，也好意思修仙？点个头，这些全是你的。”`],
+    ['贪', (c) => (c.rich ? `心魔把 ${c.rich} 的储物袋丢到你脚边：“TA 睡着了，没人看见。”` : '')],
+    ['贪', () => '心魔捧出一整炉破境丹：“吃下去，什么试炼都不用过了。”'],
+    ['贪', () => '半空中悬着一柄从没见过的仙剑，剑柄正对着你的手。'],
+    ['贪', () => '心魔在你耳边报数：灵石、仙玉、宝物……数字越报越大，你的心跳越来越快。'],
+    ['贪', (c) => `“${c.next}算什么？跟我走，直接给你道祖的修为。”`],
+    ['嗔', (c) => (c.robbed ? `心魔一遍遍重放你被打劫的画面——一共 ${c.robbed} 次，每次都笑得更大声。` : '')],
+    ['嗔', (c) => (c.boom ? `心魔翻出你炸炉 ${c.boom} 次的记录，一条一条念出来，念完还鼓掌。` : '')],
+    ['嗔', (c) => (c.rival ? `心魔变成 ${c.rival} 的样子，居高临下：“就你？也配和我同修？”` : '')],
+    ['嗔', (c) => (c.zouhuo ? `你走火入魔的那 ${c.zouhuo} 次，被心魔剪成了一部鬼畜视频，循环播放。` : '')],
+    ['嗔', () => '幻境里，有人当众撕了你的道号牌，还往上面踩了两脚。'],
+    ['嗔', () => '幻境里有人偷光了你的灵田，临走还把看门狗喂饱了。'],
+    ['痴', (c) => (c.partner ? `心魔变成 ${c.partner}，拉着你的袖子：“别去突破了好不好？你走了我怎么办。”` : '')],
+    ['痴', (c) => (c.pet ? `${c.pet} 在幻境里慢慢走远，回头看了你一眼，又继续走了。` : '')],
+    ['痴', (c) => (c.friend ? `${c.friend} 在幻境里向你挥手告别，说要去很远很远的地方。` : '')],
+    ['痴', () => '时间静止了。你可以永远停在这一刻，再也不用修炼、不用渡劫。'],
+    ['痴', (c) => `你看见了${c.next}的自己——满头白发，身边一个人都没有。`],
+    ['痴', () => '心魔变成另一个你，轻声问：“修了这么久，你还记得为什么要修仙吗？”'],
+  ];
+  function heartHp(realm, need) {
+    return need <= 2 ? 100 : realm >= 10 ? 175 : 140;
+  }
+  function heartDecoy(realm) {
+    return realm >= 10 ? 0.3 : realm >= 6 ? 0.15 : 0;
+  }
+  function heartRound(d, H) {
+    const c = heartCtx(d);
+    const pool = HEART_SCENES.map((s) => [s[0], s[1](c)]).filter((s) => s[1]);
+    const s = pick(pool);
+    let type = s[0];
+    let text = s[1];
+    if (Math.random() < heartDecoy(d.realm)) {
+      type = pick(HEART_KEYS.filter((k) => k !== s[0]));
+      text += pick(HEART_TELL[type]);
+    }
+    H.cur = { type: type };
+    return [`😈 第 ${H.round} 回合　你的道心 ${bar(H.hp, H.max)} ${H.hp}　心魔 ${bar(H.dhp, H.dmax)} ${H.dhp}`, text, '1. 舍　2. 忍　3. 悟　（发送 .试炼 1 / 2 / 3）'];
+  }
+  function heartStart(d, tr, need) {
+    const guards = Math.min(3, validGuards(d).length);
+    const max = 100 + guards * 10 + (d.partner ? 10 : 0);
+    const dmax = heartHp(d.realm, need);
+    tr.heart = { v: 2, hp: max, max: max, dhp: dmax, dmax: dmax, round: 1, cur: null };
+    const lines = [`🌀 ${d.name} 闭上眼睛，沉入识海深处……心魔现身了。`, '三毒：贪、嗔、痴。以「舍」破贪，以「忍」破嗔，以「悟」破痴——看清它用的是哪一毒，再出手。'];
+    if (guards || d.partner) lines.push(`（${guards ? `${guards} 位护法道友` : ''}${guards && d.partner ? '和' : ''}${d.partner ? '道侣' : ''}的身影守在识海边上，道心 +${max - 100}）`);
+    if (heartDecoy(d.realm)) lines.push('⚠️ 这一劫的心魔会伪装：注意它露出的破绽。');
+    return lines.concat(heartRound(d, tr.heart));
+  }
+  // 作答，返回 { lines, done: 'win' | 'lose' | '' }
+  function heartAnswer(d, tr, k) {
+    const H = tr.heart;
+    const type = H.cur.type;
+    const eff = HEART_HIT[type][k];
+    const lines = [];
+    if (eff === 2) {
+      let dmg = randInt(30, 40);
+      if (Math.random() < 0.15) {
+        dmg = Math.round(dmg * 1.5);
+        lines.push(`💡 一念通达！你看穿了这是「${type}」，以「${HEART_ANS[k]}」破之——心魔惨叫一声。心魔 -${dmg}`);
+      } else lines.push(`✨ 是「${type}」。你以「${HEART_ANS[k]}」应之，幻象应声碎裂。心魔 -${dmg}`);
+      H.dhp -= dmg;
+    } else if (eff === 1) {
+      H.dhp -= 12;
+      H.hp -= 12;
+      lines.push(`🌫️ 你以「${HEART_ANS[k]}」应对，勉强稳住——可它用的其实是「${type}」。心魔 -12，道心 -12`);
+    } else {
+      const dmg = randInt(25, 35);
+      H.hp -= dmg;
+      lines.push(`💢 错了！它用的是「${type}」，你却用「${HEART_ANS[k]}」去应，心魔趁虚而入。道心 -${dmg}`);
+    }
+    H.dhp = Math.max(0, H.dhp);
+    H.hp = Math.max(0, H.hp);
+    if (H.dhp <= 0) return { lines: lines, done: 'win' };
+    if (H.hp <= 0) return { lines: lines, done: 'lose' };
+    H.round++;
+    return { lines: lines.concat([''], heartRound(d, H)), done: '' };
+  }
+
 
   function trialOf(d) {
     if (!d.joined || d.realm >= MAX_REALM || !TRIALS[d.realm]) return null;
@@ -6880,7 +7010,7 @@
   function reqText(d, tr, r) {
     const mark = reqDone(d, tr, r) ? '✅' : '⬜';
     if (r.type === 'items') return `${mark} 备齐材料：${Object.keys(r.items).map((k) => `${k} ${itemCount(d, k)}/${r.items[k]}`).join('、')}（突破成功时扣除）`;
-    if (r.type === 'heart') return `${mark} 心魔试炼：3 关里过 ${r.need} 关${tr.heartOk ? '' : '（发送 .试炼 心魔 开始）'}`;
+    if (r.type === 'heart') return `${mark} 心魔试炼：击溃心魔（${heartHp(d.realm, r.need)} 点）${tr.heartOk ? '' : '（发送 .试炼 心魔 开始）'}`;
     if (r.type === 'boss') return `${mark} 通关【${r.dg}】一次（到达本境界后）`;
     if (r.type === 'task') return `${mark} ${r.name} ${Math.min(tr.prog[r.ev] || 0, r.n)}/${r.n}`;
     if (r.type === 'guard') return `${mark} 突破时至少 ${r.n} 位道友护法（现在 ${validGuards(d).length} 位）`;
@@ -6923,12 +7053,6 @@
     });
     return out.join('\n');
   }
-  function heartQuestion(tr) {
-    const q = tr.heart.qs[tr.heart.k];
-    const D = DILEMMAS[q.i];
-    return [`😈 心魔试炼 第 ${tr.heart.k + 1}/3 关`, D.q].concat(q.perm.map((p, j) => `${j + 1}. ${D.opts[p][0]}`), ['发送 .试炼 1 / 2 / 3 作答']);
-  }
-
   defCmd(['试炼', '境界试炼'], '每次大境界突破前都要先通过一道境界试炼（材料、心魔、首领、红尘任务、护阵……）。\n.试炼 —— 查看当前试炼\n.试炼 心魔 —— 开始心魔试炼\n.试炼 1/2/3 —— 心魔试炼中作答', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
@@ -6942,35 +7066,31 @@
       if (!heartReq) return `这一关「${T.name}」没有心魔试炼。发送 .试炼 查看要求。`;
       if (tr.heartOk) return '你已经战胜过这一劫的心魔了。';
       if (tr.cd > now()) return `心魔的余威还没散去，${fmtDur(tr.cd - now())}后再来吧。`;
-      const qs = pickN(DILEMMAS.map((x, i) => i), 3).map((i) => ({ i: i, perm: pickN([0, 1, 2], 3) }));
-      tr.heart = { qs: qs, k: 0, ok: 0, need: heartReq.need };
+      if (tr.heart && tr.heart.v === 2) return ['你正在和心魔对峙呢！'].concat(heartRound(me, tr.heart));
+      const lines = heartStart(me, tr, heartReq.need);
       saveUser(P.uid, me);
-      return [`🌀 ${me.name} 闭上眼睛，沉入识海深处……心魔现身了。`].concat(heartQuestion(tr));
+      return lines;
     }
+    if (tr.heart && tr.heart.v !== 2) tr.heart = null; // 旧版的心魔进度作废，重新开始
     if (/^[123]$/.test(a)) {
       if (!tr.heart) return heartReq && !tr.heartOk ? '先发送 .试炼 心魔 开始心魔试炼。' : '现在没有在进行心魔试炼。';
-      const q = tr.heart.qs[tr.heart.k];
-      const opt = DILEMMAS[q.i].opts[q.perm[parseInt(a, 10) - 1]];
-      const pass = opt[1] === 'good' || (opt[1] === 'mid' && Math.random() < 0.5);
-      if (pass) tr.heart.ok++;
-      const lines = [`${pass ? '✨' : '💢'} ${opt[2]}${pass ? '（守住了）' : '（心魔得逞了）'}`];
-      tr.heart.k++;
-      if (tr.heart.k < 3) {
-        saveUser(P.uid, me);
-        return lines.concat([''], heartQuestion(tr));
-      }
-      const ok = tr.heart.ok;
-      const need = tr.heart.need;
-      tr.heart = null;
-      if (ok >= need) {
+      const res = heartAnswer(me, tr, parseInt(a, 10) - 1);
+      const lines = res.lines;
+      if (res.done === 'win') {
+        const rounds = tr.heart.round;
+        tr.heart = null;
         tr.heartOk = true;
         cnt(me, 'heart');
-        lines.push(`🌅 ${me.name} 睁开双眼，眸中一片清明——战胜了心魔！（${ok}/3）`);
-        if (!T.reqs.filter((r) => !reqDone(me, tr, r)).length) lines.push(`🔱 试炼「${T.name}」全部完成！修为圆满后就可以 .突破 了。`);
-      } else {
+        const r = applyReward(me, { exp: rounds <= 4 ? 4 : 2 });
+        lines.push(`🌅 心魔发出一声不甘的嘶吼，碎成了漫天光点。${me.name} 睁开双眼，眸中一片清明——战胜了心魔！（${rounds} 回合）`);
+        lines.push(rewardText(r) + (rounds <= 4 ? '　（速战速决，道心更稳）' : ''));
+        if (!T.reqs.filter((r2) => !reqDone(me, tr, r2)).length) lines.push(`🔱 试炼「${T.name}」全部完成！修为圆满后就可以 .突破 了。`);
+      } else if (res.done === 'lose') {
+        tr.heart = null;
         injure(me, 60);
         tr.cd = now() + HEART_CD;
-        lines.push(`💔 心魔反噬！${me.name} 喷出一口血（只守住了 ${ok}/3，需要 ${need}）。受伤 1 小时，30 分钟后才能再战心魔。`);
+        lines.push(`💔 道心失守！心魔大笑着钻回识海深处，${me.name} 喷出一口血。受伤 1 小时，30 分钟后才能再战心魔。`);
+        lines.push('（提示：贪是想要、嗔是生气、痴是放不下。找人 .护法 你，道心会更厚）');
       }
       saveUser(P.uid, me);
       return lines;
@@ -7926,6 +8046,8 @@
               '· 洗髓丹的丹方已失传，只能从珍宝阁、宗门宝库、高阶副本获得',
               '· 道具：避雷符（雷劫自动使用）、替身傀儡（挡一次打劫，或挡一次境界跌落）',
               '· 灵草和常用丹药能在 .坊市 买；炼器材料只能刷副本。所有东西都能 .出售',
+              `· 坊市收购有限：每种东西每天前 ${SELL_FULL} 个原价，${SELL_FULL + 1}～${SELL_HALF} 个五折，再多只给一折（卖给群友的 .集市 不受影响）`,
+              `· 回元丹、灵米每天最多帮你补 ${STAMINA_ITEM_DAILY} 点体力，之后只能等体力自己回`,
             ]),
       },
       斗法: {
@@ -8105,7 +8227,7 @@
                     q.type === 'items'
                       ? '材料 ' + Object.keys(q.items).map((k) => `${k}×${q.items[k]}`).join('、')
                       : q.type === 'heart'
-                        ? `心魔试炼（3 关过 ${q.need}）`
+                        ? `心魔试炼（击溃 ${heartHp(+r, q.need)} 点心魔）`
                         : q.type === 'boss'
                           ? `通关【${q.dg}】`
                           : q.type === 'task'
@@ -8116,7 +8238,7 @@
                 return `· ${REALMS[r]}→${REALMS[+r + 1]}「${T.name}」：${what}`;
               }),
             )
-            .concat(['· 心魔试炼：3 道两难选择，坚守道心才算过关；失败会受伤，30 分钟后才能再战', '· 首领类：到达该境界之后再通关一次（扫荡也算）；材料在突破成功时才扣']),
+            .concat(['· 心魔试炼：心魔会拿你的真实经历（灵石、道侣、仙宠、被打劫、炸炉……）来扰乱你。看出它用的是贪、嗔还是痴，分别用 .试炼 1 舍 / 2 忍 / 3 悟 破解；猜对重创心魔，猜错掉道心。高境界的心魔会伪装，要找破绽。护法道友和道侣会让你道心更厚。失败受伤，30 分钟后再战', '· 首领类：到达该境界之后再通关一次（扫荡也算）；材料在突破成功时才扣']),
       },
       成就: {
         brief: '成就、隐藏成就、称号',
@@ -8195,7 +8317,7 @@
         '🧘 修炼',
         `.打坐 —— 修炼一次（冷却 ${cfg.cdMed} 分钟，偶尔顿悟）`,
         `.闭关 / .出关 —— 挂机修炼，最多累计 ${cfg.retreatMax} 小时`,
-        '.试炼 —— 每次大境界突破前要过的境界试炼（材料/心魔/首领/护阵…）',
+        '.试炼 —— 每次大境界突破前要过的境界试炼（材料/心魔/首领/护阵…）；心魔里用 .试炼 1舍 2忍 3悟 斗法',
         '.突破 —— 大圆满且过了试炼后冲击下一境界，金丹起要渡雷劫',
         '.护法 @某人 —— 帮群友护法，提高突破成功率',
         '.转世 —— 飞升成仙后可以转世重修（也可以继续在仙界修到道祖）',
