@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.1.0
+// @version      1.2.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -356,6 +356,10 @@
     seal.ext.registerBoolConfig(ext, 'ambient', true, '群聊时偶尔冒出胎动、孩子的小动静', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientChance', 30, '每条群消息触发小动静的概率，千分比（30 = 3%）', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientCdMin', 120, '同一个人两次小动静至少间隔多少分钟', '群聊小动静');
+    seal.ext.registerBoolConfig(ext, 'sabotage', true, '开启 .陷害（群友互相使坏，胎象归零会流产）', '陷害与保护');
+    seal.ext.registerIntConfig(ext, 'sabotageDaily', 1, '每人每天能 .陷害 几次', '陷害与保护');
+    seal.ext.registerIntConfig(ext, 'sabotageRate', 45, '陷害的基础成功率（%），宝宝体质+幸运越高越难得手', '陷害与保护');
+    seal.ext.registerIntConfig(ext, 'protectHours', 8, '另一位家长 .保护 一次能护住多少小时', '陷害与保护');
   }
 
   function cfgInt(key, fb) {
@@ -389,6 +393,10 @@
       ambient: cfgBool('ambient', true),
       ambientChance: clamp(cfgInt('ambientChance', 30), 0, 1000),
       ambientCdMin: Math.max(1, cfgInt('ambientCdMin', 120)),
+      sabotage: cfgBool('sabotage', true),
+      sabotageDaily: Math.max(1, cfgInt('sabotageDaily', 1)),
+      sabotageRate: clamp(cfgInt('sabotageRate', 45), 0, 100),
+      protectHours: Math.max(1, cfgInt('protectHours', 8)),
     };
   }
 
@@ -414,6 +422,8 @@
       if (!Array.isArray(p.god)) p.god = [];
       if (!Array.isArray(p.sexes) || !p.sexes.length) p.sexes = ['女'];
       p.n = p.sexes.length;
+      if (typeof p.hp !== 'number') p.hp = 100; // 胎象（稳定度），归零 = 流产
+      if (!p.shield) p.shield = 0; // 另一位家长保护到什么时候
     }
     return d;
   }
@@ -559,6 +569,10 @@
     if (p && now() >= p.due) return '足月';
     return w <= 12 ? '孕早期' : w <= 27 ? '孕中期' : '孕晚期';
   }
+  function hpText(hp) {
+    const label = hp >= 80 ? '稳' : hp >= 50 ? '有点不稳' : hp >= 25 ? '很不稳' : '岌岌可危';
+    return `${label} ${hp}/100`;
+  }
   function sizeOf(w) {
     for (let i = 0; i < SIZES.length; i++) if (w <= SIZES[i][0]) return SIZES[i][1];
     return SIZES[SIZES.length - 1][1];
@@ -593,6 +607,8 @@
       rubN: 0,
       god: [],
       egg: Math.random() < 0.01,
+      hp: 100,
+      shield: 0,
     };
     d.inv = null;
     return d.preg;
@@ -613,6 +629,7 @@
     } else if (p.cause) out.push(`✨ 怀上的原因：${p.cause}`);
     out.push(`🍼 宝宝：${statLine(p.st)}`);
     out.push(p.seen ? `🩻 B超：${sexLabel(p.sexes)}` : '🩻 性别：还看不出来（孕 20 周后安胎会做B超）');
+    out.push(`🫀 胎象：${hpText(p.hp)}` + (p.shield > t ? `｜🛡️ ${p.partnerName || '另一位家长'} 守护中（还剩 ${fmtDur(p.shield - t)}）` : ''));
     if (p.rubN) out.push(`🤲 被摸过 ${p.rubN} 次肚子` + (p.god.length ? `｜干亲：${p.god.map((g) => g.name).join('、')}` : ''));
     if (viewerUid === ownerUid) {
       const used = p.careDay === today() ? p.careN : 0;
@@ -727,7 +744,9 @@
       '.生 —— 到了预产期就生！',
       '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大',
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝）',
+      `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
+      '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -921,6 +940,8 @@
     { key: 'god', title: '🎀 干亲榜', unit: '个干儿女', short: '个', alias: ['干亲', '干妈', '干爹'] },
     { key: 'rub', title: '🤲 摸肚子榜', unit: '次', short: '次', alias: ['摸肚子', '摸', '摸摸'] },
     { key: 'star', title: '🌟 最强宝宝榜', unit: '', short: '分', alias: ['宝宝', '最强', '最强宝宝', '属性'] },
+    { key: 'evil', title: '😈 阴谋榜', unit: '次陷害得手', short: '次', alias: ['阴谋', '陷害', '坏人', '反派'] },
+    { key: 'guard', title: '🛡️ 守护榜', unit: '次挡下陷害', short: '次', alias: ['守护', '保护', '护妻'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -954,12 +975,14 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
       if (d.kids.length) rows.kids.push({ uid: u, name: nameOf(u), v: d.kids.length });
       if (d.rubGiven) rows.rub.push({ uid: u, name: nameOf(u), v: d.rubGiven });
+      if (d.evilWin) rows.evil.push({ uid: u, name: nameOf(u), v: d.evilWin });
+      if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
     });
     Object.keys(god).forEach((u) => rows.god.push({ uid: u, name: (users[u] && users[u].name) || godName[u] || '某人', v: god[u] }));
     kidList.forEach((k) => {
@@ -1020,11 +1043,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1072,6 +1095,11 @@
       p.hint = true;
       out.push('🩻 产检时医生盯着屏幕看了很久，嘀咕了一句：“咦，这里好像还有一个……？”');
     }
+    if (p.hp < 100) {
+      const heal = Math.min(100 - p.hp, 15);
+      p.hp += heal;
+      out.push(`🫀 胎象更稳了：+${heal}（${hpText(p.hp)}）`);
+    }
     p.careN++;
     p.careLast = t;
     p.cares = (p.cares || 0) + 1;
@@ -1108,6 +1136,11 @@
         out.push('💞 ' + pick(PARTNER_RUB));
         add(gains, 'luck', ri(3, 6));
         STAT_KEYS.forEach((k) => add(gains, k, 1));
+        if (p.hp < 100) {
+          const heal = Math.min(100 - p.hp, 10);
+          p.hp += heal;
+          out.push(`🫀 有TA在，胎象稳了一些：+${heal}`);
+        }
       } else if (self) add(gains, 'luck', 1);
       else add(gains, 'luck', ri(2, 4));
       if (!self && !isPartner && p.god.length < 3 && !p.god.some((g) => g.uid === uid)) {
@@ -1120,6 +1153,148 @@
       saveUser(T.uid, T.d);
       if (!self) saveUser(uid, d);
       return out;
+    },
+    { delegate: true }
+  );
+
+  // ======================= .陷害 / .保护 =======================
+  // 卡通式使坏，不写血腥内容。得手会扣胎象（hp），归零才流产；
+  // 孩子的另一位家长 .保护 期间，所有陷害都会被挡下。
+  const TRICKS = [
+    { text: '把{target}的热牛奶偷偷换成冰美式', dmg: [20, 35] },
+    { text: '半夜在{target}门口循环播放恐怖片音效', dmg: [25, 40] },
+    { text: '把{target}的拖鞋换成溜冰鞋', dmg: [30, 45] },
+    { text: '往{target}的酸梅罐里掺了一把芥末', dmg: [20, 35] },
+    { text: '冒充产检医生给{target}打电话：“您的宝宝……其实是个西瓜。”', dmg: [20, 30] },
+    { text: '在群里连发三十个恐怖表情包吓{target}', dmg: [15, 30] },
+    { text: '把{target}的孕妇枕偷偷换成一块砖', dmg: [25, 40] },
+    { text: '给{target}讲一个冷到结冰的笑话', dmg: [15, 25] },
+  ];
+  const TRICK_FAIL = [
+    '{target}一眼就识破了：“就这？”',
+    '{target}正好在打瞌睡，完全没注意到。',
+    '宝宝隔着肚皮踹了一脚，把{me}吓得手一抖，计划泡汤。',
+    '{me}自己先笑出了声，当场暴露。',
+  ];
+  const GUARD_LINES = [
+    '{guard}一个箭步冲过来，把{me}拦在了三米之外：“离TA远点。”',
+    '{guard}早就守在门口，冷冷地看着{me}：“你想干什么？”',
+    '{guard}截下了{me}的“好意”，转手扔进了垃圾桶。',
+  ];
+
+  defCmd(
+    ['陷害', '使坏'],
+    '陷害怀孕的群友：.陷害 @某人（每天有次数）。得手会让TA动胎气，胎象归零就会流产；孩子的另一位家长 .保护 期间会被全部挡下。',
+    (ctx, msg, cmdArgs) => {
+      const cfg = getCfg();
+      if (!cfg.sabotage) return '陷害功能被骰主关掉了。';
+      const { uid, d } = getMe(ctx, msg);
+      const tgt = firstTarget(ctx, cmdArgs);
+      if (!tgt) return '要陷害谁？.陷害 @某人（对方得是怀孕的人）';
+      if (tgt.userId === uid) return '对自己下手？……不想继续的话发 .怀孕 梦醒 确认。';
+      const T = targetData(tgt);
+      const p = T.d.preg;
+      if (!p) return `${T.name} 没有怀孕，没什么好陷害的。`;
+      if (p.partner === uid) return '那可是你自己的孩子！要做的是 .保护 才对。';
+      const t = now();
+      if (t >= p.due) return `${T.name} 已经足月了，宝宝稳稳的，陷害不了了。`;
+      const day = today();
+      if (d.sabDay !== day) {
+        d.sabDay = day;
+        d.sabN = 0;
+      }
+      if (d.sabN >= cfg.sabotageDaily) return `你今天已经使过 ${cfg.sabotageDaily} 次坏了，收收心吧。`;
+      d.sabN++;
+      const trick = pick(TRICKS);
+      const vars = { me: d.name, target: T.name };
+      const out = [`😈 ${d.name} 盯上了 ${T.name}……`];
+
+      // 另一位家长守着：全部挡下
+      if (p.shield > t && p.partner) {
+        const gd = loadUser(p.partner);
+        const gname = gd.name || p.partnerName || '另一位家长';
+        out.push(`正准备${fill(trick.text, vars)}——`);
+        out.push(fill(pick(GUARD_LINES), { me: d.name, guard: gname }));
+        out.push(`🛡️ 陷害被 ${gname} 挡下了！${T.name} 毫发无伤。`);
+        gd.guardN = (gd.guardN || 0) + 1;
+        d.caught = (d.caught || 0) + 1;
+        saveUser(p.partner, gd);
+        saveUser(uid, d);
+        return out;
+      }
+
+      const chance = clamp(Math.round(cfg.sabotageRate - (p.st.body + p.st.luck - 60) / 5), 5, 85);
+      out.push(`${d.name} ${fill(trick.text, vars)}……`);
+      if (Math.random() * 100 >= chance) {
+        out.push(fill(pick(TRICK_FAIL), vars));
+        out.push(`陷害失败，${T.name} 安然无恙。（这次的成功率是 ${chance}%）`);
+        saveUser(uid, d);
+        return out;
+      }
+
+      const dmg = ri(trick.dmg[0], trick.dmg[1]);
+      p.hp = Math.max(0, p.hp - dmg);
+      d.evilWin = (d.evilWin || 0) + 1;
+      if (p.hp > 0) {
+        p.st.body = clamp(p.st.body - ri(1, 3), 1, STAT_CAP);
+        out.push(`${T.name} 动了胎气！胎象 -${dmg}（${hpText(p.hp)}）`);
+        out.push(`👉 ${T.name} 快 .安胎 稳住胎象` + (p.partner ? `；${p.partnerName || 'TA的另一位家长'} 可以 .保护 @${T.name}` : ''));
+        saveUser(T.uid, T.d);
+        saveUser(uid, d);
+        return out;
+      }
+
+      // 胎象归零：流产
+      out.push(`${T.name} 动了胎气，被送进了医院……`);
+      out.push('医生沉默了很久，轻轻摇了摇头。');
+      out.push(`💔 ${T.name} 的宝宝没能留住。（${d.name} 的阴谋得逞了）`);
+      if (p.partner) {
+        const pd = loadUser(p.partner);
+        pd.waiting = pd.waiting.filter((x) => x.uid !== T.uid);
+        saveUser(p.partner, pd);
+        out.push(`${pd.name || p.partnerName} 赶到时已经晚了一步……`);
+      }
+      T.d.preg = null;
+      T.d.losses = (T.d.losses || 0) + 1;
+      T.d.rest = t + cfg.restHours * HOUR;
+      if (cfg.restHours > 0) out.push(`🛏️ ${T.name} 需要休养 ${fmtDur(cfg.restHours * HOUR)}才能再怀。`);
+      saveUser(T.uid, T.d);
+      saveUser(uid, d);
+      return out;
+    },
+    { delegate: true }
+  );
+
+  defCmd(
+    ['保护', '守护'],
+    '孩子的另一位家长守护孕妇：.保护 [@某人]，期间所有 .陷害 都会被你挡下。',
+    (ctx, msg, cmdArgs) => {
+      const cfg = getCfg();
+      const { uid, d } = getMe(ctx, msg);
+      const tgt = firstTarget(ctx, cmdArgs);
+      let T = null;
+      if (tgt && tgt.userId !== uid) T = targetData(tgt);
+      else {
+        const mine = d.waiting
+          .map((w) => ({ uid: w.uid, d: loadUser(w.uid), name: w.name }))
+          .filter((x) => x.d.preg && x.d.preg.partner === uid);
+        if (!mine.length) return '你现在没有需要保护的人。（只有孩子的另一位家长能 .保护 怀孕的那位）';
+        if (mine.length > 1) return '有好几个人怀着你的孩子，要保护谁？.保护 @某人';
+        T = { uid: mine[0].uid, d: mine[0].d, name: mine[0].d.name || mine[0].name || '对方' };
+      }
+      const p = T.d.preg;
+      if (!p) return `${T.name} 没有怀孕。`;
+      if (p.partner !== uid) return `只有孩子的另一位家长才能保护 ${T.name}。`;
+      const t = now();
+      if (p.shield > t) return `你已经守在 ${T.name} 身边了，还剩 ${fmtDur(p.shield - t)}。`;
+      p.shield = t + cfg.protectHours * HOUR;
+      p.partnerName = d.name;
+      saveUser(T.uid, T.d);
+      saveUser(uid, d);
+      return [
+        `🛡️ ${d.name} 守在了 ${T.name} 身边。`,
+        `接下来 ${fmtDur(cfg.protectHours * HOUR)}内，谁来使坏都会被挡下。（${T.name} 现在胎象：${hpText(p.hp)}）`,
+      ];
     },
     { delegate: true }
   );
