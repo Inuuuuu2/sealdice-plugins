@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.15.0';
+  const VERSION = '2.16.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -4264,6 +4264,16 @@
   function savePersonas(M) {
     ext.storageSet('galpersona', JSON.stringify(M));
   }
+  function loadPersonaDraft() {
+    try {
+      return JSON.parse(ext.storageGet('galpersona_draft') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function savePersonaDraft(D) {
+    ext.storageSet('galpersona_draft', JSON.stringify(D));
+  }
   function personaBase(c) {
     return `${c.tag}。${c.intro}`;
   }
@@ -4318,11 +4328,11 @@
     if (!A || A.day !== todayStr()) A = { day: todayStr(), n: 0 };
     return A;
   }
-  function aiCall(conf, messages) {
+  function aiCall(conf, messages, maxTokens, temp) {
     return fetch(conf.base + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + conf.key },
-      body: JSON.stringify({ model: conf.model, messages: messages, max_tokens: 200, temperature: 0.85 }),
+      body: JSON.stringify({ model: conf.model, messages: messages, max_tokens: maxTokens || 200, temperature: temp === undefined ? 0.85 : temp }),
     })
       .then((resp) => resp.text())
       .then((text) => {
@@ -4391,6 +4401,47 @@
       });
     return '';
   }
+  // ---- 用聊天记录让 AI 总结人设（骰主专用） ----
+  const MAT_MAX = 15000; // 每个角色最多攒多少字素材
+  const MAT_SEND = 12000; // 一次最多发给 AI 多少字（取最新的）
+  function loadMat() {
+    try {
+      return JSON.parse(ext.storageGet('galmat') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveMat(M) {
+    ext.storageSet('galmat', JSON.stringify(M));
+  }
+  // 发给 AI 之前去掉 QQ 号、邮箱、手机号这类东西
+  function scrubLog(t) {
+    return String(t)
+      .replace(/[(（<]\s*\d{5,12}\s*[)）>]/g, '')
+      .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[邮箱]')
+      .replace(/(^|\D)1[3-9]\d{9}(?!\d)/g, '$1[手机号]')
+      .replace(/(^|\D)\d{5,12}(?!\d)/g, '$1');
+  }
+  function learnPrompt(c, who) {
+    return [
+      `你是一个擅长分析说话风格的写手。用户会给你一段 QQ 群聊天记录（记录里的人已经同意用于这个用途）。`,
+      `请只分析其中「${who}」这个人的发言，为一个群内恋爱小游戏里的角色「${c.key}」写一份角色扮演用的人设，让另一个 AI 读完就能模仿 TA 说话。`,
+      '',
+      '要求：',
+      '1. 中文，600 字以内，直接输出人设正文，不要开场白。',
+      '2. 按这几块写，每块几条短句：',
+      '   【性格】3～5 条',
+      '   【说话风格】句子长短、语气词、标点和表情包/颜文字习惯、口头禅、常玩的梗',
+      '   【常聊的话题和喜好】',
+      '   【对别人的态度】',
+      '   【绝对不会说/不会做的事】',
+      '3. 最后写 5 句最能代表 TA 风格的话，每句单独一行，以「例：」开头（可以是原话，也可以照着风格仿写）。',
+      '4. 不要写真实姓名、QQ 号、手机号、住址、学校、公司等隐私；不要写记录里其他人的隐私。',
+      '5. 不写色情内容；脏话可以保留原本的程度，但不要更过分。',
+      '6. 只根据记录总结，记录里看不出来的不要编。如果记录里几乎没有这个人的发言，就直接说「记录里找不到足够的发言」。',
+    ].join('\n');
+  }
+
   // 参数里第 n 个之后的原文（保留换行和空格）
   function restAfter(cmdArgs, n) {
     const raw = typeof cmdArgs.rawArgs === 'string' ? cmdArgs.rawArgs : '';
@@ -4402,7 +4453,7 @@
     return cmdArgs.args.slice(n).join(' ').trim();
   }
 
-  defCmd(['攻略', '恋爱', 'gal', 'galgame'], `心动攻略：和九位角色约会、送礼、解锁个人剧情，好感够了就去告白，最后迎来专属结局。\n.攻略 —— 我的攻略进度\n.攻略 性别 男/女/保密 —— 选择自己的性别（影响称呼）\n.攻略 角色名 —— 查看人设和进度（${GAL_CHARS.map((c) => c.key).join('、')}）\n.攻略 约会 角色 —— 每天 ${GAL_DATES} 次，遇到场景后用 .攻略 1/2/3 回应（.攻略 电影票 可以多约）\n.攻略 聊天 角色 —— 随时找 TA 说话，每 3 分钟一次，不限次数\n.攻略 聊天 角色 想说的话 —— AI 按人设回你（骰主在 WebUI 开启后可用）\n.攻略 人设 角色 —— 查看 AI 人设（骰主：.攻略 人设 角色 写/追加/重置）\n.攻略 礼物 —— 礼物商店　.攻略 送礼 角色 礼物 —— 每个角色每天一次\n.攻略 剧情 角色 —— 看解锁的个人剧情（好感 ${GAL_CH_AT.join('/')} 解锁）\n.攻略 告白 角色 —— 好感 ${GAL_CONFESS} 且看完三章剧情后告白\n.攻略 结局 角色 —— 恋人好感 ${GAL_END} 后的专属结局\n.攻略 回忆 —— 看过的剧情和结局　.攻略 榜 角色 —— 本群谁最受欢迎\n.攻略 分手 确认 —— 结束恋人关系`, (ctx, msg, cmdArgs) => {
+  defCmd(['攻略', '恋爱', 'gal', 'galgame'], `心动攻略：和九位角色约会、送礼、解锁个人剧情，好感够了就去告白，最后迎来专属结局。\n.攻略 —— 我的攻略进度\n.攻略 性别 男/女/保密 —— 选择自己的性别（影响称呼）\n.攻略 角色名 —— 查看人设和进度（${GAL_CHARS.map((c) => c.key).join('、')}）\n.攻略 约会 角色 —— 每天 ${GAL_DATES} 次，遇到场景后用 .攻略 1/2/3 回应（.攻略 电影票 可以多约）\n.攻略 聊天 角色 —— 随时找 TA 说话，每 3 分钟一次，不限次数\n.攻略 聊天 角色 想说的话 —— AI 按人设回你（骰主在 WebUI 开启后可用）\n.攻略 人设 角色 —— 查看 AI 人设（骰主：.攻略 人设 角色 写/追加/重置；素材/生成 昵称/采用 —— 用聊天记录让 AI 总结人设）\n.攻略 礼物 —— 礼物商店　.攻略 送礼 角色 礼物 —— 每个角色每天一次\n.攻略 剧情 角色 —— 看解锁的个人剧情（好感 ${GAL_CH_AT.join('/')} 解锁）\n.攻略 告白 角色 —— 好感 ${GAL_CONFESS} 且看完三章剧情后告白\n.攻略 结局 角色 —— 恋人好感 ${GAL_END} 后的专属结局\n.攻略 回忆 —— 看过的剧情和结局　.攻略 榜 角色 —— 本群谁最受欢迎\n.攻略 分手 确认 —— 结束恋人关系`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     const a = cmdArgs.getArgN(1);
@@ -4415,11 +4466,78 @@
       if (!op) {
         const lines = [`📝【${c.key}】的 AI 人设${M[c.key] ? `（骰主写的，${M[c.key].length} 字）` : '（还没写，正在用默认的）'}`, M[c.key] || personaBase(c)];
         lines.push('', 'AI 聊天时还会自动带上：喜欢/讨厌的礼物、几句现成台词当说话示范、和对方的关系，以及「不许出戏」的规则。');
-        lines.push(ctx.privilegeLevel >= 100 ? `骰主可以改：.攻略 人设 ${c.key} 写 内容（覆盖）/ 追加 内容 / 重置` : '（只有骰主能修改人设）');
+        lines.push(ctx.privilegeLevel >= 100 ? `骰主可以改：.攻略 人设 ${c.key} 写 内容（覆盖）/ 追加 内容 / 重置\n用聊天记录生成：.攻略 人设 ${c.key} 素材 <聊天记录> → 生成 昵称 → 采用` : '（只有骰主能修改人设）');
         return lines;
       }
       if (ctx.privilegeLevel < 100) return '只有骰主能修改人设。';
       const text = restAfter(cmdArgs, 3);
+      if (op === '素材') {
+        const MT = loadMat();
+        const cur = MT[c.key] || '';
+        if (!text) {
+          return [
+            `📚【${c.key}】的人设素材：${cur.length}/${MAT_MAX} 字${cur ? '' : '（还没有）'}`,
+            cur ? `开头：${cur.slice(0, 60).replace(/\n/g, ' ')}……` : '',
+            `加素材：.攻略 人设 ${c.key} 素材 <粘贴聊天记录>（可以分好几次发，会接在后面）`,
+            `生成：.攻略 人设 ${c.key} 生成 TA在记录里的昵称`,
+            `清空：.攻略 人设 ${c.key} 素材清空`,
+            '（建议私聊骰娘操作，聊天记录不会出现在群里）',
+          ];
+        }
+        let all = (cur ? cur + '\n' : '') + text;
+        let cut = false;
+        if (all.length > MAT_MAX) {
+          all = all.slice(all.length - MAT_MAX);
+          cut = true;
+        }
+        MT[c.key] = all;
+        saveMat(MT);
+        return `📚 已收下（这次 ${text.length} 字），【${c.key}】的素材共 ${all.length}/${MAT_MAX} 字。${cut ? '超出上限，只保留了最新的部分。' : ''}\n够了就发：.攻略 人设 ${c.key} 生成 TA在记录里的昵称`;
+      }
+      if (op === '素材清空' || op === '清空素材') {
+        const MT = loadMat();
+        delete MT[c.key];
+        saveMat(MT);
+        const D = loadPersonaDraft();
+        delete D[c.key];
+        savePersonaDraft(D);
+        return `🧹 已清空【${c.key}】的聊天记录素材和草稿。（已经采用的人设不受影响）`;
+      }
+      if (op === '生成') {
+        const conf = aiConf();
+        if (!conf.key) return '要先在 WebUI →「AI聊天」里填好 API Key 才能生成。（不用打开 aiChat 开关也行）';
+        if (typeof fetch !== 'function') return '这个版本的海豹不支持联网，没法生成。';
+        const MT = loadMat();
+        const mat = MT[c.key] || '';
+        if (mat.length < 200) return `【${c.key}】的素材太少了（${mat.length} 字），至少给 200 字，越多越准。.攻略 人设 ${c.key} 素材 <粘贴聊天记录>`;
+        const who = text || c.key;
+        const body = scrubLog(mat.length > MAT_SEND ? mat.slice(mat.length - MAT_SEND) : mat);
+        aiCall(conf, [{ role: 'system', content: learnPrompt(c, who) }, { role: 'user', content: body }], 1200, 0.5)
+          .then((draft) => {
+            draft = draft.slice(0, PERSONA_MAX);
+            const D = loadPersonaDraft();
+            D[c.key] = draft;
+            savePersonaDraft(D);
+            seal.replyToSender(ctx, msg, [`📝 根据聊天记录生成的【${c.key}】人设草稿（${draft.length} 字）：`, draft, '', `满意就发：.攻略 人设 ${c.key} 采用`, `不满意可以再生成一次，或者 .攻略 人设 ${c.key} 写 内容 自己改`].join('\n'));
+          })
+          .catch((e) => {
+            seal.replyToSender(ctx, msg, `生成失败：${e && e.message ? e.message : e}。检查一下 WebUI 里的 AI 设置，或者稍后再试。`);
+          });
+        return `⏳ 正在让 AI 读【${c.key}】的 ${body.length} 字聊天记录，分析「${who}」的说话风格……（大概要十几秒到一分钟）`;
+      }
+      if (op === '采用') {
+        const D = loadPersonaDraft();
+        if (!D[c.key]) return `还没有【${c.key}】的草稿。先 .攻略 人设 ${c.key} 生成 昵称`;
+        M[c.key] = D[c.key];
+        delete D[c.key];
+        savePersonaDraft(D);
+        savePersonas(M);
+        return [`✅ 已采用！【${c.key}】的 AI 人设（${M[c.key].length} 字）：`, M[c.key], '', `之后还想微调：.攻略 人设 ${c.key} 追加 内容；聊天记录素材用完可以 .攻略 人设 ${c.key} 素材清空`];
+      }
+      if (op === '草稿') {
+        const D = loadPersonaDraft();
+        return D[c.key] ? [`📝【${c.key}】的草稿：`, D[c.key], '', `采用：.攻略 人设 ${c.key} 采用`] : '没有草稿。';
+      }
       if (op === '写' || op === '设置' || op === '覆盖') {
         if (!text) return `要写什么呢？例如 .攻略 人设 ${c.key} 写 说话很冲但很讲义气，口头禅是……`;
         M[c.key] = text.slice(0, PERSONA_MAX);
@@ -4428,7 +4546,7 @@
         M[c.key] = ((M[c.key] || personaBase(c)) + '\n' + text).slice(0, PERSONA_MAX);
       } else if (op === '重置' || op === '清空' || op === '删除') {
         delete M[c.key];
-      } else return `用法：.攻略 人设 ${c.key} 写 内容 / 追加 内容 / 重置`;
+      } else return `用法：.攻略 人设 ${c.key} 写 内容 / 追加 内容 / 重置；用聊天记录生成：素材 / 生成 昵称 / 采用 / 素材清空`;
       savePersonas(M);
       return M[c.key] ? [`✅ 已更新【${c.key}】的 AI 人设（${M[c.key].length}/${PERSONA_MAX} 字）：`, M[c.key]] : `✅ 已把【${c.key}】的人设恢复成默认的。`;
     }
@@ -4711,7 +4829,7 @@
       return done(lines);
     }
     return done(['没看懂呢。'].concat(galPanel(me)));
-  });
+  }, { delegate: true });
 
   defCmd(['传功'], '境界更高的道友把自己的修为传给群友（每天一次，有损耗）。\n.传功 @某人', (ctx, msg, cmdArgs) => {
     if (ctx.isPrivate) return '传功要在群里进行哦。';
@@ -10522,6 +10640,7 @@
           `· 聊天：.攻略 聊天 角色，每 ${GAL_CHAT_CD / 60000} 分钟一次、不限次数；每个角色每天靠聊天最多涨 ${GAL_CHAT_DAILY} 好感，之后照样能聊（好感 ${GAL_CH_AT[1]} 以上会解锁更亲密的话）`,
           '· 🤖 AI 聊天：.攻略 聊天 角色 想说的话，AI 会按人设、你们的关系和最近几句对话回你；每句 +1 好感（和普通聊天共用每天的上限）。要骰主在 WebUI →「AI聊天」里开启并填 API Key（OpenAI 兼容接口，比如 DeepSeek），每人每天、全群每天都有句数上限。AI 没接上时会自动用固定台词',
           '· 📝 人设：.攻略 人设 角色 查看 AI 用的人设；骰主用 .攻略 人设 角色 写 内容 / 追加 内容 / 重置 来改，写得越具体越不容易 OOC（口头禅、说话习惯、绝对不会做的事都可以写）',
+          `· 📚 用聊天记录生成人设（骰主，建议私聊骰娘做）：.攻略 人设 角色 素材 <粘贴聊天记录>（可以分多次，最多 ${MAT_MAX} 字）→ .攻略 人设 角色 生成 TA在记录里的昵称（AI 只分析这个人的发言，先出草稿）→ .攻略 人设 角色 采用。发给 AI 前会去掉 QQ 号、手机号、邮箱；用完可以 .攻略 人设 角色 素材清空`,
           `· 电影票：${GAL_TICKET_PRICE} 灵石一张，当天多约会一次，每天最多 ${GAL_TICKET_MAX} 张`,
           `· 约会：每天 ${GAL_DATES} 次。每次遇到一个场景，三个回应里有正中下怀的（好感 +8～10）、一般的（+3）、踩雷的（-4）——读懂人设就能选对`,
           '· 送礼：.攻略 礼物 看商店（花灵石），每个角色每天收一次。最爱的 +12，喜欢的 +5，普通 +2，讨厌的 -5。好感 50 能看出 TA 喜欢什么，130 能看出最想要什么',
