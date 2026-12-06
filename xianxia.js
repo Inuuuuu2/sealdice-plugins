@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.14.1';
+  const VERSION = '2.15.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1488,6 +1488,12 @@
     seal.ext.registerIntConfig(ext, 'eventChance', 15, '每条群消息触发群活动的概率，千分比（15 = 1.5%）', '群活动');
     seal.ext.registerIntConfig(ext, 'eventCd', 40, '同一个群两次群活动之间至少间隔（分钟）', '群活动');
     seal.ext.registerIntConfig(ext, 'maxBet', 1000, '斗法赌注上限（灵石）', '斗法');
+    seal.ext.registerBoolConfig(ext, 'aiChat', false, '心动攻略：开启 AI 聊天（.攻略 聊天 角色 说的话）。要先填下面的 API Key', 'AI聊天');
+    seal.ext.registerStringConfig(ext, 'aiBase', 'https://api.deepseek.com', 'AI 接口地址（OpenAI 兼容格式，填到 /v1 或域名为止，不要带 /chat/completions）', 'AI聊天');
+    seal.ext.registerStringConfig(ext, 'aiKey', '', 'AI 的 API Key（自己去 AI 平台申请，按用量付费）', 'AI聊天');
+    seal.ext.registerStringConfig(ext, 'aiModel', 'deepseek-chat', '模型名', 'AI聊天');
+    seal.ext.registerIntConfig(ext, 'aiDaily', 30, '每人每天最多 AI 聊天几句', 'AI聊天');
+    seal.ext.registerIntConfig(ext, 'aiTotalDaily', 300, '所有人加起来每天最多几句（控制花费）', 'AI聊天');
     // 旧版本的历练冷却（默认 60 分钟）改名成 cdAdventure2，清掉旧配置
     try {
       seal.ext.unregisterConfig(ext, 'cdAdventure');
@@ -4216,13 +4222,218 @@
     return lines;
   }
 
-  defCmd(['攻略', '恋爱', 'gal', 'galgame'], `心动攻略：和九位角色约会、送礼、解锁个人剧情，好感够了就去告白，最后迎来专属结局。\n.攻略 —— 我的攻略进度\n.攻略 性别 男/女/保密 —— 选择自己的性别（影响称呼）\n.攻略 角色名 —— 查看人设和进度（${GAL_CHARS.map((c) => c.key).join('、')}）\n.攻略 约会 角色 —— 每天 ${GAL_DATES} 次，遇到场景后用 .攻略 1/2/3 回应（.攻略 电影票 可以多约）\n.攻略 聊天 角色 —— 随时找 TA 说话，每 3 分钟一次，不限次数\n.攻略 礼物 —— 礼物商店　.攻略 送礼 角色 礼物 —— 每个角色每天一次\n.攻略 剧情 角色 —— 看解锁的个人剧情（好感 ${GAL_CH_AT.join('/')} 解锁）\n.攻略 告白 角色 —— 好感 ${GAL_CONFESS} 且看完三章剧情后告白\n.攻略 结局 角色 —— 恋人好感 ${GAL_END} 后的专属结局\n.攻略 回忆 —— 看过的剧情和结局　.攻略 榜 角色 —— 本群谁最受欢迎\n.攻略 分手 确认 —— 结束恋人关系`, (ctx, msg, cmdArgs) => {
+  // ---- AI 聊天：用骰主写的人设 + 自带台词当风格示范，接 OpenAI 兼容接口 ----
+  const AI_CD = 10000; // 同一个人两句之间至少隔几毫秒
+  const AI_HIST = 6; // 记住最近几轮对话
+  const PERSONA_MAX = 1500;
+  function aiConf() {
+    const gs = (k, d) => {
+      try {
+        const v = seal.ext.getStringConfig(ext, k);
+        return typeof v === 'string' ? v.trim() : d;
+      } catch (e) {
+        return d;
+      }
+    };
+    let on = false;
+    try {
+      on = !!seal.ext.getBoolConfig(ext, 'aiChat');
+    } catch (e) {
+      on = false;
+    }
+    let daily = 30;
+    let groupDaily = 300;
+    try {
+      const v1 = seal.ext.getIntConfig(ext, 'aiDaily');
+      const v2 = seal.ext.getIntConfig(ext, 'aiTotalDaily');
+      if (typeof v1 === 'number' && !isNaN(v1)) daily = v1;
+      if (typeof v2 === 'number' && !isNaN(v2)) groupDaily = v2;
+    } catch (e) {
+      // 用默认值
+    }
+    const key = gs('aiKey', '');
+    return { on: on && !!key && typeof fetch === 'function', set: on, key: key, base: gs('aiBase', 'https://api.deepseek.com').replace(/\/+$/, ''), model: gs('aiModel', 'deepseek-chat'), daily: Math.max(1, daily), total: Math.max(1, groupDaily) };
+  }
+  function loadPersonas() {
+    try {
+      return JSON.parse(ext.storageGet('galpersona') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function savePersonas(M) {
+    ext.storageSet('galpersona', JSON.stringify(M));
+  }
+  function personaBase(c) {
+    return `${c.tag}。${c.intro}`;
+  }
+  function personaText(c) {
+    const M = loadPersonas();
+    return M[c.key] || '';
+  }
+  // 从现成台词里抽几句当说话风格示范
+  function styleSamples(c) {
+    const pool = c.chat.concat(c.chatClose || []).concat(c.dates.map((x) => x.o.filter((o) => o[1] === 2)[0][2]));
+    return pickN(pool, 5);
+  }
+  function aiSystem(c, d) {
+    const G = galOf(d);
+    const sx = G.sex === '男' ? 0 : G.sex === '女' ? 1 : 2;
+    const v = galAff(G, c.key);
+    const custom = personaText(c);
+    const lines = [
+      `你正在一个 QQ 群的恋爱小游戏里扮演角色「${c.key}」，和一位群友一对一聊天。`,
+      '',
+      `【${c.key} 的人设】`,
+      custom ? custom : personaBase(c),
+      custom ? `（补充：${personaBase(c)}）` : '',
+      `喜欢的东西：${c.loves.concat(c.likes).join('、') || '没什么特别的'}；讨厌的东西：${c.hates.join('、') || '没有'}`,
+      '',
+      `【${c.key} 平时说话的样子（模仿语气和用词，不要照抄）】`,
+      ...styleSamples(c).map((x) => '- ' + galText(x, d)),
+      '',
+      '【正在和你聊天的人】',
+      `道号「${d.name}」，性别：${['男', '女', '不想透露'][sx]}（可以叫对方「${['小哥哥', '小姐姐', '同学'][sx]}」或道号）`,
+      `你们现在的关系：${galStage(G, c.key)}（好感 ${v}）${G.lover === c.key ? '，对方是你的恋人' : G.lover ? `，对方的恋人是${G.lover}` : ''}`,
+      '',
+      '【必须遵守】',
+      `1. 你就是${c.key}，始终用${c.key}的口吻和第一人称说话，性格、口头禅、喜好都严格按上面的人设来，绝不变成另一种性格。`,
+      '2. 回复要短，像群聊一样口语化：一到三句话，一般不超过 60 个字。可以在「」外加一小句动作描写。',
+      '3. 人设里没写的具体经历不要编造；不确定的事就用角色的方式含糊带过。',
+      '4. 不要说自己是 AI、模型、程序或在扮演角色；被问到就用角色的方式岔开话题。',
+      '5. 提到其他人时直接叫名字，不要用他/她。',
+      '6. 内容保持健康友好，不写色情或血腥细节；对方要求越界时，用角色的方式拒绝或转移话题。',
+      '7. 关系越亲密越坦率、越温柔；关系一般时保持一点距离感。',
+      '8. 只输出角色说的话，不要加「' + c.key + '：」这样的前缀。',
+    ];
+    return lines.filter((x) => x !== '').join('\n');
+  }
+  function aiCount() {
+    let A = null;
+    try {
+      A = JSON.parse(ext.storageGet('ai_day') || 'null');
+    } catch (e) {
+      A = null;
+    }
+    if (!A || A.day !== todayStr()) A = { day: todayStr(), n: 0 };
+    return A;
+  }
+  function aiCall(conf, messages) {
+    return fetch(conf.base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + conf.key },
+      body: JSON.stringify({ model: conf.model, messages: messages, max_tokens: 200, temperature: 0.85 }),
+    })
+      .then((resp) => resp.text())
+      .then((text) => {
+        let j;
+        try {
+          j = JSON.parse(text);
+        } catch (e) {
+          throw new Error('接口返回的不是 JSON：' + String(text).slice(0, 60));
+        }
+        if (j.error) throw new Error((j.error && (j.error.message || j.error.code)) || '接口报错');
+        const msg0 = j.choices && j.choices[0] && j.choices[0].message;
+        const out = msg0 && typeof msg0.content === 'string' ? msg0.content.trim() : '';
+        if (!out) throw new Error('接口没有返回内容');
+        return out;
+      });
+  }
+  // 发起一次 AI 聊天（异步回复）。返回同步要先说的话（出错/限额），空字符串表示已经在等 AI 了
+  function aiChat(ctx, msg, uid, c, said) {
+    const conf = aiConf();
+    const me = loadUser(uid);
+    const G = galOf(me);
+    const t = now();
+    if (t - (G.aiTs || 0) < AI_CD) return `慢一点～${c.key} 还在想怎么回你上一句呢。`;
+    if (G.aiDay !== todayStr()) {
+      G.aiDay = todayStr();
+      G.aiN = 0;
+    }
+    if (G.aiN >= conf.daily) return `今天已经和大家聊了 ${conf.daily} 句了（骰主设的上限），明天再来吧。不带话的 .攻略 聊天 ${c.key} 还能用。`;
+    const A = aiCount();
+    if (A.n >= conf.total) return `今天全群的 AI 聊天额度用完了（${conf.total} 句），明天再来吧。`;
+    A.n++;
+    ext.storageSet('ai_day', JSON.stringify(A));
+    G.aiTs = t;
+    G.aiN = (G.aiN || 0) + 1;
+    saveUser(uid, me);
+    if (!G.hist) G.hist = {};
+    const hist = (G.hist[c.key] || []).slice(-AI_HIST * 2);
+    const messages = [{ role: 'system', content: aiSystem(c, me) }].concat(hist, [{ role: 'user', content: said.slice(0, 300) }]);
+    aiCall(conf, messages)
+      .then((reply) => {
+        reply = reply.replace(new RegExp('^\\s*[「"]?' + c.key + '[」"]?\\s*[：:]\\s*'), '').slice(0, 300);
+        const d = loadUser(uid);
+        const G2 = galOf(d);
+        if (!G2.hist) G2.hist = {};
+        const h = (G2.hist[c.key] || []).concat([{ role: 'user', content: said.slice(0, 300) }, { role: 'assistant', content: reply }]);
+        G2.hist[c.key] = h.slice(-AI_HIST * 2);
+        const out = [`${c.emoji} ${c.key}：${reply}`];
+        const got = G2.chat[c.key] || 0;
+        if (got < GAL_CHAT_DAILY) {
+          const before = galAff(G2, c.key);
+          const delta = galAdd(G2, c.key, 1);
+          G2.chat[c.key] = got + 1;
+          if (delta) out.push(`💬 好感 +${delta}（${galAff(G2, c.key)}）`);
+          out.push(...galUnlockNote(G2, c.key, before));
+        }
+        cnt(d, 'galAi');
+        NOTES.length = 0;
+        saveUser(uid, d);
+        if (NOTES.length) out.push(...NOTES);
+        NOTES.length = 0;
+        seal.replyToSender(ctx, msg, out.join('\n'));
+      })
+      .catch((e) => {
+        const line = galText(pick(c.chat), loadUser(uid));
+        seal.replyToSender(ctx, msg, `${c.emoji} ${line}\n（AI 没接上：${e && e.message ? e.message : e}。先用固定台词回你，骰主可以去 WebUI 检查一下 AI 设置）`);
+      });
+    return '';
+  }
+  // 参数里第 n 个之后的原文（保留换行和空格）
+  function restAfter(cmdArgs, n) {
+    const raw = typeof cmdArgs.rawArgs === 'string' ? cmdArgs.rawArgs : '';
+    if (raw) {
+      let r = raw.replace(/^\s+/, '');
+      for (let i = 0; i < n; i++) r = r.replace(/^\S+\s*/, '');
+      return r.trim();
+    }
+    return cmdArgs.args.slice(n).join(' ').trim();
+  }
+
+  defCmd(['攻略', '恋爱', 'gal', 'galgame'], `心动攻略：和九位角色约会、送礼、解锁个人剧情，好感够了就去告白，最后迎来专属结局。\n.攻略 —— 我的攻略进度\n.攻略 性别 男/女/保密 —— 选择自己的性别（影响称呼）\n.攻略 角色名 —— 查看人设和进度（${GAL_CHARS.map((c) => c.key).join('、')}）\n.攻略 约会 角色 —— 每天 ${GAL_DATES} 次，遇到场景后用 .攻略 1/2/3 回应（.攻略 电影票 可以多约）\n.攻略 聊天 角色 —— 随时找 TA 说话，每 3 分钟一次，不限次数\n.攻略 聊天 角色 想说的话 —— AI 按人设回你（骰主在 WebUI 开启后可用）\n.攻略 人设 角色 —— 查看 AI 人设（骰主：.攻略 人设 角色 写/追加/重置）\n.攻略 礼物 —— 礼物商店　.攻略 送礼 角色 礼物 —— 每个角色每天一次\n.攻略 剧情 角色 —— 看解锁的个人剧情（好感 ${GAL_CH_AT.join('/')} 解锁）\n.攻略 告白 角色 —— 好感 ${GAL_CONFESS} 且看完三章剧情后告白\n.攻略 结局 角色 —— 恋人好感 ${GAL_END} 后的专属结局\n.攻略 回忆 —— 看过的剧情和结局　.攻略 榜 角色 —— 本群谁最受欢迎\n.攻略 分手 确认 —— 结束恋人关系`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
-    if (!me.joined) return NOT_JOINED;
-    const G = galOf(me);
     const a = cmdArgs.getArgN(1);
     const b = cmdArgs.getArgN(2);
+    if (a === '人设') {
+      const c = galChar(b);
+      if (!c) return `要看谁的 AI 人设？例如 .攻略 人设 烤肉\n角色：${GAL_CHARS.map((x) => x.key).join('、')}`;
+      const op = cmdArgs.getArgN(3);
+      const M = loadPersonas();
+      if (!op) {
+        const lines = [`📝【${c.key}】的 AI 人设${M[c.key] ? `（骰主写的，${M[c.key].length} 字）` : '（还没写，正在用默认的）'}`, M[c.key] || personaBase(c)];
+        lines.push('', 'AI 聊天时还会自动带上：喜欢/讨厌的礼物、几句现成台词当说话示范、和对方的关系，以及「不许出戏」的规则。');
+        lines.push(ctx.privilegeLevel >= 100 ? `骰主可以改：.攻略 人设 ${c.key} 写 内容（覆盖）/ 追加 内容 / 重置` : '（只有骰主能修改人设）');
+        return lines;
+      }
+      if (ctx.privilegeLevel < 100) return '只有骰主能修改人设。';
+      const text = restAfter(cmdArgs, 3);
+      if (op === '写' || op === '设置' || op === '覆盖') {
+        if (!text) return `要写什么呢？例如 .攻略 人设 ${c.key} 写 说话很冲但很讲义气，口头禅是……`;
+        M[c.key] = text.slice(0, PERSONA_MAX);
+      } else if (op === '追加' || op === '补充') {
+        if (!text) return '要追加什么呢？';
+        M[c.key] = ((M[c.key] || personaBase(c)) + '\n' + text).slice(0, PERSONA_MAX);
+      } else if (op === '重置' || op === '清空' || op === '删除') {
+        delete M[c.key];
+      } else return `用法：.攻略 人设 ${c.key} 写 内容 / 追加 内容 / 重置`;
+      savePersonas(M);
+      return M[c.key] ? [`✅ 已更新【${c.key}】的 AI 人设（${M[c.key].length}/${PERSONA_MAX} 字）：`, M[c.key]] : `✅ 已把【${c.key}】的人设恢复成默认的。`;
+    }
+    if (!me.joined) return NOT_JOINED;
+    const G = galOf(me);
     const done = (out) => {
       saveUser(P.uid, me);
       return out;
@@ -4280,6 +4491,16 @@
       const c = galChar(b);
       if (!c) return `要找谁聊天呢？${GAL_CHARS.map((x) => x.key).join('、')}`;
       if (!G.sex) return done('先告诉大家你的性别吧：.攻略 性别 男 / 女 / 保密');
+      const said = restAfter(cmdArgs, 2);
+      let aiNote = '';
+      if (said) {
+        const conf = aiConf();
+        if (conf.on) {
+          saveUser(P.uid, me);
+          return aiChat(ctx, msg, P.uid, c, said);
+        }
+        aiNote = conf.set ? '（AI 聊天已开启但还没填 API Key，先用固定台词回你）' : '（骰主还没开 AI 聊天，先用固定台词回你）';
+      }
       const t = now();
       if (t - (G.chatTs || 0) < GAL_CHAT_CD) return done(`刚聊完，${fmtDur(GAL_CHAT_CD - (t - G.chatTs))}后再去找人吧。（话太密会被嫌烦的）`);
       G.chatTs = t;
@@ -4291,6 +4512,7 @@
       G.lastChat = line;
       const got = G.chat[c.key] || 0;
       const out = [`${c.emoji} ${galText(line, me)}`];
+      if (aiNote) out.push(aiNote);
       cnt(me, 'galChat');
       if (got < GAL_CHAT_DAILY) {
         const before = v;
@@ -10298,6 +10520,8 @@
           '· 九位可攻略角色：' + GAL_CHARS.map((c) => `${c.key}（${c.tag}）`).join('；'),
           '· .攻略 性别 男/女/保密：角色们对你的称呼和部分台词会跟着变',
           `· 聊天：.攻略 聊天 角色，每 ${GAL_CHAT_CD / 60000} 分钟一次、不限次数；每个角色每天靠聊天最多涨 ${GAL_CHAT_DAILY} 好感，之后照样能聊（好感 ${GAL_CH_AT[1]} 以上会解锁更亲密的话）`,
+          '· 🤖 AI 聊天：.攻略 聊天 角色 想说的话，AI 会按人设、你们的关系和最近几句对话回你；每句 +1 好感（和普通聊天共用每天的上限）。要骰主在 WebUI →「AI聊天」里开启并填 API Key（OpenAI 兼容接口，比如 DeepSeek），每人每天、全群每天都有句数上限。AI 没接上时会自动用固定台词',
+          '· 📝 人设：.攻略 人设 角色 查看 AI 用的人设；骰主用 .攻略 人设 角色 写 内容 / 追加 内容 / 重置 来改，写得越具体越不容易 OOC（口头禅、说话习惯、绝对不会做的事都可以写）',
           `· 电影票：${GAL_TICKET_PRICE} 灵石一张，当天多约会一次，每天最多 ${GAL_TICKET_MAX} 张`,
           `· 约会：每天 ${GAL_DATES} 次。每次遇到一个场景，三个回应里有正中下怀的（好感 +8～10）、一般的（+3）、踩雷的（-4）——读懂人设就能选对`,
           '· 送礼：.攻略 礼物 看商店（花灵石），每个角色每天收一次。最爱的 +12，喜欢的 +5，普通 +2，讨厌的 -5。好感 50 能看出 TA 喜欢什么，130 能看出最想要什么',
@@ -10533,7 +10757,7 @@
     法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
     切磋: '斗法', 打劫: '斗法', 相克: '斗法',
-    攻略: '攻略', 恋爱: '攻略', gal: '攻略', galgame: '攻略', 约会: '攻略', 告白: '攻略', 好感: '攻略', 结局: '攻略', 双修: '道侣', 默契: '道侣', 传功: '道侣', 后宫: '道侣', 翻牌: '道侣', 宫斗: '道侣', 赠送: '道侣', 社交: '道侣',
+    攻略: '攻略', 恋爱: '攻略', gal: '攻略', galgame: '攻略', 约会: '攻略', 告白: '攻略', 人设: '攻略', AI: '攻略', ai: '攻略', AI聊天: '攻略', 好感: '攻略', 结局: '攻略', 双修: '道侣', 默契: '道侣', 传功: '道侣', 后宫: '道侣', 翻牌: '道侣', 宫斗: '道侣', 赠送: '道侣', 社交: '道侣',
     妖兽: '群活动', 讨伐: '群活动', 抢: '群活动', 天降机缘: '群活动',
     加成: '机缘', 每日: '机缘', 兽潮: '活动', 周报: '活动', 节日: '活动', 春节: '活动', 圣诞: '活动', 红包: '活动',
     门派: '宗门', 贡献: '宗门', 宝库: '宗门', 俸禄: '宗门', 宗门任务: '宗门',
