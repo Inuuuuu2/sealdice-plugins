@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.0.0
-// @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大。发送 .怀孕帮助 查看玩法。
+// @version      1.1.0
+// @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
 // @sealVersion  1.4.6
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -448,6 +448,27 @@
     return d.kids.map(loadKid).filter(Boolean);
   }
 
+  // g_<groupId>：本群玩过的人 { m: { uid: 最近出现的日期 } }，排行榜用（海豹的存档没法遍历）
+  let CUR_GID = '';
+  function loadGroup(gid) {
+    let g = null;
+    try {
+      g = JSON.parse(ext.storageGet('g_' + gid) || 'null');
+    } catch (e) {
+      g = null;
+    }
+    if (!g || typeof g !== 'object' || !g.m) g = { m: {} };
+    return g;
+  }
+  function touchGroup(gid, uid) {
+    if (!gid || !uid) return;
+    const g = loadGroup(gid);
+    const day = today();
+    if (g.m[uid] === day) return;
+    g.m[uid] = day;
+    ext.storageSet('g_' + gid, JSON.stringify(g));
+  }
+
   // ======================= 指令框架 =======================
   function ok() {
     return seal.ext.newCmdExecuteResult(true);
@@ -465,6 +486,7 @@
     cmd.solve = (ctx, msg, cmdArgs) => {
       if (cmdArgs.getArgN(1) === 'help') return showHelp();
       try {
+        CUR_GID = (!ctx.isPrivate && msg.groupId) || '';
         const out = solve(ctx, msg, cmdArgs);
         const text = Array.isArray(out) ? out.filter((s) => s !== null && s !== undefined && s !== '').join('\n') : out || '';
         if (text) seal.replyToSender(ctx, msg, text);
@@ -487,6 +509,7 @@
     const uid = msg.sender.userId;
     const d = loadUser(uid);
     d.name = nickOf(ctx, msg);
+    touchGroup(CUR_GID, uid);
     return { uid: uid, d: d };
   }
   // 被 @ 的第一个真人（排除骰子自己），返回 { userId, name }
@@ -518,6 +541,7 @@
     const d = loadUser(tgt.userId);
     const name = tgt.name || d.name || '对方';
     if (tgt.name) d.name = tgt.name;
+    touchGroup(CUR_GID, tgt.userId);
     return { uid: tgt.userId, d: d, name: name };
   }
 
@@ -703,6 +727,7 @@
       '.生 —— 到了预产期就生！',
       '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大',
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -864,6 +889,7 @@
       if (sub === '随缘' || sub === '随机' || sub === '天意') return solo(uid, d);
       if (sub === '梦醒' || sub === '醒来' || sub === '放弃') return wake(uid, d, w);
       if (sub === '快进') return fastForward(ctx, uid, d, w, tgt);
+      if (sub === '排行' || sub === '排行榜' || sub === '榜') return leaderboard(uid, w.slice(1));
       if (sub === '看' || sub === '查看' || sub === '状态') {
         if (!tgt || tgt.userId === uid) return overview(uid, d);
         const T = targetData(tgt);
@@ -886,6 +912,122 @@
   );
 
   defCmd(['怀孕帮助', '怀孕说明'], '查看怀孕模拟的玩法', () => helpText());
+
+  // ======================= 排行榜 =======================
+  const BOARDS = [
+    // unit：完整榜单的单位；short：总览一行里的短单位
+    { key: 'births', title: '🍼 生娃榜', unit: '胎', short: '胎', alias: ['生娃', '生育', '生', '胎'] },
+    { key: 'kids', title: '👶 儿女榜', unit: '个孩子', short: '个', alias: ['儿女', '孩子', '子女', '娃'] },
+    { key: 'god', title: '🎀 干亲榜', unit: '个干儿女', short: '个', alias: ['干亲', '干妈', '干爹'] },
+    { key: 'rub', title: '🤲 摸肚子榜', unit: '次', short: '次', alias: ['摸肚子', '摸', '摸摸'] },
+    { key: 'star', title: '🌟 最强宝宝榜', unit: '', short: '分', alias: ['宝宝', '最强', '最强宝宝', '属性'] },
+  ];
+  const MEDALS = ['🥇', '🥈', '🥉'];
+
+  function collectBoard(gid) {
+    const g = loadGroup(gid);
+    const users = {};
+    Object.keys(g.m).forEach((u) => {
+      users[u] = loadUser(u);
+    });
+    const kids = {};
+    Object.keys(users).forEach((u) =>
+      users[u].kids.forEach((id) => {
+        if (kids[id]) return;
+        const k = loadKid(id);
+        if (k) kids[id] = k;
+      })
+    );
+    const kidList = Object.keys(kids).map((id) => kids[id]);
+    // 补上和本群玩家生过孩子的人（老存档还没进名册时也能上榜）
+    kidList.forEach((k) =>
+      k.parents.forEach((p) => {
+        if (p && !users[p]) users[p] = loadUser(p);
+      })
+    );
+    const nameOf = (u) => (users[u] && users[u].name) || '某人';
+    const god = {};
+    const godName = {};
+    kidList.forEach((k) =>
+      k.god.forEach((x) => {
+        god[x.uid] = (god[x.uid] || 0) + 1;
+        godName[x.uid] = x.name;
+      })
+    );
+    const rows = { births: [], kids: [], god: [], rub: [], star: [] };
+    Object.keys(users).forEach((u) => {
+      const d = users[u];
+      if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
+      if (d.kids.length) rows.kids.push({ uid: u, name: nameOf(u), v: d.kids.length });
+      if (d.rubGiven) rows.rub.push({ uid: u, name: nameOf(u), v: d.rubGiven });
+    });
+    Object.keys(god).forEach((u) => rows.god.push({ uid: u, name: (users[u] && users[u].name) || godName[u] || '某人', v: god[u] }));
+    kidList.forEach((k) => {
+      const sum = STAT_KEYS.reduce((a, s) => a + (k.st[s] || 0), 0);
+      const home = k.parents.filter(Boolean).map(nameOf).join('&');
+      rows.star.push({ uid: '', kidOf: k.parents, name: `${k.name}（${home}家）`, v: sum });
+    });
+    Object.keys(rows).forEach((key) => rows[key].sort((a, b) => b.v - a.v));
+    const preg = Object.keys(users)
+      .filter((u) => users[u].preg)
+      .map((u) => ({ name: nameOf(u), w: pregWeek(users[u].preg) }))
+      .sort((a, b) => b.w - a.w);
+    return { rows: rows, preg: preg };
+  }
+  // 并列的算同一名次（1、1、3）
+  function ranked(list) {
+    let rank = 0;
+    return list.map((r, i) => {
+      if (i === 0 || r.v !== list[i - 1].v) rank = i + 1;
+      return Object.assign({ rank: rank }, r);
+    });
+  }
+  function rankMark(rank) {
+    return rank <= 3 ? MEDALS[rank - 1] : rank + '.';
+  }
+  function valText(b, v) {
+    return b.key === 'star' ? `属性 ${v}` : `${v} ${b.unit}`;
+  }
+
+  function leaderboard(uid, w) {
+    if (!CUR_GID) return '排行榜要在群里看哦。';
+    const data = collectBoard(CUR_GID);
+    const arg = w[0] || '';
+    const b = arg ? BOARDS.find((x) => x.alias.indexOf(arg) >= 0) : null;
+    if (arg && !b) return `没有「${arg}」这个榜。可以看：${BOARDS.map((x) => x.alias[0]).join('、')}（例如 .怀孕排行 干亲）`;
+    if (b) {
+      const list = ranked(data.rows[b.key]);
+      if (!list.length) return `${b.title}\n还没有人上榜呢。`;
+      const out = [`${b.title} · 本群前 10`];
+      list.slice(0, 10).forEach((r) => out.push(`${rankMark(r.rank)} ${r.name}　${valText(b, r.v)}`));
+      if (b.key === 'star') {
+        const mine = list.filter((r) => r.kidOf.indexOf(uid) >= 0)[0];
+        out.push(mine ? `你家最强：${mine.name}，第 ${mine.rank} 名` : '你家还没有宝宝上榜。');
+      } else {
+        const mine = list.filter((r) => r.uid === uid)[0];
+        out.push(mine ? `你：第 ${mine.rank} 名（${valText(b, mine.v)}）` : '你还没上榜，加油！');
+      }
+      return out;
+    }
+    // 总览：每个榜的前三
+    const out = ['🏆 怀孕排行榜 · 本群'];
+    if (data.preg.length) out.push('🤰 正在怀孕：' + data.preg.map((p) => `${p.name}（孕 ${p.w} 周）`).join('、'));
+    let any = false;
+    BOARDS.forEach((bb) => {
+      const top = ranked(data.rows[bb.key]).slice(0, 3);
+      if (!top.length) return;
+      any = true;
+      out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
+    });
+    if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝');
+    return out;
+  }
+
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝 看完整前 10', (ctx, msg, cmdArgs) => {
+    const { uid } = getMe(ctx, msg);
+    return leaderboard(uid, words(cmdArgs));
+  });
 
   // ======================= .安胎 =======================
   defCmd(['安胎', '养胎'], '孕期照顾宝宝：.安胎 [营养/胎教/散步/许愿]，分别加 体质/智力/魅力/幸运，不写就随机。每天有次数限制。', (ctx, msg, cmdArgs) => {
@@ -956,6 +1098,7 @@
       if (p.rubs[uid] === day) return `你今天已经摸过${self ? '自己' : ' ' + T.name + ' '}的肚子啦，明天再来吧。`;
       p.rubs[uid] = day;
       p.rubN = (p.rubN || 0) + 1;
+      if (!self) d.rubGiven = (d.rubGiven || 0) + 1; // 摸肚子榜
       const wk = pregWeek(p);
       const isPartner = !!p.partner && p.partner === uid;
       const gains = {};
