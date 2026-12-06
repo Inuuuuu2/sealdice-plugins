@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.2.0
+// @version      1.3.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -746,7 +746,8 @@
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护）',
+      '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -942,6 +943,7 @@
     { key: 'star', title: '🌟 最强宝宝榜', unit: '', short: '分', alias: ['宝宝', '最强', '最强宝宝', '属性'] },
     { key: 'evil', title: '😈 阴谋榜', unit: '次陷害得手', short: '次', alias: ['阴谋', '陷害', '坏人', '反派'] },
     { key: 'guard', title: '🛡️ 守护榜', unit: '次挡下陷害', short: '次', alias: ['守护', '保护', '护妻'] },
+    { key: 'bump', title: '💥 撞肚子榜', unit: '胜', short: '胜', alias: ['撞肚子', '撞肚', '互撞', '撞'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -975,7 +977,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -983,6 +985,7 @@
       if (d.rubGiven) rows.rub.push({ uid: u, name: nameOf(u), v: d.rubGiven });
       if (d.evilWin) rows.evil.push({ uid: u, name: nameOf(u), v: d.evilWin });
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
+      if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
     });
     Object.keys(god).forEach((u) => rows.god.push({ uid: u, name: (users[u] && users[u].name) || godName[u] || '某人', v: god[u] }));
     kidList.forEach((k) => {
@@ -1043,11 +1046,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1294,6 +1297,126 @@
       return [
         `🛡️ ${d.name} 守在了 ${T.name} 身边。`,
         `接下来 ${fmtDur(cfg.protectHours * HOUR)}内，谁来使坏都会被挡下。（${T.name} 现在胎象：${hpText(p.hp)}）`,
+      ];
+    },
+    { delegate: true }
+  );
+
+  // ======================= .撞肚子（孕肚互撞） =======================
+  // 两位孕妇你情我愿地比一比：邀请 → 对方接受 → 三回合。
+  // 肚子越大、宝宝体质越好越占优。输的一方胎象小掉一点，但最低只到 30，撞肚子不会流产；
+  // 另一位家长 .保护 中的话，会在背后扶住，胎象不掉。
+  const BUMP_INVITE_MIN = 5;
+  const BUMP_FLOOR = 30;
+  const BUMP_ROUND = [
+    '咚！两个肚子撞在一起，发出了西瓜碰西瓜的声音。',
+    '两人深吸一口气，挺着肚子缓缓靠近……啵！',
+    '助跑三步——咚！围观群众倒吸一口凉气。',
+    '肚皮相贴，两人僵持了整整五秒，谁都不肯后退。',
+    '一个灵巧的侧身肚击！',
+    '两个宝宝在里面同时踹了一脚，像是在互相打招呼。',
+  ];
+  const BUMP_WIN = ['{w} 稳如泰山，{l} 被弹得后退了半步。', '{w} 的肚子像一面鼓，把 {l} 轻轻弹开了。', '{l} 一个踉跄，这一回合归 {w}。'];
+
+  function bumpPower(p) {
+    return pregWeek(p) * 1.5 + p.st.body * 0.5 + p.st.luck * 0.3 + ri(1, 30);
+  }
+
+  function bumpFight(A, B) {
+    const out = [`🤰💥🤰 ${A.name} VS ${B.name}　孕肚互撞！`];
+    out.push(`（孕 ${pregWeek(A.d.preg)} 周 vs 孕 ${pregWeek(B.d.preg)} 周）`);
+    let wa = 0;
+    let wb = 0;
+    for (let r = 1; r <= 3 && wa < 2 && wb < 2; r++) {
+      const pa = bumpPower(A.d.preg);
+      const pb = bumpPower(B.d.preg);
+      const aWin = pa >= pb;
+      if (aWin) wa++;
+      else wb++;
+      out.push(`第 ${r} 回合：${pick(BUMP_ROUND)}${fill(pick(BUMP_WIN), aWin ? { w: A.name, l: B.name } : { w: B.name, l: A.name })}`);
+    }
+    const W = wa > wb ? A : B;
+    const L = wa > wb ? B : A;
+    out.push(`🏆 ${W.name} 以 ${Math.max(wa, wb)}:${Math.min(wa, wb)} 赢下了孕肚互撞！`);
+    const gains = { body: ri(2, 4), luck: ri(1, 3) };
+    applyGains(W.d.preg.st, gains);
+    out.push(`📈 ${W.name} 的宝宝：${gainText(gains)}`);
+    const lp = L.d.preg;
+    const t = now();
+    if (lp.shield > t && lp.partner) {
+      const gname = loadUser(lp.partner).name || lp.partnerName || '另一位家长';
+      out.push(`🛡️ ${gname} 在背后稳稳扶住了 ${L.name}，胎象一点没掉。`);
+    } else {
+      const dmg = Math.min(ri(5, 10), Math.max(0, lp.hp - BUMP_FLOOR));
+      if (dmg > 0) {
+        lp.hp -= dmg;
+        out.push(`${L.name} 被撞得晃了晃，胎象 -${dmg}（${hpText(lp.hp)}）`);
+      } else out.push(`${L.name} 晃了晃，好在宝宝很结实，胎象没再往下掉。`);
+    }
+    W.d.bumpWin = (W.d.bumpWin || 0) + 1;
+    L.d.bumpLose = (L.d.bumpLose || 0) + 1;
+    return out;
+  }
+
+  defCmd(
+    ['撞肚子', '孕肚互撞', '撞肚'],
+    `两位孕妇比一比肚子：.撞肚子 @某人 发起，对方 .撞肚子 接受 / 拒绝（${BUMP_INVITE_MIN} 分钟内）。三回合两胜，赢的宝宝加属性，输的胎象小掉（最低 ${BUMP_FLOOR}，不会流产）。`,
+    (ctx, msg, cmdArgs) => {
+      const { uid, d } = getMe(ctx, msg);
+      const w = words(cmdArgs);
+      const sub = w[0] || '';
+      const tgt = firstTarget(ctx, cmdArgs);
+      const t = now();
+      const day = today();
+      if (sub === '接受' || sub === '同意' || sub === '应战') {
+        const inv = d.bump;
+        if (!inv || t - inv.ts > BUMP_INVITE_MIN * MIN) {
+          if (inv) {
+            d.bump = null;
+            saveUser(uid, d);
+          }
+          return '现在没有人要和你撞肚子。';
+        }
+        d.bump = null;
+        const od = loadUser(inv.from);
+        const oname = od.name || inv.name;
+        if (!d.preg) {
+          saveUser(uid, d);
+          return '你现在没有怀孕，撞不了肚子。';
+        }
+        if (!od.preg) {
+          saveUser(uid, d);
+          return `${oname} 已经不在孕期了，这场互撞取消。`;
+        }
+        const out = bumpFight({ uid: inv.from, d: od, name: oname }, { uid: uid, d: d, name: d.name });
+        saveUser(inv.from, od);
+        saveUser(uid, d);
+        return out;
+      }
+      if (sub === '拒绝' || sub === '不要') {
+        const inv = d.bump;
+        if (!inv) return '现在没有人要和你撞肚子。';
+        d.bump = null;
+        saveUser(uid, d);
+        return `${d.name} 护住肚子摇了摇头：“今天不撞。”`;
+      }
+      if (!tgt) return '要和谁撞？.撞肚子 @某人（两个人都得在孕期）｜被邀请的人回 .撞肚子 接受 / 拒绝';
+      if (tgt.userId === uid) return '自己撞自己……只能撞到桌子。';
+      if (!d.preg) return '你没有怀孕，没有肚子可以撞。';
+      const T = targetData(tgt);
+      if (!T.d.preg) return `${T.name} 没有怀孕，撞不了。`;
+      if (d.bumpDay !== day) {
+        d.bumpDay = day;
+        d.bumpN = 0;
+      }
+      if (d.bumpN >= 3) return '今天已经撞了 3 次了，让宝宝歇歇吧。';
+      d.bumpN++;
+      T.d.bump = { from: uid, name: d.name, ts: t };
+      saveUser(T.uid, T.d);
+      saveUser(uid, d);
+      return [
+        `🤰 ${d.name}（孕 ${pregWeek(d.preg)} 周）挺着肚子向 ${T.name}（孕 ${pregWeek(T.d.preg)} 周）发起了孕肚互撞！`,
+        `${T.name}，回复 .撞肚子 接受 或 .撞肚子 拒绝（${BUMP_INVITE_MIN} 分钟内有效）`,
       ];
     },
     { delegate: true }
