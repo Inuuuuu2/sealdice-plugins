@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.9.0
+// @version      2.10.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-05
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.9.0';
+  const VERSION = '2.10.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1673,7 +1673,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (1 + haremBonus(d)) * (getConfig().speed / 100);
   }
   // ---- 法宝 ----
   function gearOf(d, slot) {
@@ -3592,6 +3592,257 @@
     saveUser(pid, pd);
     return [fill(sp.text, { a: S.an, b: S.bn }), `（${spot}：${sp.desc}。群友可以 .双修 护法 或 .双修 起哄）`, ''].concat(dualHeader(S));
   });
+
+  // ======================= 后宫 =======================
+  // 宫主：d.harem = { 成员uid: { since, favor } }；成员：d.haremOf = 宫主uid，d.haremFavor = 自己的宠爱（镜像一份，算加成用）
+  // 一切都要对方同意，成员随时可以 .后宫 出宫
+  const HAREM_MAX = 5;
+  const HAREM_RANKS = [
+    { min: 120, name: '白月光', bonus: 0.05 },
+    { min: 80, name: '心尖宠', bonus: 0.04 },
+    { min: 50, name: '宠侍', bonus: 0.03 },
+    { min: 25, name: '贵人', bonus: 0.02 },
+    { min: 10, name: '常在', bonus: 0.01 },
+    { min: 0, name: '答应', bonus: 0 },
+  ];
+  const HAREM_FLIP = [
+    '{a} 在一排玉牌里挑了半天，最后翻到了 {b} 的牌子。{b} 当晚被请去赏月品茶。',
+    '{a} 闭着眼睛随手一翻——是 {b}！{b} 嘴上说着“怎么又是我”，嘴角却压不住。',
+    '{a} 召 {b} 来洞府下棋，{b} 一连赢了三盘，{a} 只好认输，还赏了一壶灵茶。',
+    '{a} 带着 {b} 去后山看云海，{b} 指着一朵云说像 {a}，{a} 盯着看了半天也没看出来。',
+    '{a} 翻了 {b} 的牌子，结果两人聊修炼心得聊到天亮，什么也没干。',
+    '{a} 请 {b} 一起炼丹，{b} 手一抖炸了炉，两人顶着一脸黑灰笑成一团。',
+  ];
+  const HAREM_COURT = [
+    { text: '{b} 亲手做了一盒桂花糕送去，{a} 尝了一块就全吃完了。', v: [4, 8] },
+    { text: '{b} 在 {a} 必经的小路上“偶遇”，还恰好在吹一支新学的曲子。', v: [3, 7] },
+    { text: '{b} 给 {a} 绣了一个香囊，针脚歪歪扭扭，{a} 却天天挂在腰上。', v: [5, 9] },
+    { text: '{b} 想给 {a} 一个惊喜，结果惊喜变成了惊吓——洞府门口的灵鹤被吓飞了。', v: [1, 4] },
+    { text: '{b} 写了一首诗送给 {a}，押韵全靠硬凑，{a} 读完笑了一整天。', v: [3, 7] },
+    { text: '{b} 趁 {a} 打坐时偷偷帮 TA 把洞府打扫得一尘不染。', v: [4, 8] },
+  ];
+  const HAREM_FIGHT = [
+    '{w} 在 {l} 的茶里放了一大勺盐，{l} 一口喷了出来，当场失态。',
+    '{w} 抢先一步把 {l} 准备的礼物“不小心”踩碎了，还一脸无辜。',
+    '{w} 和 {l} 在御花园里比剑，{w} 一剑挑飞了 {l} 的发簪。',
+    '{w} 散布消息说 {l} 偷吃了宫主的灵果，{l} 百口莫辩。',
+    '{w} 和 {l} 斗诗，{w} 一首接一首，{l} 憋了半天只憋出一句“床前明月光”。',
+  ];
+  function haremRank(f) {
+    return HAREM_RANKS.filter((r) => (f || 0) >= r.min)[0];
+  }
+  function haremCount(d) {
+    return Object.keys(d.harem || {}).length;
+  }
+  // 修炼加成：宫主每位成员 +2%；成员按宠爱等级 +0～5%
+  function haremBonus(d) {
+    if (haremCount(d)) return 0.02 * haremCount(d);
+    if (d.haremOf) return haremRank(d.haremFavor).bonus;
+    return 0;
+  }
+  function haremDay(d) {
+    const day = todayStr();
+    if (!d.hDay || d.hDay.day !== day) d.hDay = { day: day, flip: 0, gift: {}, court: 0, fight: 0 };
+    return d.hDay;
+  }
+  function haremSetFavor(owner, uid, member, v) {
+    const f = Math.max(0, Math.round(v));
+    owner.harem[uid].favor = f;
+    member.haremFavor = f;
+    return f;
+  }
+  // 清理对不上的成员（被重置、自己出宫等）
+  function haremClean(U, ouid) {
+    const o = U.get(ouid);
+    Object.keys(o.harem || {}).forEach((u) => {
+      const m = U.get(u);
+      if (!m.joined || m.haremOf !== ouid) delete o.harem[u];
+    });
+    return o;
+  }
+  function haremLeave(U, ouid, muid) {
+    const o = U.get(ouid);
+    const m = U.get(muid);
+    if (o.harem) delete o.harem[muid];
+    if (m.haremOf === ouid) {
+      m.haremOf = '';
+      m.haremFavor = 0;
+    }
+  }
+
+  defCmd(['后宫'], `开后宫（全凭自愿，成员随时能走）。宫主每位成员修炼 +2%，成员宠爱越高加成越高（最多 +5%）。\n.后宫 —— 查看\n.后宫 纳 @某人 —— 邀请对方入宫（最多 ${HAREM_MAX} 位），对方 .后宫 同意 / 拒绝\n宫主：.后宫 翻牌 [@某人]（每天一次）　.后宫 赏赐 @某人 灵石数　.后宫 遣散 @某人　.后宫 解散 确认\n成员：.后宫 争宠（每天一次）　.后宫 宫斗 @另一位成员（每天一次）　.后宫 出宫`, (ctx, msg, cmdArgs) => {
+    const P = getMe(ctx, msg);
+    const me = P.me;
+    if (!me.joined) return NOT_JOINED;
+    const sub = cmdArgs.getArgN(1);
+    const t = now();
+    const U = userCache({ [P.uid]: me });
+    const done = (x) => {
+      U.saveAll();
+      return x;
+    };
+    if (sub === '纳') {
+      if (ctx.isPrivate) return '纳人要在群里，大家都看着才算数。';
+      const T = getTarget(ctx, cmdArgs, P.uid, '纳');
+      if (T.err) return T.err;
+      if (me.haremOf) return `你自己还在 ${U.get(me.haremOf).name} 的后宫里呢，先 .后宫 出宫 再说。`;
+      haremClean(U, P.uid);
+      if (haremCount(me) >= HAREM_MAX) return done(`后宫已经住满 ${HAREM_MAX} 位了，再多就要打起来了。`);
+      if (me.harem && me.harem[T.uid]) return `${T.td.name} 已经在你的后宫里了。`;
+      if (me.partner && me.partner.uid === T.uid) return `${T.td.name} 是你的道侣——那是正宫，不用纳。`;
+      if (T.td.haremOf) return `${T.td.name} 已经是别人后宫里的人了。`;
+      if (haremCount(T.td)) return `${T.td.name} 自己就开着后宫呢，两位宫主可不能互相纳。`;
+      T.td.haremInvite = { uid: P.uid, name: me.name, ts: t };
+      saveUser(T.uid, T.td);
+      return done(`📜 ${me.name} 向 ${T.td.name} 递上一卷烫金请帖：“愿请道友入我宫中，共享仙途。”\n${T.td.name} 发送 .后宫 同意 或 .后宫 拒绝（10 分钟内有效）。`);
+    }
+    if (sub === '同意' || sub === '拒绝') {
+      const inv = me.haremInvite;
+      me.haremInvite = null;
+      if (!inv || t - inv.ts > 10 * 60000) return done('没有人邀请你入宫（或者已经过期了）。');
+      if (sub === '拒绝') return done(`🙅 ${me.name} 把请帖折成了一只纸鹤，放飞了。${inv.name} 的邀请被婉拒。`);
+      if (me.haremOf) return done('你已经在别人的后宫里了。');
+      if (haremCount(me)) return done('你自己开着后宫，不能再入别人的宫。');
+      const o = haremClean(U, inv.uid);
+      if (!o.joined || o.haremOf) return done(`${inv.name} 现在没法开后宫了。`);
+      if (haremCount(o) >= HAREM_MAX) return done(`${o.name} 的后宫已经住满了。`);
+      if (!o.harem) o.harem = {};
+      o.harem[P.uid] = { since: todayStr(), favor: 0 };
+      me.haremOf = inv.uid;
+      me.haremFavor = 0;
+      cnt(o, 'haremJoin');
+      const lines = [`🏯 ${me.name} 接过请帖，入了 ${o.name} 的后宫，封为【答应】！`, `${o.name} 的后宫现在有 ${haremCount(o)} 位。宫主修炼 +${haremCount(o) * 2}%。`];
+      if (o.partner) lines.push(`（正宫 ${U.get(o.partner.uid).name} 听说了这件事，${pick(['端起茶喝了一口，什么也没说。', '默默把醋坛子往身边挪了挪。', '笑眯眯地说：“以后常来坐坐。”', '当场多喝了三杯。'])}）`);
+      lines.push(bondAdd(P.uid, me, inv.uid, o, 3));
+      return done(lines);
+    }
+    if (sub === '出宫') {
+      if (!me.haremOf) return '你不在谁的后宫里。';
+      const o = U.get(me.haremOf);
+      haremLeave(U, me.haremOf, P.uid);
+      return done(`🚪 ${me.name} 收拾好包袱，离开了 ${o.name} 的后宫。${pick(['外面的天空真大。', '临走前还顺走了一盒桂花糕。', '回头看了一眼，又头也不回地走了。'])}`);
+    }
+    // ---- 宫主 ----
+    if (['翻牌', '赏赐', '遣散', '解散'].indexOf(sub) >= 0) {
+      haremClean(U, P.uid);
+      const n = haremCount(me);
+      if (!n) return done('你还没有后宫。发送 .后宫 纳 @某人 邀请第一位吧。');
+      const day = haremDay(me);
+      if (sub === '解散') {
+        if (cmdArgs.getArgN(2) !== '确认') return done(`真的要解散后宫吗？${n} 位成员都会离开。确定请发 .后宫 解散 确认`);
+        Object.keys(me.harem).forEach((u) => haremLeave(U, P.uid, u));
+        return done(`🍂 ${me.name} 遣散了整个后宫。曲终人散，宫门落锁。`);
+      }
+      const tg = firstTarget(ctx, cmdArgs);
+      if (sub === '遣散') {
+        if (!tg || !me.harem[tg.userId]) return done('要遣散谁？.后宫 遣散 @某人（必须是你后宫里的人）');
+        const m = U.get(tg.userId);
+        haremLeave(U, P.uid, tg.userId);
+        return done(`📤 ${me.name} 遣散了 ${m.name}。${m.name} ${pick(['抱着自己的小包袱出了宫门。', '临走前狠狠瞪了一眼。', '如释重负地伸了个懒腰。'])}`);
+      }
+      if (sub === '赏赐') {
+        if (!tg || !me.harem[tg.userId]) return done('要赏赐谁？.后宫 赏赐 @某人 灵石数');
+        const m = U.get(tg.userId);
+        let v = numberArg(cmdArgs);
+        if (isNaN(v) || v < 1) return done('赏多少灵石？.后宫 赏赐 @某人 灵石数');
+        if (me.stones < v) return done(`你只有 ${me.stones} 灵石。`);
+        if (day.gift[tg.userId]) return done(`今天已经赏过 ${m.name} 了，赏太多会被说偏心的。`);
+        day.gift[tg.userId] = 1;
+        me.stones -= v;
+        m.stones += v;
+        const add = clamp(Math.floor(v / (40 * (me.realm + 1))), 1, 12);
+        const f = haremSetFavor(me, tg.userId, m, me.harem[tg.userId].favor + add);
+        return done([`💰 ${me.name} 赏了 ${m.name} ${v} 灵石，${pick(['还附了一张写着“乖”的字条。', '装在一个绣着金线的荷包里。', '当着全宫的面赏的，排场十足。'])}`, `💗 ${m.name} 宠爱 +${add}（${f}，【${haremRank(f).name}】）`]);
+      }
+      // 翻牌
+      if (day.flip) return done('今天已经翻过牌子了，明天再翻吧。');
+      let uid = tg && me.harem[tg.userId] ? tg.userId : '';
+      if (!uid) uid = pick(Object.keys(me.harem));
+      const m = U.get(uid);
+      day.flip = 1;
+      const add = randInt(5, 10);
+      const before = haremRank(me.harem[uid].favor);
+      const f = haremSetFavor(me, uid, m, me.harem[uid].favor + add);
+      const ra = applyReward(me, { exp: 1.5 });
+      const rb = applyReward(m, { exp: 2 });
+      cnt(me, 'haremFlip');
+      const lines = [`🀄 ${fill(pick(HAREM_FLIP), { a: me.name, b: m.name })}`, `${me.name}：${ra.parts.join('　')}　${m.name}：${rb.parts.join('　')}`, `💗 ${m.name} 宠爱 +${add}（${f}）`];
+      const after = haremRank(f);
+      if (after.name !== before.name) lines.push(`🎊 ${m.name} 晋封为【${after.name}】！修炼 +${Math.round(after.bonus * 100)}%`);
+      if (me.partner && Math.random() < 0.3) lines.push(`🍶 正宫 ${U.get(me.partner.uid).name} ${pick(['今晚的饭菜格外酸。', '在院子里练了一晚上的剑。', '笑着说没关系，然后把宫主的枕头扔到了门外。'])}`);
+      lines.push(bondAdd(P.uid, me, uid, m, 2));
+      return done(lines);
+    }
+    // ---- 成员 ----
+    if (sub === '争宠' || sub === '宫斗') {
+      if (!me.haremOf) return '你不在谁的后宫里。';
+      const o = haremClean(U, me.haremOf);
+      if (!o.harem || !o.harem[P.uid]) {
+        me.haremOf = '';
+        return done('你已经不在那个后宫里了。');
+      }
+      const day = haremDay(me);
+      if (sub === '争宠') {
+        if (day.court) return done('今天已经争过宠了，矜持一点。');
+        day.court = 1;
+        const C = pick(HAREM_COURT);
+        const add = randInt(C.v[0], C.v[1]);
+        const f = haremSetFavor(o, P.uid, me, o.harem[P.uid].favor + add);
+        return done([`💐 ${fill(C.text, { a: o.name, b: me.name })}`, `💗 宠爱 +${add}（${f}，【${haremRank(f).name}】）`]);
+      }
+      const tg = firstTarget(ctx, cmdArgs);
+      if (!tg || tg.userId === P.uid || !o.harem[tg.userId]) return done('要和谁宫斗？.后宫 宫斗 @同一个后宫里的另一位');
+      if (day.fight) return done('今天已经斗过了，留点力气明天再斗。');
+      day.fight = 1;
+      const r = U.get(tg.userId);
+      const sa = power(me) * rand(0.6, 1.4) * (1 + o.harem[P.uid].favor / 200);
+      const sb = power(r) * rand(0.6, 1.4) * (1 + o.harem[tg.userId].favor / 200);
+      const win = sa >= sb;
+      const W = win ? { u: P.uid, d: me } : { u: tg.userId, d: r };
+      const L = win ? { u: tg.userId, d: r } : { u: P.uid, d: me };
+      const steal = Math.min(o.harem[L.u].favor, randInt(4, 8));
+      haremSetFavor(o, W.u, W.d, o.harem[W.u].favor + steal + 2);
+      haremSetFavor(o, L.u, L.d, o.harem[L.u].favor - steal);
+      cnt(W.d, 'haremWin');
+      return done([`⚔️ ${me.name} 向 ${r.name} 发起了宫斗！`, `${fill(pick(HAREM_FIGHT), { w: W.d.name, l: L.d.name })}`, `🏆 ${W.d.name} 胜！宠爱 +${steal + 2}，${L.d.name} 宠爱 -${steal}`, bondAdd(P.uid, me, tg.userId, r, -1)]);
+    }
+    // ---- 查看 ----
+    if (haremCount(me) || (me.harem && Object.keys(me.harem).length)) {
+      haremClean(U, P.uid);
+      const list = Object.keys(me.harem)
+        .map((u) => ({ u: u, d: U.get(u), f: me.harem[u].favor }))
+        .sort((a, b) => b.f - a.f);
+      const lines = [`🏯 ${me.name} 的后宫（${list.length}/${HAREM_MAX}）　宫主修炼 +${list.length * 2}%`];
+      if (me.partner) lines.push(`👑 正宫：${U.get(me.partner.uid).name}（道侣）`);
+      list.forEach((x, i) => lines.push(`${i === 0 ? '🌙' : '·'} 【${haremRank(x.f).name}】${x.d.name} —— 宠爱 ${x.f}，入宫 ${x.d.joined ? me.harem[x.u].since : '?'}`));
+      const day = haremDay(me);
+      lines.push(day.flip ? '今天已经翻过牌子了。' : '🀄 今天还没翻牌子：.后宫 翻牌 [@某人]');
+      lines.push('.后宫 纳 @某人　.后宫 赏赐 @某人 灵石数　.后宫 遣散 @某人');
+      return done(lines);
+    }
+    if (me.haremOf) {
+      const o = haremClean(U, me.haremOf);
+      if (!o.harem || !o.harem[P.uid]) {
+        me.haremOf = '';
+        return done('你已经不在那个后宫里了。');
+      }
+      const f = o.harem[P.uid].favor;
+      const rk = haremRank(f);
+      const next = HAREM_RANKS.slice().reverse().filter((r) => r.min > f)[0];
+      const rivals = Object.keys(o.harem).filter((u) => u !== P.uid).map((u) => `${U.get(u).name}（${o.harem[u].favor}）`);
+      const day = haremDay(me);
+      return done([
+        `🏯 ${me.name} 在 ${o.name} 的后宫，位分【${rk.name}】，宠爱 ${f}${next ? `（${next.min} 晋封【${next.name}】）` : '（已是最高）'}，修炼 +${Math.round(rk.bonus * 100)}%`,
+        rivals.length ? `同宫：${rivals.join('、')}` : '后宫里目前只有你一位。',
+        `${day.court ? '今天争过宠了' : '💐 .后宫 争宠'}　${day.fight ? '今天斗过了' : '⚔️ .后宫 宫斗 @同宫的人'}　🚪 .后宫 出宫`,
+      ]);
+    }
+    return done([
+      '🏯 你还没有后宫，也不在谁的后宫里。',
+      `.后宫 纳 @某人 —— 邀请对方入宫（对方同意才行，最多 ${HAREM_MAX} 位）`,
+      '有了后宫：宫主每位成员修炼 +2%；成员按宠爱分位分：' + HAREM_RANKS.slice().reverse().map((r) => r.name).join(' → ') + '，最高修炼 +5%',
+    ]);
+  }, { delegate: true });
 
   defCmd(['传功'], '境界更高的道友把自己的修为传给群友（每天一次，有损耗）。\n.传功 @某人', (ctx, msg, cmdArgs) => {
     if (ctx.isPrivate) return '传功要在群里进行哦。';
@@ -7937,6 +8188,10 @@
     { id: 'pat', name: '撸宠狂魔', desc: '摸摸仙宠 200 次', check: (d) => cntOf(d, 'pat') >= 200 },
     { id: 'partner', name: '道侣', desc: '结成道侣', check: (d) => !!d.partner },
     { id: 'dual100', name: '天作之合', desc: '双修 100 次', check: (d) => stOf(d, 'dual') >= 100 },
+    { id: 'harem5', name: '三宫六院', desc: '后宫住满 5 位', check: (d) => haremCount(d) >= HAREM_MAX },
+    { id: 'haremTop', name: '白月光', desc: '在后宫里晋封【白月光】', check: (d) => (d.haremFavor || 0) >= 120 },
+    { id: 'haremWin', name: '宫斗冠军', desc: '宫斗获胜 10 次', check: (d) => cntOf(d, 'haremWin') >= 10 },
+    { id: 'haremFlip', name: '翻牌达人', desc: '翻牌子 30 次', hidden: true, check: (d) => cntOf(d, 'haremFlip') >= 30 },
     { id: 'sync10', name: '心意相通', desc: '双修时心意相通 10 次', check: (d) => cntOf(d, 'sync') >= 10 },
     { id: 'date30', name: '花前月下', desc: '和道侣约会 30 次', check: (d) => ((d.partner && d.partner.dates) || 0) >= 30 },
     { id: 'token10', name: '三生三世', desc: '同心结升到满级', check: (d) => tokenLv(d) >= TOKEN_MAX },
@@ -8888,6 +9143,8 @@
           '· 品级：灵力 35 中品、65 上品、100 且心神 ≥40 圆满。上品默契 +2、圆满 +3，还会获得 2 小时「灵力共鸣」（修炼 +20%）；中品以上顺便治好伤',
           '· 群友在旁边：.双修 护法（心神 +10）或 .双修 起哄（灵力 +8、心神 -8），每场每人一次、最多 4 人',
           '· 默契等级（双修、约会、送礼、贺喜都会涨）：' + BOND_LEVELS.slice().reverse().map((b) => `${b.name}${b.min ? ` ${b.min}` : ''}${b.bonus ? ` +${pct(b.bonus * 100)}%` : ''}`).join(' → '),
+          `· 🏯 .后宫：.后宫 纳 @某人 邀请入宫（对方 .后宫 同意，最多 ${HAREM_MAX} 位；道侣是正宫，不用纳）。宫主每位成员修炼 +2%；成员按宠爱分位分：` + HAREM_RANKS.slice().reverse().map((r) => `${r.name}${r.min ? ' ' + r.min : ''}`).join(' → ') + '，最高修炼 +5%',
+          '· 宫主每天 .后宫 翻牌 [@某人] 一次（两人得修为，宠爱 +5～10），.后宫 赏赐 @某人 灵石数（每人每天一次，按金额加宠爱）；成员每天 .后宫 争宠、.后宫 宫斗 @同宫的人（赢了抢对方宠爱）各一次；成员随时 .后宫 出宫，宫主可以 .后宫 遣散 @某人',
           '· .传功 @某人：大境界比对方高才行，每天一次，消耗你约 2 次打坐的修为，对方得到其中 60%',
           '· .赠送 @某人 物品/灵石 数量：直接送东西',
         ],
@@ -9092,7 +9349,7 @@
     法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
     切磋: '斗法', 打劫: '斗法', 相克: '斗法',
-    双修: '道侣', 默契: '道侣', 传功: '道侣', 赠送: '道侣', 社交: '道侣',
+    双修: '道侣', 默契: '道侣', 传功: '道侣', 后宫: '道侣', 翻牌: '道侣', 宫斗: '道侣', 赠送: '道侣', 社交: '道侣',
     妖兽: '群活动', 讨伐: '群活动', 抢: '群活动', 天降机缘: '群活动',
     加成: '机缘', 每日: '机缘', 兽潮: '活动', 周报: '活动', 节日: '活动', 春节: '活动', 圣诞: '活动', 红包: '活动',
     门派: '宗门', 贡献: '宗门', 宝库: '宗门', 俸禄: '宗门', 宗门任务: '宗门',
@@ -9180,6 +9437,7 @@
         '.道侣 @某人 —— 递桃花（.道侣 同意/拒绝/解除 确认）',
         '.道侣 约会 / 信物 [升级] / 贺喜 —— 每日约会、同心结、喜宴吃喜糖',
         '.双修 [地点] —— 邀道侣双修；开始后每重两人各选 .双修 1 引气 / 2 守心 / 3 交融（群友可以 .双修 护法 / 起哄）',
+        '.后宫 —— 开后宫：.后宫 纳 @某人（对方同意）、翻牌、赏赐、争宠、宫斗、出宫',
         '.传功 @某人 —— 高境界给低境界传修为（每天一次）',
         '.赠送 @某人 物品/灵石 数量',
       ],
