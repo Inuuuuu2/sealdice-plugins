@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.3.0
+// @version      1.4.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -353,6 +353,7 @@
     seal.ext.registerIntConfig(ext, 'kidYearHours', 12, '孩子每长 1 岁需要的现实小时（18 岁成年）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareCdMin', 60, '同一个孩子，每位家长照顾的间隔（分钟）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareDaily', 5, '同一个孩子，每位家长每天最多照顾几次', '宝宝');
+    seal.ext.registerIntConfig(ext, 'sitHours', 24, '.宝宝 托付 / 奶妈 一次帮忙多少小时', '宝宝');
     seal.ext.registerBoolConfig(ext, 'ambient', true, '群聊时偶尔冒出胎动、孩子的小动静', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientChance', 30, '每条群消息触发小动静的概率，千分比（30 = 3%）', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientCdMin', 120, '同一个人两次小动静至少间隔多少分钟', '群聊小动静');
@@ -390,6 +391,7 @@
       kidYearHours: Math.max(1, cfgInt('kidYearHours', 12)),
       kidCareCdMin: Math.max(0, cfgInt('kidCareCdMin', 60)),
       kidCareDaily: Math.max(1, cfgInt('kidCareDaily', 5)),
+      sitHours: Math.max(1, cfgInt('sitHours', 24)),
       ambient: cfgBool('ambient', true),
       ambientChance: clamp(cfgInt('ambientChance', 30), 0, 1000),
       ambientCdMin: Math.max(1, cfgInt('ambientCdMin', 120)),
@@ -444,6 +446,8 @@
     if (!Array.isArray(k.god)) k.god = [];
     if (!k.cere) k.cere = {};
     if (!Array.isArray(k.parents)) k.parents = [];
+    if (!k.sit) k.sit = {}; // 帮忙带的人 { uid: { until, role, name } }
+    if (!k.friends) k.friends = {}; // 小伙伴 { kidId: 好友度 }
     return k;
   }
   function saveKid(k) {
@@ -744,10 +748,12 @@
       '.生 —— 到了预产期就生！',
       '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大',
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
+      '.宝宝 托付 @某人 ／ .宝宝 奶妈 @某人 —— 请人帮忙带孩子（对方 .宝宝 接受）',
+      '.宝宝 串门 @某人 —— 带孩子去别人家玩，交小伙伴',
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -885,6 +891,9 @@
     if (T.d.inv) T.d.inv.ts -= ms;
     kidsOf(T.d).forEach((k) => {
       k.born -= ms;
+      Object.keys(k.sit).forEach((u) => {
+        k.sit[u].until -= ms;
+      });
       Object.keys(k.care).forEach((u) => {
         k.care[u].last = 0;
       });
@@ -944,6 +953,7 @@
     { key: 'evil', title: '😈 阴谋榜', unit: '次陷害得手', short: '次', alias: ['阴谋', '陷害', '坏人', '反派'] },
     { key: 'guard', title: '🛡️ 守护榜', unit: '次挡下陷害', short: '次', alias: ['守护', '保护', '护妻'] },
     { key: 'bump', title: '💥 撞肚子榜', unit: '胜', short: '胜', alias: ['撞肚子', '撞肚', '互撞', '撞'] },
+    { key: 'sit', title: '🧺 带娃榜', unit: '次帮忙照顾', short: '次', alias: ['带娃', '保姆', '奶妈', '帮带'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -977,7 +987,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -986,6 +996,7 @@
       if (d.evilWin) rows.evil.push({ uid: u, name: nameOf(u), v: d.evilWin });
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
       if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
+      if (d.sitCare) rows.sit.push({ uid: u, name: nameOf(u), v: d.sitCare });
     });
     Object.keys(god).forEach((u) => rows.god.push({ uid: u, name: (users[u] && users[u].name) || godName[u] || '某人', v: god[u] }));
     kidList.forEach((k) => {
@@ -1046,11 +1057,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1492,6 +1503,7 @@
     d.preg = null;
     d.rest = t + cfg.restHours * HOUR;
     d.births = (d.births || 0) + 1;
+    d.lastBirth = t;
     saveUser(uid, d);
     if (pd) {
       pd.waiting = pd.waiting.filter((x) => x.uid !== uid);
@@ -1501,11 +1513,27 @@
   });
 
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助'].concat(Object.keys(KID_CARE_ALIAS));
+  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交'].concat(Object.keys(KID_CARE_ALIAS));
+
+  function sitSection(uid, d) {
+    const cfg = getCfg();
+    const t = now();
+    const out = [];
+    const sk = sittingKids(uid, d);
+    if (sk.changed) saveUser(uid, d);
+    if (sk.kids.length) {
+      out.push('🧺 正在帮忙带：');
+      sk.kids.forEach((k) => out.push(`　${stageOf(kidAge(k)).icon} ${k.name}（${homeName(k)}家·${k.sit[uid].role}，还剩 ${fmtDur(k.sit[uid].until - t)}）`));
+    }
+    if (d.sitInv && t - d.sitInv.ts <= cfg.inviteMin * MIN) out.push(`📩 ${loadUser(d.sitInv.from).name || d.sitInv.name} 请你当${d.sitInv.role}：.宝宝 接受 / .宝宝 拒绝`);
+    return out;
+  }
 
   function kidList(uid, d, viewerUid, viewerName) {
     const own = uid === viewerUid;
     const kids = kidsOf(d);
+    const sitLines = own ? sitSection(uid, d) : [];
+    if (!kids.length && sitLines.length) return sitLines.concat(['👉 .宝宝 喂/学/玩 照顾帮忙带的孩子']);
     if (!kids.length) {
       if (!own) return `${d.name || 'TA'} 还没有孩子。` + (d.preg ? `（不过肚子里那个孕 ${pregWeek(d.preg)} 周了）` : '');
       const out = ['你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘'];
@@ -1519,7 +1547,8 @@
         const c = ceremony(k, uid);
         if (c) out.push('', c);
       });
-      out.push('👉 .宝宝 名字 看详情｜.宝宝 喂/学/玩 一起照顾（所有没成年的孩子）');
+      sitLines.forEach((l) => out.push(l));
+      out.push('👉 .宝宝 名字 看详情｜.宝宝 喂/学/玩 一起照顾｜.宝宝 串门 @某人｜.宝宝 托付 @某人');
     } else {
       const young = kids.filter((k) => kidAge(k) < ADULT_AGE);
       const k = pick(young.length ? young : kids);
@@ -1541,17 +1570,222 @@
     out.push(`天赋：【${k.trait}】${tr.desc}${tr.stat ? `（照顾时${STAT_NAME[tr.stat]}加成 ×1.5）` : ''}`);
     out.push(statLine(k.st));
     if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
+    const sitters = Object.keys(k.sit).filter((u) => k.sit[u].until > now());
+    if (sitters.length) out.push('🧺 帮忙带：' + sitters.map((u) => `${k.sit[u].name}（${k.sit[u].role}）`).join('、'));
+    const fr = Object.keys(k.friends)
+      .sort((x, y) => k.friends[y] - k.friends[x])
+      .slice(0, 3)
+      .map((id) => {
+        const f = loadKid(id);
+        return f ? `${f.name}（${homeName(f)}家·${friendLevel(k.friends[id])}）` : '';
+      })
+      .filter(Boolean);
+    if (fr.length) out.push('🎈 小伙伴：' + fr.join('、'));
     if (k.career) out.push(`🎓 现在是：${k.career}`);
     const born = new Date(k.born + 8 * HOUR).toISOString().slice(0, 10);
     out.push(`出生：${born}，${k.kg} 公斤` + (k.twin > 1 ? `（${k.twin} 胞胎之一）` : '') + (k.egg ? '（蛋里孵出来的）' : ''));
-    if (isParent) out.push(`和你的亲密：${k.close[uid] || 0}`);
+    if (isParent || k.close[uid]) out.push(`和你的亲密：${k.close[uid] || 0}`);
     if (age < ADULT_AGE) {
       const yearMs = cfg.kidYearHours * HOUR;
       out.push(`🎂 还有 ${fmtDur((age + 1) * yearMs - (now() - k.born))} 满 ${age + 1} 岁`);
     }
     out.push(`💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
     if (c) out.push('', c);
-    if (isParent && age < ADULT_AGE) out.push(`👉 .宝宝 喂/学/玩 ${k.name}`);
+    if ((isParent || sitRole(k, uid)) && age < ADULT_AGE) out.push(`👉 .宝宝 喂/学/玩 ${k.name}` + (isParent ? '｜.宝宝 串门 @某人' : ''));
+    return out;
+  }
+
+  // ======================= 帮忙带孩子 / 奶妈 / 串门 =======================
+  // 托付：家长 .宝宝 托付 @某人 [名字]，对方 .宝宝 接受 后，在一段时间内能像家长一样 喂/学/玩
+  // 奶妈：同上，只带 5 岁以下；奶妈喂饭效果 ×2，刚生完孩子（3 天内）奶水充足 ×2.5
+  // 串门：.宝宝 串门 @某人，自家孩子去别人家玩，交小伙伴（好友度）
+  const NURSE_MAX_AGE = 5;
+  const FRIEND_LEVELS = [
+    [30, '形影不离'],
+    [15, '好朋友'],
+    [6, '玩伴'],
+    [1, '认识'],
+  ];
+  const VISIT_YOUNG = [
+    { text: '{a} 和 {b} 一起搭了一座比人还高的积木塔，然后一起把它推倒了，笑得满地打滚。' },
+    { text: '{a} 把最喜欢的糖分了一半给 {b}，{b} 回赠了一张画着两个小人的画。' },
+    { text: '{a} 和 {b} 为了抢同一个玩具打了起来，五分钟后又抱在一起哭着和好了。', fight: true },
+    { text: '{a} 和 {b} 合伙用蜡笔把 {host} 家的墙画成了动物园。' },
+    { text: '{a} 教 {b} 唱了一首自编的歌，歌词只有“嘿嘿嘿”。' },
+    { text: '{a} 和 {b} 并排睡午觉，醒来时两个人的口水连成了一片。' },
+  ];
+  const VISIT_OLD = [
+    { text: '{a} 和 {b} 躲在被窝里讲鬼故事，结果两个人都不敢去上厕所。' },
+    { text: '{a} 和 {b} 组队打游戏到半夜，被 {host} 当场抓包。' },
+    { text: '{a} 和 {b} 为了谁才是“老大”吵了一架，最后决定猜拳，猜了四十七次。', fight: true },
+    { text: '{a} 和 {b} 一起写作业，写着写着变成了一起画漫画。' },
+    { text: '{a} 和 {b} 偷偷交换了秘密，拉钩说谁也不许告诉大人。' },
+    { text: '{a} 和 {b} 在 {host} 家的阳台上数星星，数到第一百颗时一起睡着了。' },
+  ];
+
+  function friendLevel(n) {
+    for (let i = 0; i < FRIEND_LEVELS.length; i++) if (n >= FRIEND_LEVELS[i][0]) return FRIEND_LEVELS[i][1];
+    return '';
+  }
+  function sitRole(k, uid) {
+    const s = k.sit[uid];
+    return s && s.until > now() ? s.role : '';
+  }
+  // 我正在帮忙带的孩子（顺手清掉过期的）
+  function sittingKids(uid, d) {
+    const out = [];
+    const before = (d.sitting || []).length;
+    d.sitting = (d.sitting || []).filter((id) => {
+      const k = loadKid(id);
+      if (!k || !sitRole(k, uid) || kidAge(k) >= ADULT_AGE) return false;
+      out.push(k);
+      return true;
+    });
+    return { kids: out, changed: d.sitting.length !== before };
+  }
+  // 自己的 + 帮忙带的，按名字或序号找
+  function findAnyKid(uid, d, token) {
+    const k = findKid(d, token);
+    if (k) return k;
+    return sittingKids(uid, d).kids.find((x) => x.name === token) || null;
+  }
+  // 孩子怎么叫照顾的人
+  function careCall(k, uid, name) {
+    if (k.parents.indexOf(uid) >= 0) return callOf(k, uid);
+    return sitRole(k, uid) === '奶妈' ? name + '奶妈' : name;
+  }
+  function homeName(k) {
+    return k.parents.filter(Boolean).map((p) => loadUser(p).name || '某人').join('&');
+  }
+
+  function entrust(uid, d, tgt, w, role) {
+    const cfg = getCfg();
+    const usage = role === '奶妈' ? '用法：.宝宝 奶妈 @某人 [孩子名字]（只带 5 岁以下的小宝宝）' : '用法：.宝宝 托付 @某人 [孩子名字]（不写名字 = 所有没成年的孩子）';
+    if (!tgt || tgt.userId === uid) return usage;
+    let kids = kidsOf(d).filter((k) => kidAge(k) < ADULT_AGE);
+    if (w[1]) {
+      const k = findKid(d, w[1]);
+      if (!k) return `没有找到叫「${w[1]}」的孩子。`;
+      kids = [k];
+    }
+    if (!kids.length) return '你没有需要人带的孩子（没成年的）。';
+    if (role === '奶妈') {
+      kids = kids.filter((k) => kidAge(k) <= NURSE_MAX_AGE);
+      if (!kids.length) return `奶妈只带 ${NURSE_MAX_AGE} 岁以下的小宝宝，你家的孩子已经大啦，可以用 .宝宝 托付 @某人。`;
+    }
+    kids = kids.filter((k) => k.parents.indexOf(tgt.userId) < 0);
+    if (!kids.length) return '那也是TA自己的孩子呀，直接让TA .宝宝 喂/学/玩 就行。';
+    const T = targetData(tgt);
+    T.d.sitInv = { from: uid, name: d.name, ids: kids.map((k) => k.id), role: role, ts: now() };
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    const names = kids.map((k) => k.name).join('、');
+    return [
+      `🧺 ${d.name} 想请 ${T.name} 当 ${names} 的${role}（${fmtDur(cfg.sitHours * HOUR)}）。`,
+      role === '奶妈' ? '奶妈喂饭效果翻倍，刚生完孩子的话奶水更足。' : '帮忙期间可以像家长一样 .宝宝 喂/学/玩。',
+      `${T.name}，回复 .宝宝 接受 或 .宝宝 拒绝（${cfg.inviteMin} 分钟内有效）`,
+    ];
+  }
+
+  function acceptSit(uid, d) {
+    const cfg = getCfg();
+    const inv = d.sitInv;
+    const t = now();
+    if (!inv || t - inv.ts > cfg.inviteMin * MIN) {
+      if (inv) {
+        d.sitInv = null;
+        saveUser(uid, d);
+      }
+      return '现在没有人请你帮忙带孩子。';
+    }
+    d.sitInv = null;
+    const got = [];
+    d.sitting = d.sitting || [];
+    inv.ids.forEach((id) => {
+      const k = loadKid(id);
+      if (!k || kidAge(k) >= ADULT_AGE) return;
+      if (inv.role === '奶妈' && kidAge(k) > NURSE_MAX_AGE) return;
+      k.sit[uid] = { until: t + cfg.sitHours * HOUR, role: inv.role, name: d.name };
+      saveKid(k);
+      if (d.sitting.indexOf(id) < 0) d.sitting.push(id);
+      got.push(k.name);
+    });
+    saveUser(uid, d);
+    if (!got.length) return '孩子们已经长大了，不需要人带啦。';
+    const fname = loadUser(inv.from).name || inv.name;
+    const out = [`🤝 ${d.name} 接下了 ${fname} 的托付，当 ${got.join('、')} 的${inv.role}（${fmtDur(cfg.sitHours * HOUR)}）。`];
+    if (inv.role === '奶妈') out.push(d.lastBirth && t - d.lastBirth < 72 * HOUR ? '🍼 刚生完孩子，奶水充足：喂饭效果 ×2.5！' : '🍼 奶妈喂饭效果 ×2。');
+    out.push('👉 .宝宝 喂/学/玩 就能照顾TA们（.宝宝 里能看到正在帮忙带的孩子）');
+    return out;
+  }
+
+  function rejectSit(uid, d) {
+    const inv = d.sitInv;
+    if (!inv) return '现在没有人请你帮忙带孩子。';
+    d.sitInv = null;
+    saveUser(uid, d);
+    return `${d.name} 婉拒了 ${loadUser(inv.from).name || inv.name} 的托付：“最近实在抽不开身……”`;
+  }
+
+  function revokeSit(uid, d, tgt) {
+    let n = 0;
+    kidsOf(d).forEach((k) => {
+      let changed = false;
+      Object.keys(k.sit).forEach((s) => {
+        if (tgt && s !== tgt.userId) return;
+        delete k.sit[s];
+        changed = true;
+        n++;
+      });
+      if (changed) saveKid(k);
+    });
+    if (!n) return tgt ? `${tgt.name || 'TA'} 没有在帮你带孩子。` : '现在没有人在帮你带孩子。';
+    return `🏠 孩子们都接回家了。${tgt ? '谢谢 ' + (tgt.name || 'TA') + ' 的帮忙！' : '谢谢大家的帮忙！'}`;
+  }
+
+  function visit(uid, d, tgt, w) {
+    if (!tgt || tgt.userId === uid) return '用法：.宝宝 串门 @某人 [自家孩子名字]，带孩子去别人家玩（每天 3 次）';
+    let mine = kidsOf(d).filter((k) => kidAge(k) < ADULT_AGE);
+    if (w[1]) {
+      const k = findKid(d, w[1]);
+      if (!k) return `没有找到叫「${w[1]}」的孩子。`;
+      if (kidAge(k) >= ADULT_AGE) return `${k.name} 已经成年啦，不用串门了。`;
+      mine = [k];
+    }
+    if (!mine.length) return '你家没有没成年的孩子，没人可以串门。';
+    const T = targetData(tgt);
+    const theirs = kidsOf(T.d).filter((k) => kidAge(k) < ADULT_AGE);
+    const day = today();
+    if (d.visitDay !== day) {
+      d.visitDay = day;
+      d.visitN = 0;
+    }
+    const pairs = [];
+    mine.forEach((a) => theirs.forEach((b) => a.id !== b.id && pairs.push([a, b])));
+    if (!pairs.length) return `${T.name} 家没有能一起玩的孩子。`;
+    if (d.visitN >= 3) return '今天已经串了 3 次门了，孩子们玩累了。';
+    d.visitN++;
+    const pr = pick(pairs);
+    const a = pr[0];
+    const b = pr[1];
+    const older = Math.max(kidAge(a), kidAge(b)) > NURSE_MAX_AGE;
+    const ev = pick(older ? VISIT_OLD : VISIT_YOUNG);
+    const before = friendLevel(a.friends[b.id] || 0);
+    const pts = ev.fight ? 1 : ri(2, 4);
+    a.friends[b.id] = (a.friends[b.id] || 0) + pts;
+    b.friends[a.id] = (b.friends[a.id] || 0) + pts;
+    const ga = ri(1, 3);
+    const gb = ri(1, 3);
+    a.st.charm = clamp(a.st.charm + ga, 1, STAT_CAP);
+    b.st.charm = clamp(b.st.charm + gb, 1, STAT_CAP);
+    saveKid(a);
+    saveKid(b);
+    saveUser(uid, d);
+    const after = friendLevel(a.friends[b.id]);
+    const out = [`🚪 ${d.name} 带着 ${a.name} 去 ${T.name} 家串门，见到了 ${b.name}！`];
+    out.push(fill(ev.text, { a: a.name, b: b.name, host: T.name }));
+    out.push(`📈 ${a.name} 魅力 +${ga}　${b.name} 魅力 +${gb}｜好友度 +${pts}（${a.friends[b.id]}）`);
+    if (after !== before) out.push(`🎈 ${a.name} 和 ${b.name} 现在是「${after}」了！`);
     return out;
   }
 
@@ -1559,20 +1793,31 @@
     const cfg = getCfg();
     const t = now();
     const day = today();
+    const sk = sittingKids(uid, d);
     let list;
     if (token) {
-      const k = findKid(d, token);
+      const k = findAnyKid(uid, d, token);
       if (!k) return `没有找到叫「${token}」的孩子。发送 .宝宝 看看你的孩子们。`;
       list = [k];
-    } else list = kidsOf(d);
-    if (!list.length) return '你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘';
+    } else list = kidsOf(d).concat(sk.kids);
+    if (!list.length) {
+      if (sk.changed) saveUser(uid, d);
+      return '你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘（也可以等别人 .宝宝 托付 你帮忙带）';
+    }
     const young = list.filter((k) => kidAge(k) < ADULT_AGE);
     if (!young.length) return (token ? `${list[0].name} 已经` : '孩子们都已经') + '长大成人啦，现在轮到TA们照顾你了。';
     const c = KID_CARE[key];
     const out = [`${c.icon} ${d.name} 的${c.label}时间`];
     const waits = [];
     let did = 0;
+    let sitDid = 0;
     young.forEach((k) => {
+      const isParent = k.parents.indexOf(uid) >= 0;
+      const role = isParent ? '' : sitRole(k, uid);
+      if (!isParent && !role) {
+        waits.push(`${k.name}（托付已经结束）`);
+        return;
+      }
       const cr = k.care[uid] || (k.care[uid] = { last: 0, day: '', n: 0 });
       if (cr.day !== day) {
         cr.day = day;
@@ -1590,6 +1835,12 @@
       const tr = traitInfo(k.trait);
       let g = ri(2, 5);
       if (tr.stat === c.stat) g = Math.round(g * 1.5);
+      let note = '';
+      if (role === '奶妈' && key === '喂' && kidAge(k) <= NURSE_MAX_AGE) {
+        const mult = d.lastBirth && t - d.lastBirth < 72 * HOUR ? 2.5 : 2;
+        g = Math.round(g * mult);
+        note = `（奶妈 ×${mult}）`;
+      }
       const gains = {};
       add(gains, c.stat, g);
       if (Math.random() < 0.3) add(gains, 'luck', 1);
@@ -1598,12 +1849,16 @@
       k.close[uid] = (k.close[uid] || 0) + cl;
       cr.last = t;
       cr.n++;
-      out.push(`${stage.icon} ` + fill(pick(c.lines[stage.key]), { kid: k.name, call: callOf(k, uid) }));
-      out.push(`　📈 ${gainText(gains)}｜亲密 +${cl}`);
-      if (Math.random() < 0.3) out.push(`　💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
+      const from = role ? `（帮 ${homeName(k)} 家带）` : '';
+      out.push(`${stage.icon} ${from}` + fill(pick(c.lines[stage.key]), { kid: k.name, call: careCall(k, uid, d.name) }));
+      out.push(`　📈 ${gainText(gains)}${note}｜亲密 +${cl}`);
+      if (Math.random() < 0.3) out.push(`　💬 ${k.name}：「${kidSay(k, uid, role === '奶妈' ? d.name + '奶妈' : d.name)}」`);
       saveKid(k);
       did++;
+      if (role) sitDid++;
     });
+    if (sitDid) d.sitCare = (d.sitCare || 0) + sitDid;
+    if (sitDid || sk.changed) saveUser(uid, d);
     if (!did) return '孩子们刚被照顾过：' + waits.join('、');
     if (waits.length) out.push('⏳ 稍后再来：' + waits.join('、'));
     return out;
@@ -1650,7 +1905,7 @@
 
   defCmd(
     ['宝宝', '孩子', '崽崽'],
-    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 @某人 看别人家的孩子',
+    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 托付/奶妈 @某人 [名字]、.宝宝 接受/拒绝、.宝宝 收回 [@某人]｜.宝宝 串门 @某人｜.宝宝 @某人 看别人家的孩子',
     (ctx, msg, cmdArgs) => {
       const { uid, d } = getMe(ctx, msg);
       const w = words(cmdArgs);
@@ -1661,12 +1916,18 @@
       if (sub === '取名' || sub === '改名' || sub === '起名') return renameKid(uid, d, w);
       if (sub === '称呼') return setCall(uid, d, w);
       if (sub === '帮助') return helpText();
+      if (sub === '托付' || sub === '托管' || sub === '帮带') return entrust(uid, d, tgt, w, '保姆');
+      if (sub === '奶妈') return entrust(uid, d, tgt, w, '奶妈');
+      if (sub === '接受' || sub === '同意') return acceptSit(uid, d);
+      if (sub === '拒绝') return rejectSit(uid, d);
+      if (sub === '收回' || sub === '接回') return revokeSit(uid, d, tgt);
+      if (sub === '串门' || sub === '社交') return visit(uid, d, tgt, w);
       if (tgt && tgt.userId !== uid) {
         const T = targetData(tgt);
         return kidList(T.uid, T.d, uid, d.name);
       }
       if (!sub) return kidList(uid, d, uid, d.name);
-      const k = findKid(d, sub);
+      const k = findAnyKid(uid, d, sub);
       if (!k) return `没有找到叫「${sub}」的孩子。发送 .宝宝 看看你的孩子们。`;
       return kidDetail(k, uid, d);
     },
