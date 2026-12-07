@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>建议箱</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #f6f3ee; --card: #fffdf9; --ink: #2b2620; --sub: #8a8177; --line: #e8e1d6;
+    --accent: #d9603b; --accent-soft: #fbe9e2; --ok: #3d8b5f; --ok-soft: #e3f2e8; --no: #9a8f84; --no-soft: #efebe6;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1a18; --card: #262320; --ink: #eee8df; --sub: #a0978c; --line: #3a3530;
+      --accent: #ef7a55; --accent-soft: #3c2a22; --ok: #6cc391; --ok-soft: #22352a; --no: #8d847a; --no-soft: #2f2b27; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 20px 16px calc(40px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 18px; }
+  header h1 { font-size: 24px; margin: 0; letter-spacing: .02em; }
+  header span { color: var(--sub); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  label { display: block; font-size: 14px; color: var(--sub); margin: 0 0 6px; }
+  input[type=text], input[type=password], textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { min-height: 96px; resize: vertical; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+  .primary { background: var(--accent); color: #fff; font-weight: 600; }
+  .primary:disabled { opacity: .5; cursor: default; }
+  .ghost { background: transparent; color: var(--sub); padding: 6px 10px; }
+  .check { display: flex; align-items: center; gap: 6px; color: var(--sub); font-size: 14px; user-select: none; }
+  .count { color: var(--sub); font-size: 13px; margin-left: auto; }
+  .tabs { display: flex; gap: 6px; margin: 22px 0 12px; }
+  .tabs button { background: transparent; color: var(--sub); padding: 6px 12px; border-radius: 999px; }
+  .tabs button.on { background: var(--ink); color: var(--bg); }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 12px; margin-bottom: 10px; display: flex; gap: 12px; }
+  .vote { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    border-radius: 10px; background: var(--bg); color: var(--sub); padding: 6px 0; font-size: 13px; }
+  .vote b { font-size: 17px; color: var(--ink); line-height: 1.2; }
+  .vote.on { background: var(--accent-soft); color: var(--accent); }
+  .vote.on b { color: var(--accent); }
+  .vote:disabled { cursor: default; }
+  .body { flex: 1; min-width: 0; }
+  .text { white-space: pre-wrap; word-break: break-word; }
+  .meta { color: var(--sub); font-size: 13px; margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+  .tag.done { background: var(--ok-soft); color: var(--ok); }
+  .tag.no { background: var(--no-soft); color: var(--no); }
+  .tag.mine { background: var(--accent-soft); color: var(--accent); }
+  .reply { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 8px 8px 0; font-size: 14px; }
+  .empty { text-align: center; color: var(--sub); padding: 30px 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+  .hint { color: var(--sub); font-size: 13px; margin-top: 10px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>📮 建议箱</h1><span id="sub">和 QQ 里的 .建议箱 是同一个箱子</span></header>
+
+  <!-- 输入暗号 -->
+  <section id="gate" class="card hidden">
+    <label for="pass">群暗号</label>
+    <div class="row">
+      <input id="pass" class="grow" type="password" autocomplete="off" placeholder="在群里发 .建议箱 网页 查看">
+      <button class="primary" id="enter">进入</button>
+    </div>
+    <p class="hint">暗号只是为了挡住路人，输入一次就会记住。</p>
+  </section>
+
+  <main id="app" class="hidden">
+    <section class="card">
+      <label for="txt">写下你的建议</label>
+      <textarea id="txt" maxlength="300" placeholder="玩法、bug、想要的新功能都行"></textarea>
+      <div class="row" style="margin-top:10px">
+        <input id="nick" class="grow" type="text" maxlength="20" placeholder="你的名字（群名片）">
+        <label class="check"><input id="anon" type="checkbox"> 匿名</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <span class="count" id="cnt">0/300</span>
+        <button class="primary" id="send">投进箱子</button>
+      </div>
+    </section>
+
+    <nav class="tabs">
+      <button data-tab="open" class="on">待处理</button>
+      <button data-tab="all">全部</button>
+      <button data-tab="mine">我的</button>
+      <button class="ghost" id="refresh" style="margin-left:auto">刷新</button>
+    </nav>
+    <div id="list"></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== 云端配置（公开的 anon key，真正的保护在数据库函数里） =====
+const SB_URL = 'https://yohjyoslwbiujuphvebu.supabase.co';
+const SB_KEY = 'sb_publishable_Kd7oOQ99HC8OdLKGtwAQgA_N0uM_PzE';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k, d) => { try { return localStorage.getItem('sbox_' + k) || d; } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem('sbox_' + k, v); } catch (e) {} },
+};
+let me = store.get('me', '');
+if (!me) { me = 'web:' + Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('me', me); }
+let pass = store.get('pass', '');
+let tab = 'open';
+let rows = [];
+
+function toast(t) {
+  const el = $('toast'); el.textContent = t; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+const ERR = {
+  'bad pass': '暗号不对，去群里发 .建议箱 网页 看看',
+  'too short': '太短啦，多写几个字',
+  'too long': '最多 300 字',
+  'daily limit': '今天投够 5 条啦，明天再来',
+  'duplicate': '已经有一模一样的建议了，去给它点个赞吧',
+  'own': '不能给自己点赞哦',
+  'closed': '这条已经处理过了',
+  'not found': '这条建议不见了',
+};
+async function rpc(fn, body) {
+  const r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST',
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const m = (j && j.message) || ('HTTP ' + r.status);
+    throw new Error(ERR[m] || m);
+  }
+  return j;
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function when(ts) {
+  const d = new Date(ts), n = new Date();
+  const p = (x) => String(x).padStart(2, '0');
+  const md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  const sameDay = d.toDateString() === n.toDateString();
+  return (sameDay ? '今天' : md) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function render() {
+  let list = rows;
+  if (tab === 'open') list = rows.filter((r) => r.status === 'open');
+  if (tab === 'mine') list = rows.filter((r) => r.mine);
+  list = list.slice().sort((a, b) => (tab === 'open' ? b.votes - a.votes : 0) || b.id - a.id);
+  if (!list.length) {
+    $('list').innerHTML = '<div class="empty">' + (tab === 'mine' ? '你还没投过建议（匿名的不算）' : tab === 'open' ? '没有待处理的建议 🎉' : '箱子还是空的') + '</div>';
+    return;
+  }
+  $('list').innerHTML = list.map((r) => {
+    const open = r.status === 'open';
+    const tags = [];
+    if (r.status === 'done') tags.push('<span class="tag done">✅ 已采纳</span>');
+    if (r.status === 'no') tags.push('<span class="tag no">未采纳</span>');
+    if (r.mine) tags.push('<span class="tag mine">我的</span>');
+    return '<div class="item">' +
+      '<button class="vote' + (r.voted ? ' on' : '') + '" data-id="' + r.id + '"' + (open && !r.mine ? '' : ' disabled') + ' aria-label="附议">' +
+        '<span>' + (r.voted ? '已赞' : '👍') + '</span><b>' + r.votes + '</b></button>' +
+      '<div class="body"><div class="text">' + esc(r.body) + '</div>' +
+      '<div class="meta"><span>#' + r.id + '</span><span>' + (r.anon ? '匿名' : esc(r.name || '某人')) + '</span><span>' + when(r.ts) + '</span>' +
+        (r.src === 'qq' ? '<span>来自 QQ</span>' : '') + tags.join('') + '</div>' +
+      (r.reply ? '<div class="reply">💬 骰主：' + esc(r.reply) + '</div>' : '') +
+      '</div></div>';
+  }).join('');
+}
+
+async function load(quiet) {
+  try {
+    rows = await rpc('sb_list', { pass: pass, me: me, include_done: true });
+    render();
+    const news = await rpc('sb_inbox', { pass: pass, me: me });
+    if (news && news.length) toast('📬 你的建议 #' + news.map((n) => n.id).join('、#') + ' 有结果了');
+    if (!quiet) toast('已刷新');
+    return true;
+  } catch (e) {
+    if (/暗号/.test(e.message)) { showGate(); }
+    toast(e.message);
+    return false;
+  }
+}
+function showGate() { $('app').classList.add('hidden'); $('gate').classList.remove('hidden'); $('pass').focus(); }
+function showApp() { $('gate').classList.add('hidden'); $('app').classList.remove('hidden'); }
+
+$('enter').onclick = async () => {
+  pass = $('pass').value.trim();
+  if (!pass) return;
+  showApp();
+  if (await load(true)) store.set('pass', pass);
+};
+$('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('enter').click(); });
+$('nick').value = store.get('nick', '');
+$('txt').addEventListener('input', () => { $('cnt').textContent = $('txt').value.length + '/300'; });
+$('send').onclick = async () => {
+  const text = $('txt').value.trim();
+  const nick = $('nick').value.trim();
+  const anon = $('anon').checked;
+  if (!anon && !nick) { toast('写一下名字，或者勾选匿名'); $('nick').focus(); return; }
+  $('send').disabled = true;
+  try {
+    const id = await rpc('sb_submit', { pass: pass, me: me, nm: nick, txt: text, is_anon: anon, source: 'web', daily: 5 });
+    store.set('nick', nick);
+    $('txt').value = ''; $('cnt').textContent = '0/300';
+    toast('📮 收到！建议 #' + id + ' 已经投进箱子');
+    await load(true);
+  } catch (e) { toast(e.message); }
+  $('send').disabled = false;
+};
+$('list').addEventListener('click', async (e) => {
+  const b = e.target.closest('.vote');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  try {
+    const v = await rpc('sb_vote_toggle', { pass: pass, me: me, sid: Number(b.dataset.id) });
+    const r = rows.find((x) => x.id === Number(b.dataset.id));
+    if (r) { r.voted = v > 0; r.votes = v > 0 ? v : -v - 1; }
+    render();
+  } catch (err) { toast(err.message); b.disabled = false; }
+});
+document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+$('refresh').onclick = () => load(false);
+
+if (SB_URL.indexOf('__') === 0) {
+  $('sub').textContent = '（还没连上云端）';
+} else if (pass) { showApp(); load(true); } else showGate();
+</script>
+</body>
+</html>
