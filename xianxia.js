@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.26.0
+// @version      2.26.1
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.26.0';
+  const VERSION = '2.26.1';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1627,7 +1627,17 @@
     }
   }
 
+  // 配置缓存 10 秒：群里每条消息都要看一眼配置，不用每次都去问海豹
+  let CFG_CACHE = null;
+  let CFG_TS = 0;
   function getConfig() {
+    const t = Date.now();
+    if (CFG_CACHE && t - CFG_TS >= 0 && t - CFG_TS < 10000) return CFG_CACHE;
+    CFG_CACHE = readConfig();
+    CFG_TS = t;
+    return CFG_CACHE;
+  }
+  function readConfig() {
     const gi = (k, d) => {
       try {
         const v = seal.ext.getIntConfig(ext, k);
@@ -2229,18 +2239,20 @@
     const uid = msg.sender.userId;
     const me = loadUser(uid);
     if (me.joined) {
+      let dirty = false;
       if (!me.customName) {
         const n = validName(nickOf(ctx, msg));
         if (n && n !== me.name) {
           me.name = n;
-          saveUser(uid, me);
+          dirty = true;
         }
       }
       touchGroup(msg, uid);
       if (msg.groupId && me.lastGid !== msg.groupId) {
         me.lastGid = msg.groupId;
-        saveUser(uid, me);
+        dirty = true;
       }
+      if (dirty) saveUser(uid, me);
     }
     return { uid: uid, me: me };
   }
