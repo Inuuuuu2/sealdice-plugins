@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.20.0';
+  const VERSION = '2.21.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1789,7 +1789,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (1 + xianSpd(d)) * (getConfig().speed / 100);
   }
   // ---- 灵根天赋：灵根里的每种属性各带一个被动，灵根越纯越强 ----
   const ROOT_TALENT = {
@@ -2304,7 +2304,7 @@
     '🐾 仙宠：.寻宠 找一只陪你修仙，运气好能遇到喜之郎和拉拉肥',
     '👥 小群玩法：.羁绊、.印象、.悬赏、.雷珠、.群目标、.真心话、.大冒险',
     '💘 心动攻略：.攻略 和九位角色谈恋爱（galgame），约会送礼看剧情，告白后解锁结局',
-    '🌌 仙界：飞升后还能继续修到道祖，也可以 .转世 永久提升修炼速度和战力',
+    '🌌 仙界：飞升后 .仙界 在天庭任职，每天对群友放一次神通，做仙务攒功德升仙阶、领俸禄，周末赴蟠桃盛会；还能继续修到道祖，或 .转世',
     '🏆 成就：.成就 看看还有哪些没解锁，.称号 戴上你最得意的那个',
     '😈 正邪：想走捷径可以 .堕入魔道，正道修士则可以 .除魔 抢悬赏',
     '📋 每天上线先发 .日常，不知道做什么就看 .修仙 底部的建议',
@@ -2456,6 +2456,7 @@
     if (d.retreatStart) status.push(`闭关中（已 ${fmtDur(now() - d.retreatStart)}）`);
     if (isInjured(d)) status.push(`受伤（还需 ${fmtDur(d.injuredUntil - now())}）`);
     lines.push('状态：' + (status.length ? status.join('、') : '安好'));
+    if (isXian(d)) lines.push(`仙籍：【${XIAN_RANKS[xianRank(d)].n}】功德 ${(d.xian && d.xian.gong) || 0}${d.xian && d.xian.job ? ` · 天庭${d.xian.job}` : ' · 尚未任职'}（.仙界）`);
     if (d.partner) lines.push(`道侣：${loadUser(d.partner.uid).name || '???'}（${bondText(d.partner)}）`);
     if (d.farm) {
       const ripeN = d.farm.plots.filter((p) => plotReady(p)).length;
@@ -10772,6 +10773,9 @@
     { id: 'rk14', name: '道祖', desc: '万道归一，成为道祖', check: (d) => d.realm >= 14 },
     { id: 'rb1', name: '再世为人', desc: '转世一次', check: (d) => d.rebirth >= 1 },
     { id: 'rb3', name: '三生三世', desc: '转世三次', check: (d) => d.rebirth >= 3 },
+    { id: 'xianOff', name: '天庭打工人', desc: '在天庭任职', check: (d) => !!(d.xian && d.xian.job) },
+    { id: 'xianStar', name: '位列星君', desc: '仙阶升到星君', check: (d) => xianRank(d) >= 3 },
+    { id: 'xianTop', name: '万仙之首', desc: '仙阶升到帝君', hidden: true, check: (d) => xianRank(d) >= 5 },
     { id: 'heaven', name: '天选之子', desc: '拥有天灵根', check: (d) => d.root && d.root.type === 'heaven' },
     { id: 'fiveAsc', name: '废柴逆袭', desc: '以五灵根之身飞升', hidden: true, check: (d) => d.root && d.root.type === 'five' && d.realm >= 9 },
     { id: 'trib10', name: '百折不挠', desc: '突破失败 10 次', hidden: true, check: (d) => stOf(d, 'tribFail') >= 10 },
@@ -11206,6 +11210,7 @@
     if (isInjured(d)) s.push('💊 .服用 回春丹（受伤中）');
     if (d.stage === 3 && d.exp >= needExp(d.realm, 3) && d.realm < MAX_REALM) s.push(trialCheck(d) ? '🔱 .试炼' : '⚡ .突破');
     if (!(d.buff && d.buff.day === todayStr())) s.push('📋 .日常');
+    if (xianPending(d)) s.push('🌌 .仙界');
     if (t - (d.lastMed || 0) >= cfg.cdMed * 60000) s.push('🧘 .打坐');
     if ((d.adv && t - d.adv.ts < 10 * 60000) || t - (d.lastAdv || 0) >= cfg.cdAdv * 60000) s.push('🗺️ .历练');
     if (d.farm && d.farm.plots.some((p) => plotReady(p))) s.push('🧺 .收获');
@@ -11307,6 +11312,15 @@
       d = loadUser(uid);
       if (!d.retreatStart && now() - (d.lastWalk || 0) >= WALK_CD) step('遛宠', [], 2);
     }
+    // 仙界：俸禄、结算做完的仙务
+    d = loadUser(uid);
+    if (isXian(d)) {
+      const xl = xianSalary(d).concat(xianClaim(d));
+      if (xl.length) {
+        out.push(...xl);
+        saveUser(uid, d);
+      }
+    }
     // 群目标奖励
     if (msg.groupId && !ctx.isPrivate) {
       const W = loadWeek(msg.groupId);
@@ -11327,6 +11341,314 @@
     }));
   }
 
+  // ======================= 仙界（飞升之后的玩法）：天庭仙职·神通 / 仙务·功德·仙阶 / 俸禄 / 蟠桃盛会 =======================
+  const XIAN_RANKS = [
+    { n: '散仙', g: 0 },
+    { n: '仙吏', g: 100 },
+    { n: '仙官', g: 300 },
+    { n: '星君', g: 700 },
+    { n: '天王', g: 1500 },
+    { n: '帝君', g: 3000 },
+  ];
+  const XIAN_RANK_SPD = 3; // 每升一级仙阶，修炼速度 +3%
+  const XIAN_TASK_N = 3;
+  const XIAN_TASK_GONG = 20;
+  const XIAN_SKILL_GONG = 10;
+  // 仙务：用已有的计数器，算今天比领任务时多做了几次
+  const XIAN_TASKS = [
+    { k: 'med', t: '打坐', n: 3, get: (d) => cntOf(d, 'med') },
+    { k: 'adv', t: '历练', n: 2, get: (d) => cntOf(d, 'adv') },
+    { k: 'runs', t: '进出副本（扫荡也算）', n: 2, get: (d) => d.runs || 0 },
+    { k: 'tower', t: '登镇妖塔', n: 1, get: (d) => cntOf(d, 'tower') },
+    { k: 'fish', t: '钓鱼', n: 2, get: (d) => cntOf(d, 'fish') },
+    { k: 'gift', t: '赠送道友', n: 1, get: (d) => cntOf(d, 'gift') },
+    { k: 'harvest', t: '收获灵田', n: 1, get: (d) => cntOf(d, 'harvest') },
+    { k: 'steal', t: '去别人家灵田「借」点菜', n: 1, get: (d) => cntOf(d, 'steal') },
+  ];
+  // 天庭仙职：每天一次神通。self: 不用 @ 人
+  const XIAN_JOBS = [
+    { k: '财神', sk: '招财进宝', desc: '给一位道友送一大笔灵石，自己也沾点财气' },
+    { k: '月老', sk: '牵红线', desc: '在一位道友和随机一位群友之间牵根红线：两人羁绊 +3，各得一点修为' },
+    { k: '丹君', sk: '赐丹', desc: '从兜率宫顺两颗丹药送给一位道友' },
+    { k: '雷公', sk: '天雷淬体', desc: '劈一位道友一道（不疼的）天雷：爆炸头，但修为涨了，还送一张避雷符' },
+    { k: '司命', sk: '改命', desc: '在命簿上给一位道友改一笔：体力 +60，历练冷却清零' },
+    { k: '嫦娥', sk: '月华', desc: '用月华照一位道友：伤势痊愈，送一颗回春丹，再涨点修为' },
+    { k: '二郎神', sk: '天眼巡天', desc: '自己下界巡查一圈，带回一堆按你境界掉的材料和丹药', self: true },
+    { k: '太白金星', sk: '传旨', desc: '下界给一位道友传一道天庭旨意：修为大涨（约两次打坐）' },
+  ];
+  const PEACH_OUT = [
+    { w: 60, t: '一颗三千年的仙桃，咬一口满嘴灵气', rw: { exp: 2 } },
+    { w: 30, t: '一颗六千年的蟠桃，吃完浑身发光', rw: { exp: 4, stones: [10, 20] } },
+    { w: 10, t: '一颗九千年的紫纹蟠桃！舍不得吃，揣进了储物袋', rw: { items: { 蟠桃: 1 } } },
+  ];
+  const PEACH_LINES = [
+    '{a} 举杯：「诸位仙友，干了这杯琼浆！」',
+    '{a} 偷偷往袖子里塞了两颗桃子，被你看见了。',
+    '{a} 喝多了，抱着柱子喊「我还能飞升一次」。',
+    '{a} 和你碰了碰杯，说下辈子还一起修仙。',
+    '{a} 跳了一段霓裳羽衣舞，满座喝彩。',
+    '{a} 给王母娘娘敬酒，紧张得把酒洒在了自己身上。',
+  ];
+  const PEACH_HOT = 4; // 同一周赴宴人数到这么多，后来的人多得一颗聚气丹
+
+  function isXian(d) {
+    return d.realm >= XIAN;
+  }
+  function xianOf(d) {
+    if (!d.xian) d.xian = { job: '', jobDay: '', sDay: '', gong: 0, salDay: '', task: null, peachWk: '' };
+    return d.xian;
+  }
+  function xianRank(d) {
+    const g = (d.xian && d.xian.gong) || 0;
+    let r = 0;
+    XIAN_RANKS.forEach((x, i) => {
+      if (g >= x.g) r = i;
+    });
+    return r;
+  }
+  // 给 rootMult 用的修炼加成（小数）
+  function xianSpd(d) {
+    return d.xian ? (xianRank(d) * XIAN_RANK_SPD) / 100 : 0;
+  }
+  function addGong(d, n, lines) {
+    const X = xianOf(d);
+    const r0 = xianRank(d);
+    X.gong += n;
+    const r1 = xianRank(d);
+    if (r1 > r0) lines.push(`🎊 ${d.name} 功德圆满，晋升为【${XIAN_RANKS[r1].n}】！修炼速度 +${r1 * XIAN_RANK_SPD}%，俸禄也涨了`);
+  }
+  function xianTasks(d) {
+    const X = xianOf(d);
+    const day = todayStr();
+    if (!X.task || X.task.day !== day) {
+      const ks = shuffled(XIAN_TASKS).slice(0, XIAN_TASK_N);
+      X.task = { day: day, list: ks.map((t) => ({ k: t.k, base: t.get(d), done: false })), all: false };
+    }
+    return X.task;
+  }
+  // 结算已经做完的仙务，返回播报
+  function xianClaim(d) {
+    const T = xianTasks(d);
+    const lines = [];
+    T.list.forEach((x) => {
+      const def = XIAN_TASKS.filter((t) => t.k === x.k)[0];
+      if (x.done || !def || def.get(d) - x.base < def.n) return;
+      x.done = true;
+      const r = applyReward(d, { stones: [10, 20] });
+      lines.push(`📜 仙务完成：${def.t} ${def.n} 次 —— 功德 +${XIAN_TASK_GONG}　${r.parts.join('　')}`);
+      addGong(d, XIAN_TASK_GONG, lines);
+    });
+    if (!T.all && T.list.every((x) => x.done)) {
+      T.all = true;
+      addItem(d, '回元丹', 1);
+      lines.push(`🌟 今日仙务全部完成！额外功德 +${XIAN_TASK_GONG}、回元丹 ×1`);
+      addGong(d, XIAN_TASK_GONG, lines);
+    }
+    return lines;
+  }
+  function xianTaskLines(d) {
+    const T = xianTasks(d);
+    return T.list.map((x) => {
+      const def = XIAN_TASKS.filter((t) => t.k === x.k)[0];
+      const prog = Math.min(def.n, def.get(d) - x.base);
+      return `${x.done ? '✅' : '⬜'} ${def.t} ${prog}/${def.n}`;
+    });
+  }
+  function xianSalary(d) {
+    const X = xianOf(d);
+    if (X.salDay === todayStr()) return [];
+    X.salDay = todayStr();
+    const rk = xianRank(d);
+    const r = applyReward(d, { stones: [20 * (rk + 1), 40 * (rk + 1)] });
+    const lines = [`💰 领到【${XIAN_RANKS[rk].n}】的天庭俸禄：${r.parts.join('　')}`];
+    if (Math.random() * 100 < rk * 8) {
+      d.jade = (d.jade || 0) + 1;
+      lines.push('💠 俸禄袋里还夹着一枚仙玉！');
+    }
+    return lines;
+  }
+  function findJob(name) {
+    return XIAN_JOBS.filter((j) => j.k === name)[0] || XIAN_JOBS.filter((j) => name && j.k.indexOf(name) === 0)[0] || null;
+  }
+  function isWeekend() {
+    const wd = new Date(now() + 8 * 3600 * 1000).getUTCDay();
+    return wd === 0 || wd === 6;
+  }
+  // 施展神通。T: { uid, d }（自用型神通为 null）
+  function xianSkill(me, uid, job, T, msg) {
+    const lines = [];
+    const tn = T ? T.d.name : '';
+    if (job.k === '财神') {
+      const r = applyReward(T.d, { stones: [30, 60] });
+      const r2 = applyReward(me, { stones: [8, 15] });
+      lines.push(`💰 财神 ${me.name} 一挥袖子，金元宝哗啦啦落在 ${tn} 头上！`, `${tn}：${r.parts.join('　')}`, `${me.name} 也沾了点财气：${r2.parts.join('　')}`);
+    } else if (job.k === '月老') {
+      const g = msg.groupId ? loadGroup(msg.groupId) : { members: [] };
+      const pool = g.members.filter((x) => x !== uid && x !== T.uid);
+      let O = null;
+      for (let i = 0; i < 6 && pool.length && !O; i++) {
+        const ou = pool.splice(randInt(0, pool.length - 1), 1)[0];
+        const od = loadUser(ou);
+        if (od.joined) O = { uid: ou, d: od };
+      }
+      if (!O) {
+        const r = applyReward(T.d, { exp: 1 });
+        lines.push(`🧶 月老 ${me.name} 想给 ${tn} 牵红线，可群里一时找不到另一头……只好把红线系在 ${tn} 手腕上：${r.parts.join('　')}`);
+      } else {
+        const r1 = applyReward(T.d, { exp: 1 });
+        const r2 = applyReward(O.d, { exp: 1 });
+        lines.push(`🧶 月老 ${me.name} 掏出一根红线，一头系在 ${tn} 手上，另一头……系在了 ${O.d.name} 手上！`);
+        lines.push(...bondAll([T, O], 3));
+        lines.push(`${tn}：${r1.parts.join('　')}　${O.d.name}：${r2.parts.join('　')}`);
+        saveUser(O.uid, O.d);
+      }
+    } else if (job.k === '丹君') {
+      const pool = ['聚气丹', '回春丹', '回元丹', '聚气丹', '回元丹', '破境丹'];
+      const a = pick(pool);
+      const b = pick(pool);
+      const items = {};
+      items[a] = (items[a] || 0) + 1;
+      items[b] = (items[b] || 0) + 1;
+      const r = applyReward(T.d, { items: items });
+      lines.push(`⚗️ 丹君 ${me.name} 从兜率宫的丹炉边顺了两颗丹药，塞给 ${tn}：${r.parts.join('　')}`);
+    } else if (job.k === '雷公') {
+      const r = applyReward(T.d, { exp: 1.5, items: { 避雷符: 1 } });
+      lines.push(`⚡ 雷公 ${me.name} 对准 ${tn} 劈下一道天雷——${pick(['轰！', '咔嚓！', '噼里啪啦！'])}`, `${tn} ${pick(['顶着一头爆炸头', '浑身冒着青烟', '头发根根竖起'])}，愣了半天，发现修为居然涨了：${r.parts.join('　')}`);
+    } else if (job.k === '司命') {
+      getStamina(T.d);
+      const add = Math.max(0, Math.min(60, STAMINA_MAX - T.d.stamina));
+      T.d.stamina += add;
+      T.d.lastAdv = 0;
+      lines.push(`📖 司命 ${me.name} 翻开命簿，在 ${tn} 那一页上偷偷改了一笔……`, `${tn} 体力 +${add}（${T.d.stamina}/${STAMINA_MAX}），历练冷却清零，可以马上 .历练！`);
+    } else if (job.k === '嫦娥') {
+      const was = isInjured(T.d);
+      T.d.injuredUntil = 0;
+      const r = applyReward(T.d, { exp: 1, items: { 回春丹: 1 } });
+      lines.push(`🌙 嫦娥 ${me.name} 引一缕月华照在 ${tn} 身上${was ? '，伤势瞬间痊愈' : ''}，清清凉凉的：${r.parts.join('　')}`);
+    } else if (job.k === '二郎神') {
+      const got = qiLoot(me, 3, true);
+      Object.keys(got).forEach((k) => (k === '灵石' ? (me.stones += got[k]) : addItem(me, k, got[k])));
+      lines.push(`👁️ 二郎神 ${me.name} 牵着哮天犬巡天一圈，顺手收拾了几只妖怪，带回：${lootText(got)}`);
+    } else if (job.k === '太白金星') {
+      const r = applyReward(T.d, { exp: 2 });
+      lines.push(`📜 太白金星 ${me.name} 驾着祥云落下，展开圣旨：「${tn} 接旨——」`, `${pick(['念你修行勤勉', '念你最近没偷别人的菜', '念你上次赴宴没喝多', '念你长得好看'])}，特赐修为：${r.parts.join('　')}`);
+    }
+    return lines;
+  }
+
+  defCmd(['仙界', '天庭'], `飞升成仙（${REALMS[XIAN]}）之后的玩法。\n.仙界 —— 仙阶、功德、今日仙务和俸禄\n.仙界 任职 仙职名 —— 在天庭任职（每天能换一次）\n.仙界 神通 @某人 —— 施展仙职神通（每天一次，不 @ 就随缘落在一位群友身上）\n.仙界 赴宴 —— 周末的蟠桃盛会（每周一次）\n.仙界 仙职 —— 看看都有哪些仙职`, (ctx, msg, cmdArgs) => {
+    const P = getMe(ctx, msg);
+    const me = P.me;
+    if (!me.joined) return NOT_JOINED;
+    if (!isXian(me)) return `🌌 仙界只对飞升成仙的道友开放（需要${REALMS[XIAN]}，你现在是${realmName(me)}）。好好修炼，天庭等着你！`;
+    const X = xianOf(me);
+    const sub = cmdArgs.getArgN(1);
+    const day = todayStr();
+    const out = [];
+    if (sub === '仙职' || (sub === '任职' && !cmdArgs.getArgN(2))) {
+      out.push('🏛️ 天庭仙职（每天能换一次，每天施展一次神通，施展得功德）：');
+      XIAN_JOBS.forEach((j) => out.push(`${X.job === j.k ? '👉' : '·'} 【${j.k}】神通「${j.sk}」：${j.desc}`));
+      out.push('任职：.仙界 任职 仙职名');
+      return out;
+    }
+    if (sub === '任职') {
+      const j = findJob(cmdArgs.getArgN(2));
+      if (!j) return '没有这个仙职。发送 .仙界 仙职 看看都有哪些。';
+      if (X.job === j.k) return `你已经是【${j.k}】了。`;
+      if (X.jobDay === day) return `今天已经换过仙职了，明天再来吧（现在是【${X.job}】）。`;
+      X.job = j.k;
+      X.jobDay = day;
+      saveUser(P.uid, me);
+      return [`🏛️ ${me.name} 走马上任，成为天庭的【${j.k}】！`, `神通「${j.sk}」：${j.desc}`, `每天一次：.仙界 神通${j.self ? '' : ' @某人'}`];
+    }
+    if (sub === '神通') {
+      const j = findJob(X.job);
+      if (!j) return '你还没在天庭任职。发送 .仙界 仙职 挑一个吧。';
+      if (X.sDay === day) return `今天的神通已经用过了，明天再来。`;
+      let T = null;
+      if (!j.self) {
+        const t = firstTarget(ctx, cmdArgs);
+        if (t) {
+          if (t.userId === P.uid) return '神通是给别人用的，不能用在自己身上哦。';
+          const td = loadUser(t.userId);
+          if (!td.joined) return `${t.name || '对方'} 还未踏入仙途。`;
+          T = { uid: t.userId, d: td };
+        } else if (msg.groupId) {
+          const pool = loadGroup(msg.groupId).members.filter((x) => x !== P.uid);
+          for (let i = 0; i < 6 && pool.length && !T; i++) {
+            const u = pool.splice(randInt(0, pool.length - 1), 1)[0];
+            const d = loadUser(u);
+            if (d.joined) T = { uid: u, d: d };
+          }
+          if (T) out.push(`🎐 神通随缘飘落……落在了 ${T.d.name} 身上！`);
+        }
+        if (!T) return `要对谁施展「${j.sk}」呢？.仙界 神通 @某人`;
+      }
+      X.sDay = day;
+      out.push(...xianSkill(me, P.uid, j, T, msg));
+      out.push(`✨ 功德 +${XIAN_SKILL_GONG}`);
+      addGong(me, XIAN_SKILL_GONG, out);
+      out.push(...xianClaim(me));
+      if (T) saveUser(T.uid, T.d);
+      saveUser(P.uid, me);
+      return out;
+    }
+    if (sub === '赴宴' || sub === '蟠桃' || sub === '蟠桃会') {
+      if (!isWeekend()) return '🍑 蟠桃盛会只在周末（周六、周日）开席。';
+      const wk = weekStr();
+      if (X.peachWk === wk) return '这周的蟠桃盛会你已经去过了，下周末再来。';
+      X.peachWk = wk;
+      let others = [];
+      let hot = false;
+      if (msg.groupId && !ctx.isPrivate) {
+        const g = loadGroup(msg.groupId);
+        if (!g.peach || g.peach.wk !== wk) g.peach = { wk: wk, list: [] };
+        others = g.peach.list.slice();
+        if (g.peach.list.indexOf(P.uid) < 0) g.peach.list.push(P.uid);
+        hot = g.peach.list.length >= PEACH_HOT;
+        saveGroup(msg.groupId, g);
+      }
+      const o = wpick(PEACH_OUT);
+      const r = applyReward(me, o.rw);
+      out.push(`🍑 ${me.name} 赴瑶池蟠桃盛会${others.length ? `（本群已经到了 ${others.length} 位仙友）` : '，是本群第一个到的'}！`);
+      if (others.length) out.push('　' + pick(PEACH_LINES).replace('{a}', loadUser(pick(others)).name || '一位仙友'));
+      out.push(`分到${o.t}：${r.parts.join('　')}`);
+      if (hot) {
+        addItem(me, '聚气丹', 1);
+        out.push(`🎉 本群赴宴的仙友满 ${PEACH_HOT} 位了，宴席格外热闹：聚气丹 ×1`);
+      }
+      addGong(me, 15, out);
+      out.push('✨ 功德 +15');
+      saveUser(P.uid, me);
+      return out;
+    }
+    // 总览：顺手领俸禄、结算仙务
+    const rk = xianRank(me);
+    const next = XIAN_RANKS[rk + 1];
+    out.push(`🌌 ${me.name} 的仙籍`);
+    out.push(`仙阶：【${XIAN_RANKS[rk].n}】　功德 ${X.gong}${next ? `（${next.g} 晋升${next.n}）` : '（已是最高仙阶）'}　修炼速度 +${rk * XIAN_RANK_SPD}%`);
+    const j = findJob(X.job);
+    out.push(j ? `仙职：【${j.k}】神通「${j.sk}」${X.sDay === day ? '（今天已用）' : '（今天还能用：.仙界 神通' + (j.self ? '）' : ' @某人）')}` : '仙职：尚未任职（.仙界 仙职 挑一个）');
+    out.push(...xianSalary(me));
+    out.push(...xianClaim(me));
+    out.push(`📜 今日仙务（每项功德 +${XIAN_TASK_GONG}，全做完再 +${XIAN_TASK_GONG}）：`);
+    out.push(...xianTaskLines(me));
+    out.push(isWeekend() ? (X.peachWk === weekStr() ? '🍑 这周的蟠桃盛会已赴宴' : '🍑 蟠桃盛会开席了！.仙界 赴宴') : '🍑 蟠桃盛会：周末开席');
+    saveUser(P.uid, me);
+    return out;
+  }, { delegate: true });
+  // 有没有仙界的事可做（给 .修仙 建议用）
+  function xianPending(d) {
+    if (!isXian(d)) return false;
+    const X = xianOf(d);
+    const day = todayStr();
+    const T = xianTasks(d);
+    const ready = T.list.some((x) => {
+      const def = XIAN_TASKS.filter((t) => t.k === x.k)[0];
+      return !x.done && def && def.get(d) - x.base >= def.n;
+    });
+    return ready || X.salDay !== day || !X.job || X.sDay !== day || (isWeekend() && X.peachWk !== weekStr());
+  }
   // ======================= 节日活动（按日期自动开启） =======================
   // 农历节日写死了 2027～2028 年的公历日期
   const HOLIDAYS = [
@@ -11687,6 +12009,18 @@
           '· 有道侣时，你打坐、闭关得到的修为，道侣会额外分得 10%（「桃花朵朵」时 20%），不扣你的',
         ],
       },
+      仙界: {
+        brief: '飞升后：仙职神通、仙务功德、仙阶俸禄、蟠桃盛会',
+        lines: () => [
+          `🌌 仙界（${REALMS[XIAN]}以上才能进）`,
+          '· 天庭仙职：.仙界 任职 仙职名（每天能换一次）。每个仙职有一个神通，每天施展一次（.仙界 神通 @某人，不 @ 就随缘落在一位群友身上），施展得功德 ' + XIAN_SKILL_GONG,
+          ...XIAN_JOBS.map((j) => `　【${j.k}】「${j.sk}」：${j.desc}`),
+          `· 仙务：每天随机 ${XIAN_TASK_N} 件，都是平时会做的事（打坐、历练、副本、爬塔、钓鱼、送礼、收菜……）。做完一件功德 +${XIAN_TASK_GONG} 加点灵石，全做完再 +${XIAN_TASK_GONG} 和一颗回元丹。.仙界 或 .日常 会自动结算`,
+          '· 仙阶：' + XIAN_RANKS.map((r) => `${r.n}（${r.g}）`).join(' → ') + `。每升一级修炼速度 +${XIAN_RANK_SPD}%（转世后仙阶还在）`,
+          '· 俸禄：每天一次，仙阶越高越多，仙吏起有概率夹一枚仙玉（.仙界 或 .日常 自动领）',
+          `· 🍑 蟠桃盛会：每周六、周日开席，每周一次（.仙界 赴宴）。分到仙桃涨修为，运气好拿到九千年蟠桃；功德 +15。本群赴宴满 ${PEACH_HOT} 人，后来的人多一颗聚气丹`,
+        ],
+      },
       突破: {
         brief: '突破成功率、雷劫、护法',
         lines: () => [
@@ -12042,6 +12376,7 @@
     资质: '灵根', 洗髓: '灵根', 五行: '斗法', 战力: '境界', 修为: '境界', 瓶颈: '境界',
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
     渡劫: '突破', 雷劫: '突破', 飞升: '突破', 护法: '突破',
+    天庭: '仙界', 仙职: '仙界', 神通: '仙界', 功德: '仙界', 仙阶: '仙界', 仙务: '仙界', 蟠桃: '仙界', 蟠桃会: '仙界', 俸禄: '仙界',
     选: '历练', 体力: '副本', 组队: '副本', 首领: '副本', 扫荡: '副本', 噩梦: '副本', 猎妖: '副本', 猎妖令: '副本', 爬塔: '镇妖塔', 登塔: '镇妖塔', 祝福: '镇妖塔', 塔: '镇妖塔', 塔魂: '镇妖塔', 奇遇: '镇妖塔', 塔规: '镇妖塔', 灵根天赋: '灵根', 天赋: '灵根',
     法宝: '炼器', 强化: '炼器', 装备: '炼器', 宝物: '副本', 图鉴: '副本',
     炼丹: '丹药', 物品: '丹药', 坊市: '丹药', 道具: '丹药',
