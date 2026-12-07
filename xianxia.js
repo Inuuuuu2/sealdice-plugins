@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.23.0';
+  const VERSION = '2.24.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -64,6 +64,8 @@
     聚气丹: { buy: 40, sell: 12, cat: '丹药', desc: '服用后修为大涨' },
     回春丹: { buy: 30, sell: 10, cat: '丹药', desc: '治愈伤势；在副本里服用可回复队伍 40% 气血' },
     回元丹: { buy: 60, sell: 15, cat: '丹药', desc: '恢复 40 点体力' },
+    大还丹: { buy: 0, sell: 45, cat: '丹药', desc: '恢复 120 点体力（只能自己炼，或者在奇境、副本里捡）' },
+    灵泉水: { buy: 20, sell: 5, cat: '丹药', desc: '恢复 15 点体力，便宜好喝' },
     破境丹: { buy: 150, sell: 40, cat: '丹药', desc: '服用后下次突破成功率 +15%（最多叠两枚）' },
     洗髓丹: { buy: 0, sell: 100, cat: '丹药', desc: '重塑灵根，结果随机，慎用' },
     焦炭丸: { buy: 0, sell: 1, cat: '丹药', desc: '炼丹失败的产物。吃了会怎样呢？' },
@@ -110,10 +112,18 @@
     聚气丹: { herbs: 2, rate: 70 },
     回春丹: { herbs: 2, rate: 75 },
     回元丹: { herbs: 3, rate: 70 },
+    大还丹: { herbs: 8, rate: 50 },
     破境丹: { herbs: 6, rate: 45 },
   };
   // 体力药（回元丹、灵米）每天最多恢复这么多体力
   const STAMINA_ITEM_DAILY = 400;
+  // 白给的体力（打坐、机缘、出关、奇遇……），不占丹药每天的额度，不会超过上限
+  function giveSta(d, n) {
+    const s = getStamina(d);
+    const add = Math.max(0, Math.min(Math.round(n), STAMINA_MAX - s));
+    d.stamina = s + add;
+    return add;
+  }
   function staminaItemLeft(d) {
     const day = todayStr();
     if (!d.staDay || d.staDay.day !== day) d.staDay = { day: day, n: 0 };
@@ -467,7 +477,7 @@
   const QI_ORDER = DUNGEONS.filter((g) => g.qi);
   const QI_PLAIN = QI_ORDER.filter((g) => !g.xian);
   const XIAN_DG = QI_ORDER.filter((g) => g.xian);
-  const CORPSE_LOOT = ['聚气丹', '回春丹', '回元丹', '强化石', '灵草', '替身傀儡'];
+  const CORPSE_LOOT = ['聚气丹', '回春丹', '回元丹', '强化石', '灵草', '替身傀儡', '灵泉水', '大还丹'];
   const CORPSE_LINES = ['角落里倒着一具散修的遗骸，储物袋还挂在腰上。', '石缝里卡着一个破旧的储物袋，不知是哪位前辈留下的。', '一位前辈坐化在这里，身边还放着几样东西。'];
   const SECRET_LINES = ['墙上的砖缝透出一丝灵光——推开竟是一间密室！', '踩到一块松动的地砖，脚下露出一条通往秘境的暗道。', '阵法残纹忽然亮起，把队伍传送进一间藏宝密室。'];
 
@@ -2010,6 +2020,10 @@
         parts.push(n > 0 ? `${k} +${n}` : `${k} ${n}`);
       });
     }
+    if (rw.sta) {
+      const a = giveSta(d, rw.sta);
+      parts.push(a ? `体力 +${a}` : '体力已满');
+    }
     if (rw.heal) {
       if (isInjured(d)) parts.push('伤势痊愈');
       d.injuredUntil = 0;
@@ -2550,6 +2564,9 @@
   });
 
   // ======================= 打坐 / 闭关 =======================
+  const MED_STA = 5; // 每次打坐顺带回的体力
+  const RETREAT_STA = 12; // 闭关每小时额外回的体力（最多 6 小时）
+  const FORTUNE_STA = 50; // 每天求机缘送的体力
   defCmd(['打坐', '修炼'], '打坐修炼一次，有冷却。偶尔会顿悟，也可能走火入魔。', (ctx, msg) => {
     const P = getMe(ctx, msg);
     const me = P.me;
@@ -2597,6 +2614,8 @@
     const lines = [line];
     if (mult > 0) lines.push(`修为 +${res.gained}${injured ? '（带伤修炼，效果减半）' : ''}　${bar(me.exp, need)} ${me.exp}/${need}`);
     lines.push(...extra, ...expNotes(res, me));
+    const sa = giveSta(me, MED_STA);
+    if (sa) lines.push(`⚡ 调息完毕，体力 +${sa}（${me.stamina}/${STAMINA_MAX}）`);
     lines.push(sharePartner(P.uid, me, amount));
     lines.push(tutEvent(me, 'meditate'));
     saveUser(P.uid, me);
@@ -2655,6 +2674,8 @@
     const need = needExp(me.realm, me.stage);
     lines.push(`修为 +${res.gained}　${bar(me.exp, need)} ${me.exp}/${need}`);
     lines.push(...expNotes(res, me));
+    const ra = giveSta(me, RETREAT_STA * Math.min(6, eff / 3600000));
+    if (ra) lines.push(`⚡ 闭关养精蓄锐，体力额外 +${ra}（${me.stamina}/${STAMINA_MAX}）`);
     lines.push(sharePartner(P.uid, me, amount));
     lines.push(tutEvent(me, 'meditate'));
     saveUser(P.uid, me);
@@ -3006,6 +3027,16 @@
       true
     )
   );
+  EVENTS.push(
+    ...evPack([
+      ['山路边有一眼冒着热气的温泉，水面飘着几片灵叶。', ['泡一会儿', [[80, '泡得浑身舒坦，一身疲惫都被热水带走了。', { sta: 40 }], [20, '泡得太舒服睡着了，醒来被路过的猴子偷走了鞋。', { sta: 40, stones: -5 }]]], ['装几壶带走', [[100, '你灌了几壶温泉水，路上渴了就喝。', { items: { 灵泉水: 3 } }]]]],
+      ['一位挑着担子的老丹师在路边歇脚，担子里飘出浓浓的药香。', ['帮他挑一段路', [[70, '老丹师很高兴，送你一枚大还丹：「年轻人，体力要紧。」', { items: { 大还丹: 1 } }], [30, '担子太重，你累得够呛……老丹师过意不去，塞给你两枚回元丹。', { items: { 回元丹: 2 } }]]], ['向他讨教丹方', [[100, '老丹师给你讲了半天火候，你若有所悟。', { exp: 2 }]]]],
+      ['树荫下有一块平整的青石，晒得暖洋洋的。', ['躺上去睡个午觉', [[85, '一觉醒来神清气爽，浑身是劲。', { sta: 60 }], [15, '梦里被一只灵鹤啄了脑门，惊醒了。不过还是挺精神的。', { sta: 30 }]]], ['在石头上打坐', [[100, '石头上的暖意顺着经脉游走，修为小涨。', { exp: 2 }]]]],
+      ['山涧边一棵野果树上挂满了红彤彤的果子。', ['摘几个吃', [[75, '果子又甜又解渴，吃完体力充沛。', { sta: 35 }], [25, '果子酸得你龇牙咧嘴，倒也提神。', { sta: 15 }]]], ['摘一兜带回去卖', [[100, '坊市里有人专收这种野果，换了点零花钱。', { stones: 8 }]]]],
+      ['一间山野茶寮，老板娘正在煮一壶新茶。', ['坐下喝一杯', [[100, '一杯热茶下肚，疲乏一扫而空。老板娘还送了你一壶灵泉水。', { sta: 30, items: { 灵泉水: 1 } }]]], ['帮忙劈柴换茶喝', [[100, '劈了一下午柴，累是累了点，但老板娘给你包了一大包灵米。', { items: { 灵米: 6 } }]]]],
+      ['{other} 坐在路边，面前摆着一锅冒着香气的炖菜，冲你招手。', ['过去一起吃', [[100, '你们边吃边聊，吃得肚皮滚圆，浑身是劲。', { sta: 50 }]]], ['自带干粮，礼貌拒绝', [[100, '{other} 耸耸肩，自己吃完了一整锅。你啃着干粮，有点后悔。', { sta: 10 }]]]],
+    ])
+  );
   const ADV_NORMAL = [];
   const ADV_GAL = [];
   EVENTS.forEach((e, i) => (e.gal ? ADV_GAL : ADV_NORMAL).push(i));
@@ -3281,6 +3312,21 @@
         me.stamina = Math.min(STAMINA_MAX, s + add);
         me.staDay.n += add;
         lines.push(`⚡ ${me.name} 服下 ${use} 枚回元丹，体力恢复到 ${me.stamina}/${STAMINA_MAX}。（今天还能补 ${staminaItemLeft(me)} 点）`);
+        break;
+      }
+      case '大还丹':
+      case '灵泉水': {
+        const per = name === '大还丹' ? 120 : 15;
+        const s = getStamina(me);
+        if (s >= STAMINA_MAX) return `${me.name} 体力满满的，不需要${name}。`;
+        const left = staminaItemLeft(me);
+        if (left <= 0) return `${me.name} 今天已经补了 ${STAMINA_ITEM_DAILY} 点体力，再吃经脉要受不了了。明天再吃吧（打坐、闭关、机缘白给的体力不受影响）。`;
+        const use = Math.min(n, Math.ceil(Math.min(STAMINA_MAX - s, left) / per));
+        const add = Math.min(use * per, left, STAMINA_MAX - s);
+        addItem(me, name, -use);
+        me.stamina = s + add;
+        me.staDay.n += add;
+        lines.push(`${name === '大还丹' ? '💊' : '💧'} ${me.name} ${name === '大还丹' ? `服下 ${use} 枚大还丹，一股暖流涌遍全身` : `咕咚咕咚喝了 ${use} 壶灵泉水`}，体力恢复到 ${me.stamina}/${STAMINA_MAX}。（今天还能补 ${staminaItemLeft(me)} 点）`);
         break;
       }
       case '破境丹': {
@@ -5549,6 +5595,7 @@
     roll('强化石', 30, 1, 2);
     if (big) {
       roll('回元丹', 40, 1, 1);
+      roll('大还丹', 8, 1, 1);
       roll('破境丹', 10, 1, 1);
       roll('洗髓丹', 2, 1, 1);
     }
@@ -7573,6 +7620,7 @@
     me.stones += stones;
     const jadeLuck = Math.random() < 0.08;
     if (jadeLuck) me.jade = (me.jade || 0) + 1;
+    const fa = giveSta(me, FORTUNE_STA);
     const tl = tutEvent(me, 'fortune');
     saveUser(P.uid, me);
     return [
@@ -7582,6 +7630,7 @@
       `💰 宗门月俸：灵石 +${stones}`,
       now1,
       jadeLuck ? '💎 签筒里还掉出了一块仙玉！' : '',
+      fa ? `⚡ 晨起吐纳，体力 +${fa}（${me.stamina}/${STAMINA_MAX}）` : '',
       tl,
     ];
   });
@@ -9116,6 +9165,16 @@
     },
   ];
 
+  FISH_EVENTS.push(
+    (me) => {
+      const a = giveSta(me, 25);
+      return `🔥 ${me.name} 在岸边生了堆篝火，把刚钓的小鱼烤了吃，外焦里嫩。${a ? `（体力 +${a}）` : '（体力本来就是满的，纯属嘴馋）'}`;
+    },
+    (me) => {
+      addItem(me, '灵泉水', 2);
+      return '💧 鱼钩挂上来一只密封的葫芦，里面灌满了清冽的灵泉水。（灵泉水 +2）';
+    }
+  );
   defCmd(['钓鱼', '甩竿'], `在水边钓鱼消磨时间：钓到的鱼自动卖给鱼贩换灵石，运气好能钓到传说、神话之鱼换仙玉。\n冷却 2 分钟（骰主可在 WebUI 调），每天前 ${FISH_DAILY} 竿有收获。\n.钓鱼 —— 在当前钓场甩一竿\n.钓鱼 钓场名 —— 换个钓场再甩（${FISH_SPOTS.map((s) => s.key).join('/')}，境界越高能去的越多）\n.钓鱼 钓场 —— 看看都有哪些钓场\n.钓鱼 鱼竿 —— 看鱼竿 / .钓鱼 升级 —— 花灵石升级鱼竿\n.鱼篓 —— 图鉴　.钓鱼榜 —— 本群纪录`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
@@ -12023,6 +12082,8 @@
       }
       addGong(me, 15, out);
       out.push('✨ 功德 +15');
+      const pa = giveSta(me, 50);
+      if (pa) out.push(`⚡ 吃饱喝足，体力 +${pa}`);
       saveUser(P.uid, me);
       return out;
     }
@@ -12456,7 +12517,7 @@
         brief: '体力、层数、组队、全灭',
         lines: () => [
           '🏯 副本',
-          `· 体力：上限 ${STAMINA_MAX}，每 ${STA_MIN} 分钟回 1 点；回元丹 +40。每个副本消耗 ${DUNGEON_ORDER.map((d) => d.cost).join('/')} 点`,
+          `· 体力：上限 ${STAMINA_MAX}，每 ${STA_MIN} 分钟回 1 点；打坐 +${MED_STA}、出关、机缘 +${FORTUNE_STA}、历练奇遇、钓鱼烤鱼也会回，丹药有回元丹/大还丹/灵泉水/灵米（详见 .修仙百科 丹药）。每个副本消耗 ${DUNGEON_ORDER.map((d) => d.cost).join('/')} 点`,
           `· 😮‍💨 体力不够也不会被卡住：可以「疲惫」进副本或扫荡，不花体力，但这一趟战利品减半。每天最多疲惫 ${TIRED_DAILY} 次（扫荡一次算一次），用完就只能等体力了`,
           `· 每个副本 ${FLOORS} 层，第 ${FLOORS} 层是首领。普通层：64% 妖兽、12% 宝箱（其中 15% 是宝箱怪）、12% 陷阱、12% 灵泉（回 25～35% 气血）`,
           '· 每过一层选 .继续 或 .撤退：越深掉落概率越高、材料数量越多，也越危险',
@@ -12525,7 +12586,8 @@
               '· 道具：避雷符（雷劫自动使用）、替身傀儡（挡一次打劫，或挡一次境界跌落）',
               '· 灵草和常用丹药能在 .坊市 买；炼器材料只能刷副本。所有东西都能 .出售',
               `· 坊市收购有限：每种东西每天前 ${SELL_FULL} 个原价，${SELL_FULL + 1}～${SELL_HALF} 个五折，再多只给一折（卖给群友的 .集市 不受影响）`,
-              `· 回元丹、灵米每天最多帮你补 ${STAMINA_ITEM_DAILY} 点体力，之后只能等体力自己回`,
+              `· 回元丹（+40）、大还丹（+120，炼丹或副本里捡）、灵泉水（+15，坊市卖）、灵米（+5）每天合计最多补 ${STAMINA_ITEM_DAILY} 点体力`,
+              `· 不占这个额度的白给体力：打坐 +${MED_STA}、出关每小时 +${RETREAT_STA}（最多 6 小时）、每天求机缘 +${FORTUNE_STA}、蟠桃盛会 +50、历练里的温泉/午睡/野果/茶寮、钓鱼时烤鱼，还有仙界司命的「改命」`,
             ]),
       },
       斗法: {
