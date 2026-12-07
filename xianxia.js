@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.30.0
+// @version      2.31.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.30.0';
+  const VERSION = '2.31.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖', '天道', '鸿蒙', '混沌', '太初', '无极', '超脱'];
@@ -21,10 +21,32 @@
   const XIAN = 9; // 真仙：飞升，进入仙界，可以转世
   const DAOZU = 14; // 道祖：之后是「道祖之上」的路
   // 大境界突破的基础成功率（%），下标 = 当前境界
-  const BREAK_RATE = [85, 75, 65, 58, 52, 46, 40, 35, 30, 40, 36, 32, 28, 25, 24, 22, 20, 18, 16, 15];
+  const BREAK_RATE = [85, 75, 65, 58, 52, 46, 40, 35, 30, 40, 36, 32, 28, 25, 80, 78, 76, 74, 72, 70];
   // 突破时引来的天雷道数（0 = 不是雷劫），下标 = 当前境界
   const THUNDER = [0, 0, 3, 3, 4, 5, 6, 7, 9, 9, 9, 10, 10, 12, 12, 13, 14, 15, 16, 18];
   // 道祖之上每一境的劫（下标 = 当前境界）
+  // 道祖之上突破时的天地异象 / 围观群众
+  const HIGH_OMENS = [
+    '紫气东来三万里，整片天空都被染成了紫色。',
+    '万道齐鸣，三千大道一起为 {name} 让开了路。',
+    '天降金莲，一朵一朵落满了整座山头，香了三天三夜。',
+    '诸天万界同时一震，所有正在闭关的老怪物都睁开了眼睛。',
+    '九条神龙从云里探出头来，冲 {name} 低下了脑袋。',
+    '日月同辉，星河倒卷，连天道都安静了一瞬。',
+    '方圆亿万里的灵草一夜之间全部开花。',
+    '时间之河停流了一息，只为看清 {name} 的背影。',
+  ];
+  const HIGH_CROWD = [
+    '{other} 手里的瓜子掉了一地：「恐怖如斯……恐怖如斯！」',
+    '{other} 揉了揉眼睛：「我是不是还没睡醒？」',
+    '{other} 当场把这一幕刻进了宗门史书，标题叫《我亲眼见过的神》。',
+    '闭关三千年的老祖破关而出，看了一眼，又默默关上了石门：「此子……不可敌。」',
+    '{other} 喃喃道：「我们修的真的是同一种仙吗？」',
+    '某圣地圣子当场道心破碎，回去改行种灵田了。',
+    '{other} 掏出留影石疯狂记录：「这个要传给子孙后代看！」',
+    '{other} 跪了下去，又觉得不对，又站起来，又跪了下去。',
+  ];
+  const LIANPO_RATE = 30; // 道祖之上突破后余威未散、直接连破一个小境界的概率（%）
   const REALM_LORE = {
     14: { jie: '合道劫', bolt: '天道神雷', intro: '{name} 盘坐于诸天之巅，以身合道——天道察觉到了一个想要取代它的存在，降下{n}道天道神雷！', done: '神雷散尽，{name} 的身影与天地重叠。从此风是 TA 的呼吸，雨是 TA 的念头——{name} 合道成功，化身【天道】！' },
     15: { jie: '鸿蒙紫气劫', bolt: '鸿蒙紫雷', intro: '三千大道同时震颤，一缕鸿蒙紫气自天外飘来，{n}道紫雷护着它——想要它，就从雷里拿！', done: '{name} 握住了那缕鸿蒙紫气。天地未分之前的景象在眼前一闪而过——{name} 踏入【鸿蒙】！' },
@@ -1844,7 +1866,7 @@
   }
   function needExp(realm, stage) {
     const k = Math.min(realm, DAOZU);
-    return Math.round(50 * Math.pow(2, k) * Math.pow(1.6, realm - k) * (1 + stage * 0.2));
+    return Math.round(50 * Math.pow(2, k) * Math.pow(1.1, realm - k) * (1 + stage * 0.2));
   }
   function rollRoot(rebirth) {
     const r = Math.max(0, Math.random() * 100 - (rebirth || 0) * 8);
@@ -2849,7 +2871,15 @@
       } else if (me.realm === DAOZU) {
         lines.push(`🌌 天地无声，万道归一——${me.name} 证道成为【${REALMS[DAOZU]}】！`, `……可当你站在万道尽头，才发现尽头之外还有路：${REALMS.slice(DAOZU + 1).join(' → ')}。（.试炼 看下一步）`);
       } else if (REALM_LORE[oldRealm]) {
-        lines.push('🌌 ' + fill(REALM_LORE[oldRealm].done, { name: me.name }), `战力 ${power(me)}`);
+        const other = randomOther(msg, P.uid);
+        lines.push('🌌 ' + fill(REALM_LORE[oldRealm].done, { name: me.name }));
+        lines.push('✨ ' + fill(pick(HIGH_OMENS), { name: me.name }));
+        lines.push('👀 ' + fill(pick(HIGH_CROWD), { name: me.name, other: other }));
+        if (me.realm < MAX_REALM && Math.random() * 100 < LIANPO_RATE) {
+          me.stage = 1;
+          lines.push(`⚡ 余威未散！${me.name} 顺势一冲——直接连破到【${realmName(me)}】！`);
+        }
+        lines.push(`战力 ${power(me)}`);
         if (me.realm === MAX_REALM) lines.push(`这一次，是真的尽头了。${me.name} 走完了全部 ${REALMS.length} 个大境界。想再来一遍，可以发送 .转世。`);
         else lines.push(`前方：${REALMS.slice(me.realm + 1).join(' → ')}`);
       } else {
@@ -2869,6 +2899,14 @@
       me.st.tribFail++;
       me.breakBuff = 0;
       me.guards = [];
+      if (me.realm >= DAOZU) {
+        const loss2 = Math.round(need * 0.1);
+        me.exp = Math.max(0, me.exp - loss2);
+        lines.push(`😤 差了一口气！劫雷被 ${me.name} 一拳打散了大半，可最后那一道还是没扛住。修为 -${loss2}（不受伤，不跌境）`, '（再攒一点修为，随时可以再冲。）');
+        if (success) lines.push(tutEvent(me, 'break'));
+        saveUser(P.uid, me);
+        return lines;
+      }
       const loss = Math.round(need * 0.3);
       me.exp = Math.max(0, me.exp - loss);
       injure(me, 120);
@@ -11299,12 +11337,6 @@
     11: { name: '星辉凝丹', story: '以天河晶为炉、星辉羽为火，凝成太乙金丹。', reqs: [{ type: 'items', items: { 天河晶: 6, 星辉羽: 4 } }] },
     12: { name: '混沌问道', story: '大罗之境，需在混沌天墟中问一问天地本源。', reqs: [{ type: 'boss', dg: '混沌天墟' }] },
     13: { name: '道祖之路', story: '万道归一前的最后一步：同道相护，混沌为基。', reqs: [{ type: 'guard', n: 3 }, { type: 'items', items: { 混沌石: 5, 道纹玉: 3 } }] },
-    14: { name: '以身合道', story: '道祖之上是天道本身。想合道，先要走遍诸天，再看清自己的道心。', reqs: [{ type: 'task', ev: 'adventure', n: 10, name: '行走诸天（历练）' }, { type: 'heart', need: 3 }] },
-    15: { name: '鸿蒙紫气', story: '鸿蒙紫气只认封神之物为引，还要三位道友替你守住天外的门。', reqs: [{ type: 'items', items: { 鸿蒙紫气: 6, 封神石: 4 } }, { type: 'guard', n: 3 }] },
-    16: { name: '斩仙问劫', story: '踏入混沌之前，要在斩仙台和封神台各走一遭，证明诸天神仙都拦不住你。', reqs: [{ type: 'boss', dg: '斩仙台' }, { type: 'boss', dg: '封神台' }] },
-    17: { name: '众生之念', story: '太初是一切的开始。一个人的开始不叫开始——带着众生一起修一回。', reqs: [{ type: 'task', ev: 'cocult', n: 3, name: '共修' }, { type: 'heart', need: 3 }] },
-    18: { name: '万界同心', story: '寂灭劫会让你忘记自己。要有足够多记得你的人，和足够重的锚。', reqs: [{ type: 'guard', n: 3 }, { type: 'items', items: { 雷霆精魄: 8, 九天玄铁: 8, 仙金: 6 } }] },
-    19: { name: '来时的路', story: '超脱之前，回到一切开始的地方看一眼——青木林里，第一只妖狼还在等你。', reqs: [{ type: 'boss', dg: '青木林' }, { type: 'heart', need: 3 }, { type: 'guard', n: 3 }] },
   };
   const HEART_CD = 30 * 60000;
   // ---- 心魔·问心：和心魔斗道心（三毒：贪、嗔、痴；以舍破贪、以忍破嗔、以悟破痴） ----
@@ -11489,7 +11521,7 @@
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
     const tr = trialOf(me);
-    if (!tr) return `${me.name} 已经【${REALMS[MAX_REALM]}】，再无试炼。`;
+    if (!tr) return me.realm >= MAX_REALM ? `${me.name} 已经【${REALMS[MAX_REALM]}】，再无试炼。` : `${me.name} 已经站在道祖之上，不需要什么试炼了——修为圆满，直接 .突破。`;
     const T = TRIALS[me.realm];
     const a = cmdArgs.getArgN(1);
     const heartReq = T.reqs.filter((r) => r.type === 'heart')[0];
@@ -12789,8 +12821,10 @@
           '每个大境界分 初期 → 中期 → 后期 → 大圆满，修为满了小境界会自动提升。',
           '到了大圆满，修为满格就进入瓶颈，再修炼也是浪费，必须 .突破 才能进入下一个大境界。',
           '各境界初期需要的修为：' + REALMS.map((r, i) => `${r} ${needExp(i, 0)}`).join('、'),
-          '（每升一个大境界需求翻倍，但每次修炼的收益也约 ×1.6；道祖之后需求和收益都是 ×1.6，每一境的节奏和道祖差不多）',
-          `· 道祖之上：${REALMS.slice(DAOZU).join(' → ')}。每一境都要过境界试炼、渡专属的劫（合道劫、鸿蒙紫气劫、开天劫、纪元劫、寂灭劫、超脱劫），失败一样会受伤掉修为`,
+          '（每升一个大境界需求翻倍，但每次修炼的收益也约 ×1.6）',
+          `· 道祖之上：${REALMS.slice(DAOZU).join(' → ')}。不用试炼、不用护法和材料，修为圆满直接 .突破；成功率 ${BREAK_RATE[DAOZU]}%～${BREAK_RATE[MAX_REALM - 1]}%，失败只掉 10% 修为、不受伤不跌境`,
+          '· 道祖之上需求每境只多 10%，收益却多 60%——越往上突破越快。每一劫都有专属天劫（合道劫、鸿蒙紫气劫、开天劫、纪元劫、寂灭劫、超脱劫），成功时天地异象、群友围观',
+          `· 突破成功后有 ${LIANPO_RATE}% 余威未散，直接连破到中期`,
           `· 道祖以上去 .历练，有 ${HIGH_ENC_RATE}% 会碰上不长眼的家伙找上门（${ADV_HIGH.length} 段打脸剧情）`,
           '战力 = 20 + 小境界数×10 + 大境界数²×6 + 转世×15 + 法宝加成；受伤时 ×0.7。',
         ],
