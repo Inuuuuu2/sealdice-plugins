@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.24.0';
+  const VERSION = '2.24.1';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -1740,7 +1740,20 @@
     });
     if (!data.items) data.items = {};
     if (!data.guards) data.guards = [];
+    // 版本补偿：每位道友一次，体力直接回满
+    if (data.joined && data.staGift !== STA_GIFT) {
+      data.staGift = STA_GIFT;
+      data.stamina = Math.max(data.stamina || 0, STAMINA_MAX);
+      data.staminaTs = now();
+      data.staGiftNote = true;
+    }
     return data;
+  }
+  const STA_GIFT = '2.24'; // 改这个值就会再给所有人回满一次体力
+  function staGiftLine(d) {
+    if (!d.staGiftNote) return '';
+    d.staGiftNote = false;
+    return `🎁 版本更新补偿：${d.name} 的体力已经回满（${STAMINA_MAX}/${STAMINA_MAX}）！`;
   }
   function saveUser(uid, data) {
     achCheck(data); // 每次存档顺便检查成就
@@ -2446,6 +2459,7 @@
     const cfg = getConfig();
     const want = validName(cmdArgs.args.join(' '));
     me.joined = true;
+    me.staGift = STA_GIFT; // 新人本来就是满体力，不用补偿
     me.name = want || validName(nickOf(ctx, msg)) || '无名道友';
     me.customName = !!want;
     me.root = rollRoot(0);
@@ -2493,6 +2507,10 @@
       `战力：${power(d)}　灵石：${d.stones}${d.bank ? `（钱庄 ${d.bank}）` : ''}　仙玉：${d.jade || 0}`,
       `体力：${staminaText(d)}`,
     ];
+    if (uid === P.uid && d.staGiftNote) {
+      lines.push(staGiftLine(d));
+      saveUser(uid, d);
+    }
     const gears = GEAR_SLOTS.map((s) => gearOf(d, s)).filter((g) => g);
     if (gears.length) lines.push(`法宝：${gears.map(gearLabel).join(' · ')}`);
     const status = [];
@@ -11692,6 +11710,10 @@
     let d = loadUser(uid);
     if (!d.joined) return NOT_JOINED;
     const out = [`📋 ${d.name} 的一键日常`];
+    if (d.staGiftNote) {
+      out.push(staGiftLine(d));
+      saveUser(uid, d);
+    }
     const inGroup = !!(msg.groupId && !ctx.isPrivate);
     tideQuiet = true;
     try {
