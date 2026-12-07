@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.25.0
+// @version      2.26.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
-// @timestamp    2026-12-07
+// @timestamp    2026-12-08
 // @license      MIT
 // @sealVersion  1.4.6
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/xianxia.js
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.25.0';
+  const VERSION = '2.26.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -10170,8 +10170,99 @@
     return lines.concat(['']).concat(pbStatus(me));
   }, { delegate: true });
 
+  // ---- 分解：重复的仙宠化成灵石、妖丹，一半经验传给出战的那只 ----
+  const PET_DECOMP = { 1: { st: 30, core: 0.3 }, 2: { st: 80, core: 1 }, 3: { st: 200, core: 2 } };
+  function petTotalExp(p) {
+    let t = p.exp || 0;
+    for (let i = 1; i < p.lv; i++) t += petNeed(i);
+    return t;
+  }
+  function petCanDecomp(me, p) {
+    const s = petSpec(p.sp);
+    if (!s) return '这只仙宠的品种已经不存在了。';
+    if (s.special) return `${p.name} 是独一无二的特殊仙宠，舍不得分解。`;
+    if (p.id === me.petActive) return `${p.name} 正在出战，不能分解。先 .出战 别的仙宠。`;
+    if (me.pb && me.pb.pid === p.id) return `${p.name} 正在对战中。`;
+    return '';
+  }
+  // 每个品种留下最好的一只（出战的优先，其次进化 > 等级 > 亲密），其余算重复
+  function petDupes(me) {
+    const best = {};
+    const score = (p) => (p.id === me.petActive ? 1e6 : 0) + (p.evo ? 1e4 : 0) + p.lv * 100 + (p.love || 0);
+    (me.pets || []).forEach((p) => {
+      if (!best[p.sp] || score(p) > score(best[p.sp])) best[p.sp] = p;
+    });
+    return (me.pets || []).filter((p) => best[p.sp] !== p && !petCanDecomp(me, p));
+  }
+  function petDecompGain(list) {
+    let st = 0;
+    let core = 0;
+    let exp = 0;
+    list.forEach((p) => {
+      const r = PET_DECOMP[petSpec(p.sp).rare] || PET_DECOMP[1];
+      st += Math.round(r.st * p.lv * (p.evo ? 2 : 1));
+      core += Math.floor(r.core) + (p.evo ? 1 : 0);
+      exp += Math.floor(petTotalExp(p) / 2);
+    });
+    return { st: st, core: core, exp: exp, coreChance: list.filter((p) => (PET_DECOMP[petSpec(p.sp).rare] || PET_DECOMP[1]).core % 1 > 0).length };
+  }
+  function petDecompose(me, list) {
+    const g = petDecompGain(list);
+    let core = g.core;
+    list.forEach((p) => {
+      const r = PET_DECOMP[petSpec(p.sp).rare] || PET_DECOMP[1];
+      if (r.core % 1 > 0 && Math.random() < r.core % 1) core++;
+    });
+    me.pets = me.pets.filter((p) => list.indexOf(p) < 0);
+    me.stones += g.st;
+    if (core) addItem(me, '妖丹', core);
+    cnt(me, 'petDecomp', list.length);
+    const lines = [`♻️ ${list.map((p) => petLabel(p) + ' Lv.' + p.lv).join('、')} 化作点点灵光……`, `获得：灵石 +${g.st}${core ? `、妖丹 ×${core}` : ''}`];
+    const act = activePet(me);
+    if (act && g.exp) {
+      if (act.lv >= PET_MAX_LV) {
+        me.stones += g.exp;
+        lines.push(`${act.name} 已经满级，传来的 ${g.exp} 点经验折成了 ${g.exp} 灵石。`);
+      } else {
+        const ups = petGain(act, g.exp);
+        lines.push(`✨ 灵光飘进了 ${act.name} 身体里：经验 +${g.exp}`);
+        if (ups.length) lines.push(`🎉 ${petLabel(act)} 升到 ${act.lv} 级！${petAbilityText(act)}`);
+      }
+    }
+    return lines;
+  }
+  function petDecompPreview(list) {
+    const g = petDecompGain(list);
+    return `灵石 +${g.st}${g.core ? `、妖丹 ×${g.core}` : ''}${g.coreChance ? `（另有 ${g.coreChance} 只普通仙宠各 30% 出一颗妖丹）` : ''}，出战的仙宠经验 +${g.exp}`;
+  }
+
   // ---- 进化、特训、图鉴（.仙宠 的子命令） ----
-  function petSub(me, uid, a, b) {
+  function petSub(me, uid, a, b, c) {
+    if (a === '分解') {
+      if (!b) {
+        const du = petDupes(me);
+        return [
+          '♻️ 仙宠分解：把用不上的仙宠化成灵石和妖丹，它一半的经验会传给出战的那只。',
+          '.仙宠 分解 重复 —— 每个品种只留最好的一只，其余全部分解',
+          '.仙宠 分解 名字 —— 分解指定的一只',
+          '（出战中的、特殊仙宠不能分解；都要再加「确认」才会执行）',
+          du.length ? `你现在有 ${du.length} 只重复的：${du.map((p) => p.name).join('、')}` : '你现在没有重复的仙宠。',
+        ];
+      }
+      if (b === '重复' || b === '全部') {
+        const du = petDupes(me);
+        if (!du.length) return '你没有重复的仙宠（每个品种只有一只，或者重复的那只正在出战）。';
+        if (c !== '确认') return [`要分解这 ${du.length} 只重复的仙宠吗？`, du.map((p) => `${petLabel(p)} Lv.${p.lv}${p.evo ? '（已进化）' : ''}`).join('、'), `能得到：${petDecompPreview(du)}`, '确定的话发送 .仙宠 分解 重复 确认'];
+        return petDecompose(me, du);
+      }
+      const pl = me.pets || [];
+      const p = pl.filter((x) => x.name === b && x.id !== me.petActive)[0] || pl.filter((x) => x.sp === b && x.id !== me.petActive)[0] || pl.filter((x) => x.name === b || x.sp === b)[0];
+      if (!p) return `你没有叫「${b}」的仙宠。.仙宠 看看名字吧。`;
+      const why = petCanDecomp(me, p);
+      if (why) return why;
+      if (c !== '确认') return [`要分解 ${petLabel(p)}（Lv.${p.lv}，亲密 ${p.love}）吗？分解后就回不来了。`, `能得到：${petDecompPreview([p])}`, `确定的话发送 .仙宠 分解 ${p.name} 确认`];
+      return petDecompose(me, [p]);
+    }
     if (a === '图鉴') {
       const seen = me.petSeen || [];
       const own = (me.pets || []).map((p) => p.sp);
@@ -10222,11 +10313,11 @@
     return null;
   }
 
-  defCmd(['仙宠', '我的仙宠'], '查看仙宠。\n.仙宠 —— 自己的\n.仙宠 @某人 —— 别人的\n.仙宠 图鉴 —— 全部仙宠\n.仙宠 进化 名字 —— 满级后进化（要灵石和妖丹）\n.仙宠 特训 [名字] —— 花灵石请教头带练', (ctx, msg, cmdArgs) => {
+  defCmd(['仙宠', '我的仙宠'], '查看仙宠。\n.仙宠 —— 自己的\n.仙宠 @某人 —— 别人的\n.仙宠 图鉴 —— 全部仙宠\n.仙宠 进化 名字 —— 满级后进化（要灵石和妖丹）\n.仙宠 特训 [名字] —— 花灵石请教头带练\n.仙宠 分解 重复 —— 重复的仙宠化成灵石妖丹，经验传给出战的那只', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     let d = P.me;
-    if (d.joined && ['图鉴', '进化', '特训'].indexOf(cmdArgs.getArgN(1)) >= 0) {
-      const r = petSub(d, P.uid, cmdArgs.getArgN(1), cmdArgs.getArgN(2));
+    if (d.joined && ['图鉴', '进化', '特训', '分解'].indexOf(cmdArgs.getArgN(1)) >= 0) {
+      const r = petSub(d, P.uid, cmdArgs.getArgN(1), cmdArgs.getArgN(2), cmdArgs.getArgN(3));
       saveUser(P.uid, d);
       return r;
     }
@@ -10245,7 +10336,9 @@
     if (d === P.me) {
       const seen = (d.petSeen || []).length;
       lines.push(`图鉴：见过 ${seen}/${PETS.length} 种仙宠`);
-      lines.push('.斗宠 野外对战（能边打边抓）　.斗宠 @某人 切磋　.仙宠 图鉴 / 进化 / 特训');
+      const du = petDupes(d);
+      if (du.length) lines.push(`♻️ 有 ${du.length} 只重复的仙宠，.仙宠 分解 重复 可以换灵石、妖丹和经验`);
+      lines.push('.斗宠 野外对战（能边打边抓）　.斗宠 @某人 切磋　.仙宠 图鉴 / 进化 / 特训 / 分解');
       lines.push('.寻宠　.收服　.出战 名字　.喂食 食物　.摸摸　.遛宠　.宠物改名 名字 新名字　.放生 名字');
     }
     return lines;
@@ -13063,11 +13156,12 @@
       ],
       仙宠: [
         '🐾 仙宠',
-        '.寻宠 → .收服 —— 去山里找仙宠并收服（最多带 3 只）',
+        '.寻宠 → .收服 —— 去山里找仙宠并收服（最多带 6 只）',
         '.仙宠 [@某人]　.出战 名字 —— 只有出战的那只能力生效',
         '.喂食 食物 [数量]　.摸摸 [@某人]　.遛宠 —— 培养感情、升级',
         '.斗宠 —— 回合制野外对战，边打边抓（.斗宠 1~4 出招、.斗宠 收服）；.斗宠 @某人 —— 和群友的仙宠切磋',
         '.仙宠 图鉴 / 进化 名字 / 特训 —— 图鉴、满级进化、花灵石特训',
+        '.仙宠 分解 重复 —— 重复的仙宠化成灵石、妖丹，一半经验传给出战的那只',
         '.宠物改名 名字 新名字　.放生 名字',
         '✨ 特殊仙宠：毛茸茸的橙色博美「喜之郎」、调皮的小肥柯基「拉拉肥」',
       ],
