@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.24.1';
+  const VERSION = '2.25.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -89,6 +89,12 @@
     星辉羽: { buy: 0, sell: 90, cat: '材料', desc: '七阶仙界材料，产自天河秘境' },
     混沌石: { buy: 0, sell: 120, cat: '材料', desc: '八阶仙界材料，产自混沌天墟' },
     道纹玉: { buy: 0, sell: 130, cat: '材料', desc: '八阶仙界材料，产自混沌天墟' },
+    仙金: { buy: 0, sell: 170, cat: '材料', desc: '九阶仙器材料，产自南天门' },
+    天蚕丝: { buy: 0, sell: 180, cat: '材料', desc: '九阶仙器材料，产自南天门' },
+    雷霆精魄: { buy: 0, sell: 230, cat: '材料', desc: '十阶仙器材料，产自斩仙台' },
+    九天玄铁: { buy: 0, sell: 240, cat: '材料', desc: '十阶仙器材料，产自斩仙台' },
+    封神石: { buy: 0, sell: 300, cat: '材料', desc: '十一阶仙器材料，产自封神台' },
+    鸿蒙紫气: { buy: 0, sell: 320, cat: '材料', desc: '十一阶仙器材料，产自封神台' },
     灵肥: { buy: 15, sell: 5, cat: '道具', desc: '给灵田施肥，作物剩余生长时间 -30%' },
     肉骨头: { buy: 10, sell: 3, cat: '道具', desc: '喂仙宠用，狗狗们最爱' },
     灵米种子: { buy: 6, sell: 3, cat: '种子', desc: '30 分钟成熟，产出灵米' },
@@ -192,6 +198,10 @@
     ['魔晶', '龙鳞'],
     ['天河晶', '星辉羽'],
     ['混沌石', '道纹玉'],
+    // 9～11 阶：仙器，材料只在仙界副本掉
+    ['仙金', '天蚕丝'],
+    ['雷霆精魄', '九天玄铁'],
+    ['封神石', '鸿蒙紫气'],
   ];
   const GEAR_SLOTS = ['武器', '护甲', '饰品'];
   // power: 战力；red: 副本里受到的伤害减免（%）；spd: 修炼速度（%）
@@ -205,6 +215,9 @@
       { name: '九幽魔枪', power: 160 },
       { name: '太虚仙剑', power: 240 },
       { name: '混沌神戟', power: 360 },
+      { name: '天罡神剑', power: 540 },
+      { name: '九霄雷戟', power: 800 },
+      { name: '鸿蒙开天斧', power: 1200 },
     ],
     护甲: [
       { name: '青藤甲', power: 6, red: 5 },
@@ -215,6 +228,9 @@
       { name: '龙鳞宝甲', power: 80, red: 28 },
       { name: '霓裳羽衣', power: 120, red: 33 },
       { name: '混元道袍', power: 180, red: 38 },
+      { name: '天蚕仙衣', power: 270, red: 42 },
+      { name: '雷霆战甲', power: 400, red: 46 },
+      { name: '鸿蒙圣衣', power: 600, red: 50 },
     ],
     饰品: [
       { name: '狼牙坠', spd: 5 },
@@ -225,6 +241,9 @@
       { name: '九幽魔戒', spd: 25 },
       { name: '星河璎珞', spd: 30 },
       { name: '道心玉', spd: 36 },
+      { name: '天蚕灵佩', spd: 43 },
+      { name: '雷纹玉玦', spd: 50 },
+      { name: '鸿蒙紫珠', spd: 58 },
     ],
   };
   // 每个部位需要的两种材料数量
@@ -451,21 +470,21 @@
   // ---- 仙界副本（真仙起）：同样走奇境的「每层做选择」玩法，和仙阶、仙职联动 ----
   DUNGEONS.push(
     {
-      key: '南天门', tier: 6, minRealm: 9, cost: 30, qi: 'gate', floors: 6, xian: true,
+      key: '南天门', tier: 6, minRealm: 9, cost: 30, qi: 'gate', floors: 6, xian: true, mat: 8,
       mech: '警戒：每层选潜行、硬闯或亮出仙籍混过去（仙阶越高越容易），警戒满 5 会被天兵围剿；最后对上增长天王，警戒越高他越难缠',
       intro: '天庭正门，天兵天将日夜把守。没有通关文牒？那就各凭本事了。',
       mobs: ['巡天天兵', '守门力士', '持戟天将'],
       boss: { name: '增长天王', skill: '青锋宝剑' },
     },
     {
-      key: '斩仙台', tier: 7, minRealm: 10, cost: 32, qi: 'thunder', floors: 6, xian: true,
+      key: '斩仙台', tier: 7, minRealm: 10, cost: 32, qi: 'thunder', floors: 6, xian: true, mat: 9,
       mech: '天雷：每层劈下一道天雷（⚡越多越狠），选硬扛（越疼修为涨得越多）、祭出避雷符，或者赌一把躲开；最后是九九天劫',
       intro: '天庭处置犯戒仙人的地方，天雷终年不歇。扛得住的人，据说能淬出一副不坏仙躯。',
       mobs: ['天雷'],
       boss: { name: '九九天劫', skill: '九霄神雷' },
     },
     {
-      key: '封神台', tier: 7, minRealm: 11, cost: 32, qi: 'fengshen', floors: 5, xian: true,
+      key: '封神台', tier: 7, minRealm: 11, cost: 32, qi: 'fengshen', floors: 5, xian: true, mat: 10,
       mech: '车轮战：每层一位天将，各有脾性（铁甲、贪财、痴情……）。除了合力进攻、稳守反击，队里每种仙职都多一个专属招式，对上脾性事半功倍——仙职凑得越杂越好打',
       intro: '一座古老的擂台，台上的天将等了几千年，就想找人打一架。',
       mobs: ['天将'],
@@ -1749,7 +1768,7 @@
     }
     return data;
   }
-  const STA_GIFT = '2.24'; // 改这个值就会再给所有人回满一次体力
+  const STA_GIFT = '2.25'; // 改这个值就会再给所有人回满一次体力
   function staGiftLine(d) {
     if (!d.staGiftNote) return '';
     d.staGiftNote = false;
@@ -1911,7 +1930,12 @@
     const need = {};
     need[mats[0]] = GEAR_MATS[slot][0];
     need[mats[1]] = GEAR_MATS[slot][1];
-    return { mats: need, stones: 40 * (tier + 1), rate: 85 - tier * 5 };
+    return { mats: need, stones: tier >= 8 ? 1500 * (tier - 7) : 40 * (tier + 1), rate: 85 - tier * 5 };
+  }
+  // 第 tier 阶材料在哪个副本刷
+  function matSource(tier) {
+    const g = DUNGEONS.filter((x) => (x.mat !== undefined ? x.mat : x.qi ? -1 : x.tier) === tier)[0];
+    return g ? g.key : '高阶副本';
   }
   // ---- 体力 ----
   function getStamina(d) {
@@ -5598,9 +5622,9 @@
     });
     return t;
   }
-  function qiLoot(d, mult, big) {
+  function qiLoot(d, mult, big, mt) {
     const t = topTier(d);
-    const m = MATERIAL_TIERS[t];
+    const m = MATERIAL_TIERS[mt !== undefined ? mt : t];
     const k = mult * (1 + relicVal(d, 'drop') / 100) * (buffActive(d, 'xunbao') ? 1.25 : 1);
     const got = {};
     const roll = (item, ch, lo, hi) => {
@@ -5631,7 +5655,7 @@
   }
   function qiGive(C, mult, big) {
     C.members.forEach((m) => {
-      const got = qiLoot(m.d, mult, big);
+      const got = qiLoot(m.d, mult, big, C.dg.mat);
       Object.keys(got).forEach((k) => addLoot(C.run, m.uid, k, got[k]));
       C.lines.push(`📦 ${C.n > 1 ? m.d.name + '：' : ''}${lootText(got)}`);
     });
@@ -6289,7 +6313,7 @@
       `要求：${REALMS[dg.minRealm]}以上　体力：${dg.cost}　${dg.qi === 'endless' ? '波数：无尽' : `层数：${dg.floors}`}`,
       `✦ 玩法：${dg.mech}`,
       '难度跟着队伍战力一起变，战力高也不会碾压；护甲、宠物、土/冰灵根的减伤照样有用（奇境里最多算 30%）',
-      `掉落：按你能去的最高阶副本给材料（你现在是 ${MATERIAL_TIERS[t].join('、')}）、强化石、灵石；大奖还会出回元丹、破境丹、洗髓丹`,
+      `掉落：${dg.mat !== undefined ? `仙器材料 ${MATERIAL_TIERS[dg.mat].join('、')}（${dg.mat + 1}阶法宝用）` : `按你能去的最高阶副本给材料（你现在是 ${MATERIAL_TIERS[t].join('、')}）`}、强化石、灵石；大奖还会出回元丹、破境丹、洗髓丹`,
       `${dg.qi === 'endless' ? `撑过 ${BG_CLEAR} 波后撤退算通关` : `闯过最后一层：每人 ${QI_JADE * 100}% 概率捡到 1 仙玉`}；首次通关额外灵石 ${100 * (dg.tier + 1)}、仙玉 ${dg.tier + 1}`,
       r ? `💎 专属宝物：【${r.name}】${own ? relicStars(own) : '（未获得）'} —— ${relicEffect(r, own || 1)}（${dg.qi === 'endless' ? '每个鬼王' : '最后一层赢得漂亮'}时有机会掉）` : '',
       dg.qi === 'endless' && me.bgBest ? `🏮 你的最好成绩：${me.bgBest} 波` : '',
@@ -7348,7 +7372,7 @@
     if (cur && cur.tier >= fg.tier) return `你已经有${cur.tier === fg.tier ? '这件' : '更好的'}${fg.slot}【${gearLabel(cur)}】了。`;
     const rc = gearRecipe(fg.slot, fg.tier);
     if (!hasMats(me, rc.mats) || me.stones < rc.stones) {
-      return `材料不够，炼不了【${name}】：\n${matLine(me, rc.mats)}　灵石 ${me.stones}/${rc.stones}\n（材料可以去 .副本 ${DUNGEONS[fg.tier].key} 刷）`;
+      return `材料不够，炼不了【${name}】：\n${matLine(me, rc.mats)}　灵石 ${me.stones}/${rc.stones}\n（材料可以去 .副本 ${matSource(fg.tier)} 刷${fg.tier >= 8 ? '，仙器材料只在仙界副本掉' : ''}）`;
     }
     const rate = Math.min(95, Math.round(rc.rate + (buffActive(me, 'danhuo') ? 10 : 0) + rootTal(me, 'craft')));
     me.stones -= rc.stones;
@@ -7687,7 +7711,7 @@
   });
 
   // ======================= 骰主指令 =======================
-  defCmd(['天道'], '骰主专用。\n.天道 赐 [@某人] 灵石/物品 数量\n.天道 修为 [@某人] 数量\n.天道 仙宠 [@某人] 品种 [等级] —— 发仙宠（喜之郎、拉拉肥也能发）\n.天道 妖兽 —— 在本群召唤妖兽\n.天道 机缘 —— 在本群降下机缘\n.天道 重置 @某人 —— 清空存档', (ctx, msg, cmdArgs) => {
+  defCmd(['天道'], '骰主专用。\n.天道 赐 [@某人] 灵石/物品 数量\n.天道 修为 [@某人] 数量\n.天道 仙宠 [@某人] 品种 [等级] —— 发仙宠（喜之郎、拉拉肥也能发）\n.天道 体力 [@某人] —— 回满体力（.天道 体力 全员 = 本群所有人）\n.天道 妖兽 —— 在本群召唤妖兽\n.天道 机缘 —— 在本群降下机缘\n.天道 重置 @某人 —— 清空存档', (ctx, msg, cmdArgs) => {
     if (ctx.privilegeLevel < 100) return '天道无情，凡人不可窥探。（仅骰主可用）';
     const sub = cmdArgs.getArgN(1);
     const t = firstTarget(ctx, cmdArgs);
@@ -7698,6 +7722,29 @@
       const text = sub === '妖兽' ? spawnBoss(g) : spawnDrop(g);
       saveGroup(msg.groupId, g);
       return text;
+    }
+    if (sub === '体力') {
+      const all = cmdArgs.args.indexOf('全员') >= 0 || cmdArgs.args.indexOf('全部') >= 0;
+      if (all) {
+        if (ctx.isPrivate) return '全员回体力要在群里用。';
+        const g = loadGroup(msg.groupId);
+        let n = 0;
+        g.members.forEach((u) => {
+          const x = loadUser(u);
+          if (!x.joined) return;
+          x.stamina = Math.max(x.stamina || 0, STAMINA_MAX);
+          x.staminaTs = now();
+          saveUser(u, x);
+          n++;
+        });
+        return `⚡ 天道降下甘霖：本群 ${n} 位道友的体力全部回满！`;
+      }
+      const x = loadUser(uid);
+      if (!x.joined) return '对方还未入道。';
+      x.stamina = Math.max(x.stamina || 0, STAMINA_MAX);
+      x.staminaTs = now();
+      saveUser(uid, x);
+      return `⚡ 天道降下甘霖：${x.name} 的体力回满了（${x.stamina}/${STAMINA_MAX}）！`;
     }
     if (sub === '重置') {
       if (!t) return '要重置谁？请 @ 对方。';
@@ -12585,8 +12632,9 @@
         lines: () => [
           '🔥 炼器与强化',
           '· 三个部位：武器（加战力）、护甲（加战力 + 副本减伤）、饰品（加修炼速度）',
-          `· 每个部位 ${MATERIAL_TIERS.length} 阶，第 N 阶用第 N 个副本的两种材料：` + MATERIAL_TIERS.map((m, i) => `${i + 1}阶 ${m.join('+')}`).join('、'),
-          '· 用量：武器 6+3、护甲 4+4、饰品 2+5，另需灵石 40×阶数',
+          `· 每个部位 ${MATERIAL_TIERS.length} 阶，每阶用对应副本的两种材料：` + MATERIAL_TIERS.map((m, i) => `${i + 1}阶 ${m.join('+')}（${matSource(i)}）`).join('、'),
+          '· 9～11 阶是仙器，材料只在仙界副本掉：南天门（真仙）、斩仙台（玄仙）、封神台（金仙）',
+          '· 用量：武器 6+3、护甲 4+4、饰品 2+5，另需灵石 40×阶数（仙器 1500/3000/4500）',
           '· 成功率 85% 起，每高一阶 -5%（「丹火旺盛」+10%）；失败损失一半材料和全部灵石',
           '· 只能往更高阶炼；换上新法宝时强化等级会保留',
           `· 强化最高 +${ENHANCE_MAX}：每级 +10% 基础战力（护甲每级再 +0.5% 减伤，饰品每级 +1% 修炼速度）`,
@@ -13078,7 +13126,7 @@
       lines.push('', `详细用法：.修仙帮助 分类名（${Object.keys(sections).join(' / ')}）`, '规则和数字解说：.修仙百科');
       lines.push('第一次玩？发送 .修仙教程，跟着做每一步都有奖励。');
     }
-    if (ctx.privilegeLevel >= 100) lines.push('', '🔧 骰主：.天道 赐/修为/仙宠/妖兽/机缘/重置');
+    if (ctx.privilegeLevel >= 100) lines.push('', '🔧 骰主：.天道 赐/修为/体力/仙宠/妖兽/机缘/重置');
     return lines;
   });
 })();
