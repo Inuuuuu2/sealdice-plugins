@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.22.0';
+  const VERSION = '2.23.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -8969,117 +8969,290 @@
   }
 
   // ---- 钓鱼 ----
+  // 钓场：境界够了就能去，越高的钓场鱼越值钱。time: night 夜里 / day 白天 / dawn 清晨 / dusk 黄昏
+  const FISH_SPOTS = [
+    { key: '灵湖', realm: 0, mult: 1, desc: '宗门山脚的灵湖，水清鱼肥，新手钓鱼佬的乐园' },
+    { key: '寒潭', realm: 2, mult: 1.1, desc: '冰窟深处的寒潭，鱼都冻得慢吞吞的，可肉格外鲜' },
+    { key: '熔岩河', realm: 3, mult: 1.2, desc: '地火里流淌的熔岩河，鱼竿得抹一层防火符' },
+    { key: '云海', realm: 4, mult: 1.3, desc: '山巅的云海，鱼在云里游，竿要往天上甩' },
+    { key: '天河', realm: 9, mult: 1.4, desc: '仙界的银河，钓上来的鱼身上都沾着星砂' },
+    { key: '归墟', realm: 11, mult: 1.5, desc: '万水归处，深不见底，据说钩子放下去要等三天才到底' },
+  ];
   const FISH = [
-    { name: '灵鲫', rare: 1, w: 18, value: 4, size: [10, 30] },
-    { name: '胖头灵鲢', rare: 1, w: 15, value: 5, size: [20, 50] },
-    { name: '青鳞鱼', rare: 1, w: 14, value: 6, size: [15, 40] },
-    { name: '银线鳗', rare: 1, w: 10, value: 8, size: [30, 80] },
-    { name: '金鳞鲤', rare: 2, w: 6, value: 20, size: [30, 70] },
-    { name: '冰晶鱼', rare: 2, w: 5, value: 24, size: [10, 25] },
-    { name: '雷纹鳐', rare: 2, w: 4, value: 28, size: [40, 120] },
-    { name: '月影鲈', rare: 2, w: 4, value: 26, size: [25, 60], night: true },
-    { name: '七彩锦鲤', rare: 3, w: 1.5, value: 0, jade: 1, size: [30, 60] },
-    { name: '玄冥龙鱼', rare: 4, w: 0.4, value: 0, jade: 3, size: [100, 300] },
+    // 灵湖（老存档图鉴里的十种）
+    { name: '灵鲫', spot: '灵湖', rare: 1, w: 18, value: 4, size: [10, 30] },
+    { name: '胖头灵鲢', spot: '灵湖', rare: 1, w: 15, value: 5, size: [20, 50] },
+    { name: '青鳞鱼', spot: '灵湖', rare: 1, w: 14, value: 6, size: [15, 40] },
+    { name: '银线鳗', spot: '灵湖', rare: 1, w: 10, value: 8, size: [30, 80] },
+    { name: '金鳞鲤', spot: '灵湖', rare: 2, w: 6, value: 20, size: [30, 70] },
+    { name: '冰晶鱼', spot: '灵湖', rare: 2, w: 5, value: 24, size: [10, 25] },
+    { name: '雷纹鳐', spot: '灵湖', rare: 2, w: 4, value: 28, size: [40, 120] },
+    { name: '月影鲈', spot: '灵湖', rare: 2, w: 4, value: 26, size: [25, 60], time: 'night' },
+    { name: '七彩锦鲤', spot: '灵湖', rare: 3, w: 1.5, value: 0, jade: 1, size: [30, 60] },
+    { name: '玄冥龙鱼', spot: '灵湖', rare: 4, w: 0.4, value: 0, jade: 3, size: [100, 300] },
+    { name: '晨露小虾', spot: '灵湖', rare: 1, w: 8, value: 5, size: [3, 8], time: 'dawn' },
+    { name: '醉仙鲶', spot: '灵湖', rare: 2, w: 3, value: 30, size: [40, 90], time: 'dusk', note: '身上一股酒味，据说是喝了湖边酒铺倒的酒糟' },
+    // 寒潭
+    { name: '寒鳞鳕', spot: '寒潭', rare: 1, w: 18, value: 4, size: [20, 50] },
+    { name: '冰须鲶', spot: '寒潭', rare: 1, w: 15, value: 4, size: [25, 60] },
+    { name: '雪纹鳟', spot: '寒潭', rare: 1, w: 13, value: 5, size: [20, 45] },
+    { name: '玄冰蟹', spot: '寒潭', rare: 2, w: 6, value: 16, size: [10, 30], note: '钳子冻得像两块冰砖' },
+    { name: '冰魄河豚', spot: '寒潭', rare: 2, w: 4, value: 22, size: [15, 35], note: '一碰就鼓成一个冰球' },
+    { name: '霜月银鱼', spot: '寒潭', rare: 2, w: 4, value: 21, size: [10, 20], time: 'night' },
+    { name: '寒潭老龟', spot: '寒潭', rare: 3, w: 1.2, value: 0, jade: 1, size: [50, 150], note: '慢悠悠地看了你一眼，好像在说「我认识你爷爷」' },
+    // 熔岩河
+    { name: '火鳞鲤', spot: '熔岩河', rare: 1, w: 18, value: 5, size: [25, 60] },
+    { name: '熔岩鳗', spot: '熔岩河', rare: 1, w: 14, value: 6, size: [50, 120] },
+    { name: '炎尾虾', spot: '熔岩河', rare: 1, w: 14, value: 5, size: [5, 15] },
+    { name: '赤焰鲑', spot: '熔岩河', rare: 2, w: 6, value: 22, size: [40, 90], time: 'day' },
+    { name: '火灵鳅', spot: '熔岩河', rare: 2, w: 5, value: 24, size: [15, 40], note: '滑不溜手，还烫手' },
+    { name: '烬鳞鱼', spot: '熔岩河', rare: 2, w: 3, value: 30, size: [30, 70], time: 'dusk' },
+    { name: '朱雀羽鱼', spot: '熔岩河', rare: 3, w: 1.2, value: 0, jade: 1, size: [60, 140], note: '鳍像火红的羽毛，出水时差点把鱼竿点着' },
+    // 云海
+    { name: '云纹鲦', spot: '云海', rare: 1, w: 18, value: 7, size: [10, 30] },
+    { name: '飞鱼', spot: '云海', rare: 1, w: 15, value: 8, size: [20, 45] },
+    { name: '雾隐鲂', spot: '云海', rare: 1, w: 12, value: 9, size: [25, 50] },
+    { name: '风羽鳐', spot: '云海', rare: 2, w: 6, value: 28, size: [60, 160] },
+    { name: '彩虹鱼', spot: '云海', rare: 2, w: 4, value: 36, size: [20, 50], time: 'day', note: '雨后天晴时最多' },
+    { name: '晓星鲈', spot: '云海', rare: 2, w: 3, value: 34, size: [25, 60], time: 'dawn' },
+    { name: '鲲', spot: '云海', rare: 4, w: 0.3, value: 0, jade: 3, size: [500, 3000], note: '北冥有鱼，其名为鲲——你只钓上来它的一小截尾巴尖，就已经占满了半边天' },
+    // 天河
+    { name: '星砂鱼', spot: '天河', rare: 1, w: 18, value: 7, size: [10, 30] },
+    { name: '织女梭鱼', spot: '天河', rare: 1, w: 14, value: 8, size: [30, 70] },
+    { name: '牵牛鲶', spot: '天河', rare: 1, w: 13, value: 8, size: [40, 90] },
+    { name: '银河鲸鲨', spot: '天河', rare: 2, w: 5, value: 26, size: [200, 600] },
+    { name: '星辰鳐', spot: '天河', rare: 2, w: 4, value: 29, size: [60, 150], time: 'night' },
+    { name: '玉兔鱼', spot: '天河', rare: 3, w: 1.2, value: 0, jade: 1, size: [20, 40], time: 'night', note: '长着一对兔耳朵，据说是从月宫掉下来的' },
+    { name: '天河龙王鱼', spot: '天河', rare: 4, w: 0.3, value: 0, jade: 3, size: [300, 900] },
+    // 归墟
+    { name: '混沌鱼', spot: '归墟', rare: 1, w: 18, value: 5, size: [20, 60] },
+    { name: '虚空水母', spot: '归墟', rare: 1, w: 14, value: 5, size: [30, 100] },
+    { name: '太古鲎', spot: '归墟', rare: 1, w: 12, value: 6, size: [30, 70], note: '比你的门派还老' },
+    { name: '无相鱼', spot: '归墟', rare: 2, w: 5, value: 18, size: [1, 999], note: '每个人看到的它都不一样大' },
+    { name: '归墟灯笼鱼', spot: '归墟', rare: 2, w: 4, value: 18, size: [30, 80], time: 'night' },
+    { name: '归墟之眼', spot: '归墟', rare: 4, w: 0.3, value: 0, jade: 3, size: [1000, 5000], note: '不是鱼，是归墟本身睁开的一只眼——它眨了眨，咬住了你的钩' },
   ];
   const RARE_TAG = ['', '', '✨稀有 ', '🌟传说 ', '🐉神话 '];
-  const JUNK = ['一只破草鞋', '一把生锈的铁剑', '半块泡发的干粮', '一封不知道谁写的情书', '一个空酒葫芦', '一大团水草', '一只很生气的螃蟹'];
-  const FISH_MISS = ['浮漂动了一下又不动了……鱼饵被吃光了。', '你等了半天，只钓到了一身露水。', '一条大鱼咬钩了！然后……线断了。', '你打了个盹，醒来发现鱼竿差点被拖进水里。'];
   const fishCd = () => getConfig().cdFish * 60000;
+  const FISH_TIME = { night: '夜里（20～6 点）', day: '白天（8～17 点）', dawn: '清晨（5～8 点）', dusk: '黄昏（17～20 点）' };
+  function fishTimeOk(f) {
+    if (!f.time) return true;
+    const h = new Date(now() + 8 * 3600 * 1000).getUTCHours();
+    if (f.time === 'night') return h >= 20 || h < 6;
+    if (f.time === 'day') return h >= 8 && h < 17;
+    if (f.time === 'dawn') return h >= 5 && h < 8;
+    return h >= 17 && h < 20;
+  }
+  const JUNK = ['一只破草鞋', '一把生锈的铁剑', '半块泡发的干粮', '一封不知道谁写的情书', '一个空酒葫芦', '一大团水草', '一只很生气的螃蟹', '一本泡烂了的《钓鱼入门》', '一根别人断掉的鱼线', '半截木头，上面刻着「到此一游」', '一只湿透的猫（它自己跳上来的）', '一顶不知道哪位长老的帽子'];
+  const FISH_MISS = ['浮漂动了一下又不动了……鱼饵被吃光了。', '你等了半天，只钓到了一身露水。', '一条大鱼咬钩了！然后……线断了。', '你打了个盹，醒来发现鱼竿差点被拖进水里。', '鱼在水里吐了个泡泡，像在嘲笑你。', '旁边的散修一直在大声说话，鱼全被吓跑了。'];
+  // 鱼竿：灵石升级。稀有鱼概率、空军概率、大鱼脱钩率都会变好
+  const ROD = [
+    { name: '竹竿', cost: 0 },
+    { name: '青竹灵竿', cost: 300 },
+    { name: '寒铁钓竿', cost: 1200 },
+    { name: '赤铜灵丝竿', cost: 4000 },
+    { name: '星辉神竿', cost: 12000 },
+    { name: '定海神竿', cost: 30000 },
+  ];
+  function rodLv(d) {
+    return d.rod || 0;
+  }
+  function fishSpot(d) {
+    const s = FISH_SPOTS.filter((x) => x.key === d.fishSpot)[0];
+    return s && d.realm >= s.realm ? s : FISH_SPOTS[0];
+  }
+  function spotFish(spot) {
+    return FISH.filter((f) => f.spot === spot.key);
+  }
+  // 钓鱼奇遇：返回播报行（可以改 me）
+  const FISH_EVENTS = [
+    (me, msg, P, mult) => {
+      const v = 15 * mult;
+      me.stones += v;
+      return `🧔 水面冒出一位白胡子河神：「年轻人，你掉的是这把金鱼竿，还是这把银鱼竿？」你老实说都不是。河神很满意，送了你 ${v} 灵石。`;
+    },
+    (me, msg, P) => `🍾 ${me.name} 捞起一个漂流瓶，纸条上歪歪扭扭写着：「希望 ${randomOther(msg, P.uid)} 今天能出金」`,
+    (me, msg, P, mult) => {
+      const v = 20 * mult;
+      me.stones += v;
+      return `👝 鱼钩挂住了一个湿漉漉的储物袋！里面有 ${v} 灵石。`;
+    },
+    (me) => {
+      const res = addExp(me, baseGain(me.realm) * rootMult(me));
+      return `🫧 水底冒上来一串灵气泡泡，${me.name} 深吸一口，修为 +${res.gained}`;
+    },
+    (me, msg, P) => {
+      const o = randomOther(msg, P.uid);
+      const v = randInt(1, 3);
+      addItem(me, '灵米', v);
+      return `🎣 ${o} 也扛着鱼竿来了，坐在你旁边。两个人一条没钓到，倒是分着吃了一包灵米糕。（灵米 +${v}）`;
+    },
+    (me) => {
+      addItem(me, '强化石', 1);
+      return '🪨 钩子勾上来一块亮晶晶的石头——是强化石！大概是哪个炼器师掉进水里的。';
+    },
+    (me, msg, P, mult) => {
+      const v = 10 * mult;
+      me.stones = Math.max(0, me.stones - v);
+      return `🦦 一只水獭趁你不注意，叼走了你放在脚边的钱袋，游到对岸冲你做鬼脸。（灵石 -${v}）`;
+    },
+    (me) => {
+      addItem(me, '回春丹', 1);
+      return '🐢 一只小乌龟爬上岸，把一颗回春丹放在你脚边，又慢慢爬回了水里。';
+    },
+    (me) => {
+      const res = addExp(me, baseGain(me.realm) * rootMult(me) * 2);
+      return `🧘 ${me.name} 盯着浮漂看了一下午，心如止水，竟然顿悟了！修为 +${res.gained}`;
+    },
+    (me, msg, P) => `🎵 对岸飘来一阵笛声，是 ${randomOther(msg, P.uid)} 在吹。鱼都游过去听了，你一条也没钓到。`,
+    (me) => {
+      addItem(me, '聚气丹', 1);
+      return '🧜 一位鲛人探出水面，好奇地看了你半天，留下一颗聚气丹就游走了。';
+    },
+    (me, msg, P, mult) => {
+      const v = 30 * mult;
+      me.stones += v;
+      return `📦 钓上来一只沉在水底几百年的宝箱！锁早就锈烂了，里面有 ${v} 灵石。`;
+    },
+  ];
 
-  defCmd(['钓鱼', '甩竿'], `在灵湖边钓鱼消磨时间：随机钓到各种灵鱼（自动卖给鱼贩换灵石），运气好能钓到锦鲤、龙鱼换仙玉。\n冷却 2 分钟（骰主可在 WebUI 调），每天前 ${FISH_DAILY} 竿有收获。\n.钓鱼　.鱼篓 —— 图鉴　.钓鱼榜 —— 本群纪录`, (ctx, msg) => {
+  defCmd(['钓鱼', '甩竿'], `在水边钓鱼消磨时间：钓到的鱼自动卖给鱼贩换灵石，运气好能钓到传说、神话之鱼换仙玉。\n冷却 2 分钟（骰主可在 WebUI 调），每天前 ${FISH_DAILY} 竿有收获。\n.钓鱼 —— 在当前钓场甩一竿\n.钓鱼 钓场名 —— 换个钓场再甩（${FISH_SPOTS.map((s) => s.key).join('/')}，境界越高能去的越多）\n.钓鱼 钓场 —— 看看都有哪些钓场\n.钓鱼 鱼竿 —— 看鱼竿 / .钓鱼 升级 —— 花灵石升级鱼竿\n.鱼篓 —— 图鉴　.钓鱼榜 —— 本群纪录`, (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
+    const a1 = cmdArgs.getArgN(1);
+    if (a1 === '钓场' || a1 === '地点') {
+      const cur = fishSpot(me);
+      const lines = ['🗺️ 钓场一览'];
+      FISH_SPOTS.forEach((s) => {
+        const fs = spotFish(s);
+        const got = fs.filter((f) => me.fishBook && me.fishBook[f.name]).length;
+        lines.push(`${me.realm < s.realm ? '🔒' : s === cur ? '👉' : '🎣'}【${s.key}】${me.realm < s.realm ? `${REALMS[s.realm]}解锁 · ` : ''}鱼价 ×${s.mult} · 图鉴 ${got}/${fs.length}\n　　${s.desc}`);
+      });
+      lines.push('换钓场：.钓鱼 钓场名（之后 .钓鱼 就默认在那里钓）');
+      return lines;
+    }
+    if (a1 === '鱼竿' || a1 === '升级') {
+      const lv = rodLv(me);
+      const nx = ROD[lv + 1];
+      const eff = (l) => `稀有鱼 +${l * 20}%、空军 -${l * 2}%、大鱼脱钩 -${l * 4}%`;
+      if (a1 === '鱼竿' || !nx) {
+        return [`🎣 ${me.name} 的鱼竿：【${ROD[lv].name}】（${lv}/${ROD.length - 1} 级）${lv ? eff(lv) : ''}`, nx ? `下一级【${nx.name}】：${eff(lv + 1)}，需要 ${nx.cost} 灵石（.钓鱼 升级）` : '已经是最好的鱼竿了！'];
+      }
+      if (me.stones < nx.cost) return `升级到【${nx.name}】要 ${nx.cost} 灵石，你只有 ${me.stones}。`;
+      me.stones -= nx.cost;
+      me.rod = lv + 1;
+      saveUser(P.uid, me);
+      return [`🎣 ${me.name} 花 ${nx.cost} 灵石换上了【${nx.name}】！`, eff(lv + 1)];
+    }
     const busy = busyText(me);
     if (busy) return busy;
+    const lines = [];
+    if (a1) {
+      const s = FISH_SPOTS.filter((x) => x.key === a1 || x.key.indexOf(a1) === 0)[0];
+      if (!s) return `没有这个钓场。能去的有：${FISH_SPOTS.filter((x) => me.realm >= x.realm).map((x) => x.key).join('、')}（.钓鱼 钓场 看详情）`;
+      if (me.realm < s.realm) return `【${s.key}】要${REALMS[s.realm]}才能去，你现在是${realmName(me)}。`;
+      if (me.fishSpot !== s.key) {
+        me.fishSpot = s.key;
+        lines.push(`🚶 ${me.name} 扛着鱼竿来到了【${s.key}】。`);
+      }
+    }
     const t = now();
     const md = miniDaily(me);
     if (!me.fishBook) me.fishBook = {};
-    if (t - (me.lastFish || 0) < fishCd()) return `鱼还没回窝呢，${fmtDur(fishCd() - (t - me.lastFish))}后再甩竿吧。`;
-    if (md.fish >= FISH_DAILY) return '今天湖里的鱼都被你钓怕了，一条都不咬钩。明天再来吧。';
+    if (t - (me.lastFish || 0) < fishCd()) {
+      saveUser(P.uid, me);
+      return lines.concat(`鱼还没回窝呢，${fmtDur(fishCd() - (t - me.lastFish))}后再甩竿吧。`);
+    }
+    if (md.fish >= FISH_DAILY) {
+      saveUser(P.uid, me);
+      return lines.concat('今天的鱼都被你钓怕了，一条都不咬钩。明天再来吧。');
+    }
     me.lastFish = t;
     md.fish++;
     cnt(me, 'fish');
+    const spot = fishSpot(me);
+    const lv = rodLv(me);
     const mult = me.realm + 1;
-    const lines = [];
     const roll = Math.random() * 100;
-    if (roll < 12) {
-      lines.push(`🎣 ${me.name} 甩竿……${pick(FISH_MISS)}`);
-    } else if (roll < 24) {
+    const miss = 12 - lv * 2;
+    if (roll < miss) {
+      lines.push(`🎣 ${me.name} 在${spot.key}甩竿……${pick(FISH_MISS)}`);
+    } else if (roll < miss + 10) {
       me.stones += 1;
       cnt(me, 'junk');
       lines.push(`🎣 ${me.name} 用力一拽——钓上来${pick(JUNK)}。鱼贩看了一眼，勉强给了你 1 灵石。`);
-    } else if (roll < 32) {
-      const ev = randInt(1, 4);
-      if (ev === 1) {
-        const v = 15 * mult;
-        me.stones += v;
-        lines.push(`🧔 水面冒出一位白胡子河神：“年轻人，你掉的是这把金鱼竿，还是这把银鱼竿？”你老实说都不是。河神很满意，送了你 ${v} 灵石。`);
-      } else if (ev === 2) {
-        lines.push(`🎣 ${me.name} 捞起一个漂流瓶，纸条上歪歪扭扭写着：「希望 ${randomOther(msg, P.uid)} 今天能出金」`);
-      } else if (ev === 3) {
-        const v = 20 * mult;
-        me.stones += v;
-        lines.push(`🎣 鱼钩挂住了一个湿漉漉的储物袋！里面有 ${v} 灵石。`);
-      } else {
-        const res = addExp(me, baseGain(me.realm) * rootMult(me));
-        lines.push(`🫧 湖底冒上来一串灵气泡泡，${me.name} 深吸一口，修为 +${res.gained}`);
-      }
+    } else if (roll < miss + 20) {
+      lines.push(pick(FISH_EVENTS)(me, msg, P, mult));
     } else {
       const lucky = buffActive(me, 'yuyue');
-      let f = weighted(FISH, (x) => x.w * (lucky && x.rare >= 2 ? 2.5 : 1));
-      if (f.night && !isNight()) f = FISH[2];
-      const size = randInt(f.size[0], f.size[1]);
-      const book = me.fishBook[f.name] || { n: 0, best: 0 };
-      const first = !book.n;
-      book.n++;
-      const pb = size > book.best;
-      if (pb) book.best = size;
-      me.fishBook[f.name] = book;
-      let reward;
-      if (f.jade) {
-        me.jade = (me.jade || 0) + f.jade;
-        reward = `仙玉 +${f.jade}`;
+      const pool = spotFish(spot).filter(fishTimeOk);
+      const f = weighted(pool, (x) => x.w * (x.rare >= 2 ? (1 + lv * 0.2) * (lucky ? 2.5 : 1) : 1));
+      const size = Math.round(randInt(f.size[0], f.size[1]) * (1 + lv * 0.03));
+      if (f.rare >= 3 && Math.random() * 100 < 25 - lv * 4) {
+        lines.push(`🎣 ${me.name} 的浮漂猛地沉了下去——是条大家伙！和它僵持了${pick(['一刻钟', '半个时辰', '整整一炷香'])}……`, `💔 ${pick(['线断了', '鱼竿差点被拖走，只好松手', '它一甩尾巴挣脱了钩子'])}！隐约看见水下一道${f.rare === 4 ? '金光' : '彩光'}游走了。（升级鱼竿能降低脱钩率）`);
       } else {
-        const v = Math.round(f.value * mult * (0.8 + size / f.size[1] * 0.4) * (1 + petBonus(me, 'money') + rootTal(me, 'money') / 100));
-        me.stones += v;
-        reward = `卖给鱼贩得 ${v} 灵石`;
-      }
-      lines.push(`🎣 ${me.name} 钓到了一条 ${RARE_TAG[f.rare]}${f.name}！（${size} 厘米）${reward}`);
-      if (first) lines.push(`📖 图鉴新收录：${f.name}（${Object.keys(me.fishBook).length}/${FISH.length}）`);
-      else if (pb && f.rare >= 2) lines.push(`📏 刷新了你的${f.name}个人纪录！`);
-      if (msg.groupId && !ctx.isPrivate) {
-        const g = loadGroup(msg.groupId);
-        if (!g.fishRec) g.fishRec = {};
-        const rec = g.fishRec[f.name];
-        if (!rec || size > rec.size) {
-          g.fishRec[f.name] = { size: size, name: me.name };
-          saveGroup(msg.groupId, g);
-          if (rec) lines.push(`🏆 打破了本群${f.name}纪录！（原纪录 ${rec.name} ${rec.size} 厘米）`);
+        const book = me.fishBook[f.name] || { n: 0, best: 0 };
+        const first = !book.n;
+        book.n++;
+        const pb = size > book.best;
+        if (pb) book.best = size;
+        me.fishBook[f.name] = book;
+        let reward;
+        if (f.jade) {
+          me.jade = (me.jade || 0) + f.jade;
+          reward = `仙玉 +${f.jade}`;
+        } else {
+          const v = Math.round(f.value * spot.mult * mult * (0.8 + Math.min(1, size / f.size[1]) * 0.4) * (1 + petBonus(me, 'money') + rootTal(me, 'money') / 100));
+          me.stones += v;
+          reward = `卖给鱼贩得 ${v} 灵石`;
+        }
+        if (f.rare >= 3) lines.push(`🎣 ${me.name} 的浮漂猛地沉了下去——是条大家伙！和它斗了${pick(['一刻钟', '半个时辰', '整整一炷香'])}，终于拖上了岸！`);
+        lines.push(`🎣 ${me.name} 在${spot.key}钓到了一条 ${RARE_TAG[f.rare]}${f.name}！（${size} 厘米）${reward}`);
+        if (first && f.note) lines.push(`　「${f.note}」`);
+        if (first) lines.push(`📖 图鉴新收录：${f.name}（${Object.keys(me.fishBook).length}/${FISH.length}）`);
+        else if (pb && f.rare >= 2) lines.push(`📏 刷新了你的${f.name}个人纪录！`);
+        if (msg.groupId && !ctx.isPrivate) {
+          const g = loadGroup(msg.groupId);
+          if (!g.fishRec) g.fishRec = {};
+          const rec = g.fishRec[f.name];
+          if (!rec || size > rec.size) {
+            g.fishRec[f.name] = { size: size, name: me.name };
+            saveGroup(msg.groupId, g);
+            if (rec) lines.push(`🏆 打破了本群${f.name}纪录！（原纪录 ${rec.name} ${rec.size} 厘米）`);
+          }
+        }
+        if (f.rare >= 3) lines.push(f.rare === 4 ? '🐉 水面翻起巨浪，金光冲天——全群都看见了！' : '🌈 好兆头！今天大概会很走运。');
+        const sf = spotFish(spot);
+        if (first && sf.every((x) => me.fishBook[x.name])) {
+          me.jade = (me.jade || 0) + 2;
+          lines.push(`🎊 【${spot.key}】的鱼全部集齐了！奖励仙玉 ×2`);
         }
       }
-      if (f.rare >= 3) lines.push(f.rare === 4 ? '🐉 湖面翻起巨浪，金光冲天——全群都看见了！' : '🌈 锦鲤附体！今天大概会很走运。');
     }
     lines.push(tutEvent(me, 'fish'));
     saveUser(P.uid, me);
     return lines;
   });
 
-  defCmd(['鱼篓', '钓鱼图鉴'], '查看自己钓过的鱼。', (ctx, msg) => {
+  defCmd(['鱼篓', '钓鱼图鉴'], '查看自己钓过的鱼。\n.鱼篓 —— 当前钓场　.鱼篓 钓场名 —— 别的钓场', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
     const book = me.fishBook || {};
-    const lines = [`🧺 ${me.name} 的鱼篓（图鉴 ${Object.keys(book).length}/${FISH.length}）`];
-    FISH.forEach((f) => {
+    const a1 = cmdArgs.getArgN(1);
+    const spot = FISH_SPOTS.filter((x) => a1 && (x.key === a1 || x.key.indexOf(a1) === 0))[0] || fishSpot(me);
+    const fs = spotFish(spot);
+    const lines = [`🧺 ${me.name} 的鱼篓（总图鉴 ${Object.keys(book).length}/${FISH.length}）`, `—— 【${spot.key}】${fs.filter((f) => book[f.name]).length}/${fs.length} ——`];
+    fs.forEach((f) => {
       const b = book[f.name];
-      lines.push(b ? `${RARE_TAG[f.rare] || '· '}${f.name} ×${b.n}　最大 ${b.best} 厘米` : `❓ ？？？${f.night ? '（听说只在夜里出没）' : ''}`);
+      lines.push(b ? `${RARE_TAG[f.rare] || '· '}${f.name} ×${b.n}　最大 ${b.best} 厘米` : `❓ ？？？${f.time ? `（听说只在${FISH_TIME[f.time]}出没）` : ''}`);
     });
-    lines.push(`今天还能钓 ${Math.max(0, FISH_DAILY - miniDaily(me).fish)} 竿`);
+    lines.push(`其他钓场：${FISH_SPOTS.filter((s) => s !== spot).map((s) => `${s.key} ${spotFish(s).filter((f) => book[f.name]).length}/${spotFish(s).length}`).join('　')}（.鱼篓 钓场名）`);
+    lines.push(`鱼竿【${ROD[rodLv(me)].name}】　今天还能钓 ${Math.max(0, FISH_DAILY - miniDaily(me).fish)} 竿`);
     saveUser(P.uid, me);
     return lines;
   });
-
   defCmd(['钓鱼榜'], '本群各种鱼的最大纪录。', (ctx, msg) => {
     if (ctx.isPrivate) return '钓鱼榜要在群里看哦。';
     const g = loadGroup(msg.groupId);
@@ -11036,6 +11209,8 @@
     { id: 'pills', name: '丹道宗师', desc: '炼成 200 枚丹药', check: (d) => stOf(d, 'pills') >= 200 },
     { id: 'fish100', name: '老钓鱼佬', desc: '钓鱼 100 竿', check: (d) => cntOf(d, 'fish') >= 100 },
     { id: 'dragon', name: '龙王', desc: '钓到玄冥龙鱼', check: (d) => d.fishBook && d.fishBook['玄冥龙鱼'] },
+    { id: 'kun', name: '北冥有鱼', desc: '钓到鲲', hidden: true, check: (d) => d.fishBook && d.fishBook['鲲'] },
+    { id: 'rod5', name: '定海神针', desc: '把鱼竿升到满级', check: (d) => (d.rod || 0) >= ROD.length - 1 },
     { id: 'fishAll', name: '鱼类百科', desc: '集齐所有鱼', check: (d) => FISH.every((f) => d.fishBook && d.fishBook[f.name]) },
     { id: 'junk', name: '破烂王', desc: '钓上来 20 次垃圾', hidden: true, check: (d) => cntOf(d, 'junk') >= 20 },
     { id: 'farm10', name: '仙农', desc: '农场升到 10 级', check: (d) => d.farm && d.farm.lv >= 10 },
@@ -12547,7 +12722,11 @@
         brief: '钓鱼、骰宝、猜数、问答、雷劫轮盘',
         lines: () => [
           '🎮 小游戏',
-          `· 钓鱼：冷却 ${getConfig().cdFish} 分钟，每天前 ${FISH_DAILY} 竿有收获。12% 空军、12% 钓到垃圾、8% 奇遇（河神、漂流瓶、储物袋、灵气泡），其余是鱼：普通鱼和稀有鱼自动卖给鱼贩换灵石（越大越值钱，价格 ×(境界+1)），七彩锦鲤给 1 仙玉、玄冥龙鱼给 3 仙玉；月影鲈只在夜里出现。图鉴 ${FISH.length} 种，本群每种鱼都有最大纪录`,
+          `· 钓鱼：冷却 ${getConfig().cdFish} 分钟，每天前 ${FISH_DAILY} 竿有收获。约一成空军（鱼竿越好越少）、一成垃圾、一成奇遇（河神、漂流瓶、宝箱、鲛人、水獭偷钱袋、顿悟……共 ${FISH_EVENTS.length} 种），其余是鱼：自动卖给鱼贩（越大越值钱，价格 ×(境界+1)×钓场倍率），传说之鱼给 1 仙玉、神话之鱼给 3 仙玉`,
+          '· 钓场：' + FISH_SPOTS.map((x) => `${x.key}（${REALMS[x.realm]}，鱼价 ×${x.mult}）`).join('、') + '。.钓鱼 钓场名 换地方，之后默认在那里钓。集齐一个钓场的鱼奖励 2 仙玉',
+          '· 有些鱼只在特定时辰出没：' + Object.keys(FISH_TIME).map((k) => FISH_TIME[k]).join('、') + '。.鱼篓 能看到提示',
+          '· 鱼竿：.钓鱼 升级 花灵石升级（' + ROD.slice(1).map((r) => `${r.name} ${r.cost}`).join('、') + '），每级稀有鱼 +20%、空军 -2%、大鱼脱钩 -4%。传说、神话之鱼咬钩时有 25% 会脱钩跑掉',
+          `· 图鉴一共 ${FISH.length} 种，本群每种鱼都有最大纪录（.钓鱼榜）`,
           `· 骰宝：三颗骰子，大（11～17）/ 小（4～10）赔 1 倍，豹子通杀；押豹子赔 24 倍。每把最多押 50×(境界+1)，每天 ${DICE_DAILY} 把`,
           `· 猜数：1～100，系统告诉你大了还是小了，最先猜中的人得 (60 - 全群猜的次数×5)×(境界+1) 灵石（至少 10×），每天最多领 ${GUESS_WIN_DAILY} 次`,
           `· 问答：${QUIZ.length} 道题随机出，每人每题只能答一次，最先答对得 20×(境界+1) 灵石，每天最多领 ${QUIZ_WIN_DAILY} 次`,
