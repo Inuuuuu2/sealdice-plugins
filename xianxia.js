@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.21.0';
+  const VERSION = '2.22.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -438,9 +438,35 @@
       boss: { name: '鬼王', skill: '百鬼噬心' },
     },
   );
+  // ---- 仙界副本（真仙起）：同样走奇境的「每层做选择」玩法，和仙阶、仙职联动 ----
+  DUNGEONS.push(
+    {
+      key: '南天门', tier: 6, minRealm: 9, cost: 30, qi: 'gate', floors: 6, xian: true,
+      mech: '警戒：每层选潜行、硬闯或亮出仙籍混过去（仙阶越高越容易），警戒满 5 会被天兵围剿；最后对上增长天王，警戒越高他越难缠',
+      intro: '天庭正门，天兵天将日夜把守。没有通关文牒？那就各凭本事了。',
+      mobs: ['巡天天兵', '守门力士', '持戟天将'],
+      boss: { name: '增长天王', skill: '青锋宝剑' },
+    },
+    {
+      key: '斩仙台', tier: 7, minRealm: 10, cost: 32, qi: 'thunder', floors: 6, xian: true,
+      mech: '天雷：每层劈下一道天雷（⚡越多越狠），选硬扛（越疼修为涨得越多）、祭出避雷符，或者赌一把躲开；最后是九九天劫',
+      intro: '天庭处置犯戒仙人的地方，天雷终年不歇。扛得住的人，据说能淬出一副不坏仙躯。',
+      mobs: ['天雷'],
+      boss: { name: '九九天劫', skill: '九霄神雷' },
+    },
+    {
+      key: '封神台', tier: 7, minRealm: 11, cost: 32, qi: 'fengshen', floors: 5, xian: true,
+      mech: '车轮战：每层一位天将，各有脾性（铁甲、贪财、痴情……）。除了合力进攻、稳守反击，队里每种仙职都多一个专属招式，对上脾性事半功倍——仙职凑得越杂越好打',
+      intro: '一座古老的擂台，台上的天将等了几千年，就想找人打一架。',
+      mobs: ['天将'],
+      boss: { name: '封神榜灵', skill: '榜上有名' },
+    },
+  );
   // 按阶数排好的副本顺序（展示用；DUNGEONS 本身的顺序不能动，存档里记的是下标）。奇境单独列
   const DUNGEON_ORDER = DUNGEONS.filter((g) => !g.qi).sort((a, b) => a.tier - b.tier || DUNGEONS.indexOf(a) - DUNGEONS.indexOf(b));
   const QI_ORDER = DUNGEONS.filter((g) => g.qi);
+  const QI_PLAIN = QI_ORDER.filter((g) => !g.xian);
+  const XIAN_DG = QI_ORDER.filter((g) => g.xian);
   const CORPSE_LOOT = ['聚气丹', '回春丹', '回元丹', '强化石', '灵草', '替身傀儡'];
   const CORPSE_LINES = ['角落里倒着一具散修的遗骸，储物袋还挂在腰上。', '石缝里卡着一个破旧的储物袋，不知是哪位前辈留下的。', '一位前辈坐化在这里，身边还放着几样东西。'];
   const SECRET_LINES = ['墙上的砖缝透出一丝灵光——推开竟是一间密室！', '踩到一块松动的地砖，脚下露出一条通往秘境的暗道。', '阵法残纹忽然亮起，把队伍传送进一间藏宝密室。'];
@@ -487,6 +513,9 @@
     { name: '明心镜', dg: '心魔幻境', kind: 'spd', base: 8, per: 3, lore: '照得见心魔的镜子。心里没有杂念，修炼自然快。' },
     { name: '五行珠', dg: '五行秘境', kind: 'power', base: 10, per: 3, lore: '五色流转的珠子，五行之力在里面生生不息。' },
     { name: '百鬼灯笼', dg: '百鬼夜行', kind: 'red', base: 6, per: 2, lore: '鬼王提着的白灯笼。挂在腰上，小鬼们都绕着你走。' },
+    { name: '天门令', dg: '南天门', kind: 'luck', base: 20, per: 6, lore: '南天门的通行令牌。揣着它下界历练，连运气都跟着沾了仙气。' },
+    { name: '雷劫珠', dg: '斩仙台', kind: 'clearExp', base: 1.5, per: 0.5, lore: '吸饱了天雷的珠子，每闯过一次难关，就往你体内灌一股雷霆仙力。' },
+    { name: '封神榜残页', dg: '封神台', kind: 'power', base: 14, per: 4, lore: '封神榜上撕下来的一角，上面隐约写着你的名字。' },
     { name: '镇妖塔印', dg: '镇妖塔', kind: 'tower', base: 10, per: 4, lore: '历代塔主留下的印信。握着它，塔里的妖物都要让你三分。' },
   ];
   function findRelic(name) {
@@ -5889,6 +5918,196 @@
     },
   };
 
+  // ---- 仙界副本的玩法 ----
+  const FS_TRAITS = {
+    铁甲: { t: '浑身铁甲，刀枪不入', good: ['雷公', '二郎神'], ok: ['def'] },
+    贪财: { t: '眼睛一直往你的储物袋上瞟', good: ['财神', '太白金星'], ok: ['atk'] },
+    痴情: { t: '腰间挂着一只绣着「嫦」字的荷包', good: ['月老', '嫦娥'], ok: ['atk'] },
+    狂暴: { t: '一身蛮力，一拳能打穿擂台', good: ['嫦娥', '丹君'], ok: ['def'] },
+    狡诈: { t: '眼珠子滴溜溜地转，身法飘忽', good: ['二郎神', '司命'], ok: ['def'] },
+    迂腐: { t: '张口闭口「天条有云」', good: ['太白金星', '月老'], ok: ['atk'] },
+  };
+  const FS_NAMES = ['巨灵神', '千里眼', '顺风耳', '九曜星官', '值日功曹', '黄巾力士', '五方揭谛', '巡海夜叉', '托塔天王的部将'];
+  const FS_MOVE = {
+    财神: '撒一把金元宝收买',
+    月老: '用红线把他和心上人拴在一起',
+    丹君: '先嗑一颗大还丹再打',
+    雷公: '引天雷轰顶',
+    司命: '改写胜负（一半一半）',
+    嫦娥: '借月华护体',
+    二郎神: '开天眼看破破绽',
+    太白金星: '宣一道旨意劝降',
+  };
+  function teamJobs(C) {
+    const s = [];
+    C.members.forEach((m) => {
+      const j = isXian(m.d) && m.d.xian && m.d.xian.job;
+      if (j && FS_MOVE[j] && s.indexOf(j) < 0) s.push(j);
+    });
+    return s;
+  }
+  function teamRank(C) {
+    return Math.max(...C.members.map((m) => xianRank(m.d)));
+  }
+  function teamTalismans(C) {
+    return C.members.reduce((a, m) => a + itemCount(m.d, '避雷符'), 0);
+  }
+  function useTalismans(C, n) {
+    let left = n;
+    C.members.forEach((m) => {
+      const k = Math.min(left, itemCount(m.d, '避雷符'));
+      if (k > 0) {
+        addItem(m.d, '避雷符', -k);
+        left -= k;
+      }
+    });
+    return n - left;
+  }
+  Object.assign(QI_KINDS, {
+    gate: {
+      gen: (C, f, last) => {
+        const a = C.run.alert || 0;
+        const rate = clamp(35 + 10 * teamRank(C) - (last ? 5 * a : 0), 10, 90);
+        if (last) return { rate: rate, t: `🛡️ 增长天王横刀立在门前：「好大的胆子！」（警戒 ${a}/5，警戒越高他越难缠）`, o: ['正面硬拼', `亮出仙籍跟他周旋（成功率约 ${rate}%）`, '趁他打哈欠偷袭（一半一半）'] };
+        return { rate: rate, t: `🏯 南天门第 ${f} 重，${pick(['一队天兵正在换岗', '持戟天将来回踱步', '守门力士靠着柱子打盹'])}。（警戒 ${a}/5）`, o: ['潜行绕过去（不打架，掉落少，警戒 +1）', '硬闯（打一架，掉落多，警戒 +2）', `亮出仙籍混过去（成功率约 ${rate}%，失败警戒 +3）`] };
+      },
+      res: (C, q, i, f, last) => {
+        const run = C.run;
+        const a = run.alert || 0;
+        if (last) {
+          if (i === 0) {
+            C.lines.push('⚔️ 和增长天王硬碰硬地打了一场！');
+            return { dmg: qiHurt(C, 14 + 3 * a), loot: 4, big: true, relic: 1 };
+          }
+          const ok = Math.random() * 100 < (i === 1 ? q.rate : 50);
+          if (i === 1) {
+            if (ok) C.lines.push('📜 天王接过仙籍看了半天：「原来是同僚……进去吧，别说是我放的。」');
+            else C.lines.push('💢 天王把仙籍一扔：「假的！」——只好打了。');
+            return ok ? { dmg: qiHurt(C, 5), loot: 3.5, big: true, relic: 0.7 } : { dmg: qiHurt(C, 22 + 3 * a), loot: 2, big: true };
+          }
+          if (ok) C.lines.push('🥷 天王一个哈欠还没打完，就被撂倒了。');
+          else C.lines.push('😳 天王根本没睡，一剑劈了过来！');
+          return ok ? { dmg: qiHurt(C, 4), loot: 4, big: true, relic: 1 } : { dmg: qiHurt(C, 28 + 3 * a), loot: 1.5, big: true };
+        }
+        let r;
+        if (i === 0) {
+          C.lines.push('🤫 屏住呼吸，从天兵眼皮底下溜了过去，顺手摸了点东西。');
+          run.alert = a + 1;
+          r = { loot: 0.7 };
+        } else if (i === 1) {
+          C.lines.push(`⚔️ 一路打了过去，${pick(C.dg.mobs)}倒了一地。`);
+          run.alert = a + 2;
+          r = { dmg: qiHurt(C, 14), loot: 1.6 };
+        } else if (Math.random() * 100 < q.rate) {
+          C.lines.push('📜 天兵看了眼仙籍，立正行礼：「大人请！」');
+          r = { loot: 1.2 };
+        } else {
+          C.lines.push('🚨 「这仙籍上的印怎么是歪的？」——露馅了！');
+          run.alert = a + 3;
+          r = { dmg: qiHurt(C, 10) };
+        }
+        if (run.alert >= 5) {
+          C.lines.push('🔔 警钟长鸣——天兵四面八方围了上来！好不容易才杀出重围（警戒清零）。');
+          run.alert = 0;
+          r.dmg = (r.dmg || 0) + qiHurt(C, 22);
+        }
+        return r;
+      },
+    },
+    thunder: {
+      gen: (C, f, last) => {
+        const n = teamTalismans(C);
+        if (last) return { s: 9, t: `🌩️ 劫云压顶，九九天劫降临！（队伍有避雷符 ${n} 张）`, o: ['硬扛天劫（最疼，修为涨得最多）', `祭出避雷符（最多用 3 张，每张挡一部分）`, '赌一把躲开（一半一半）'] };
+        const s = Math.min(8, randInt(1, 4) + Math.floor(f / 2));
+        return { s: s, t: `⚡ 第 ${f} 道天雷正在酝酿：${'⚡'.repeat(s)}（${s} 级；队伍有避雷符 ${n} 张）`, o: [`硬扛（伤得越重，修为涨得越多）`, '祭出一张避雷符（不受伤，掉落少一点）', '赌一把躲开（55% 毫发无伤但没收获，45% 挨个正着）'] };
+      },
+      res: (C, q, i, f, last) => {
+        const s = q.s;
+        if (last) {
+          if (i === 1) {
+            const k = useTalismans(C, 3);
+            C.lines.push(k ? `🧧 ${k} 张避雷符同时燃起，替你们挡下了大半天劫！` : '🧧 一摸口袋……一张避雷符都没有！只能硬扛了。');
+            qiExp(C, 2);
+            return { dmg: qiHurt(C, 32 - 9 * k), loot: 3, big: true, relic: 0.6 };
+          }
+          if (i === 2) {
+            if (Math.random() < 0.5) {
+              C.lines.push('🌀 天劫劈了个空，劫云悻悻散去。');
+              return { dmg: qiHurt(C, 4), loot: 2.5, big: true, relic: 0.5 };
+            }
+            C.lines.push('💥 没躲开！九道神雷一道接一道砸了下来！');
+            return { dmg: qiHurt(C, 40), loot: 1.5, big: true };
+          }
+          C.lines.push('🔥 迎着九九天劫硬生生扛了下来——仙躯被淬得金光闪闪！');
+          qiExp(C, 3.5);
+          return { dmg: qiHurt(C, 26), loot: 4, big: true, relic: 1 };
+        }
+        if (i === 1) {
+          if (useTalismans(C, 1)) {
+            C.lines.push('🧧 避雷符化作一道金光，把天雷引到了一边。');
+            return { loot: 0.3 * s + 0.3 };
+          }
+          C.lines.push('🧧 一摸口袋，没有避雷符了……只能硬扛！');
+          i = 0;
+        }
+        if (i === 2) {
+          if (Math.random() < 0.55) {
+            C.lines.push('🌀 一个侧身，天雷擦着衣角劈进了地里。');
+            return {};
+          }
+          C.lines.push('💥 没躲开，挨了个正着！');
+          return { dmg: qiHurt(C, 4 * s) };
+        }
+        C.lines.push(`🔥 ${pick(['咬着牙扛下了这道天雷', '张开双臂迎了上去', '运转全身仙力硬接'])}！`);
+        qiExp(C, 0.25 * s);
+        return { dmg: qiHurt(C, 3 * s), loot: 0.35 * s + 0.4 };
+      },
+    },
+    fengshen: {
+      gen: (C, f, last) => {
+        const ks = Object.keys(FS_TRAITS);
+        const tr = last ? shuffled(ks).slice(0, 2) : [pick(ks)];
+        const name = last ? C.dg.boss.name : pick(FS_NAMES);
+        const acts = ['atk', 'def'].concat(teamJobs(C));
+        const label = (a) => (a === 'atk' ? '合力进攻' : a === 'def' ? '稳守反击' : `【${a}】${FS_MOVE[a]}`);
+        return {
+          t: `${last ? '📜 封神榜无风自动，榜灵现身！' : `🥊 封神台第 ${f} 擂：【${name}】跳上了擂台！`}\n它${tr.map((x) => FS_TRAITS[x].t).join('，而且')}。（${tr.map((x) => '「' + x + '」').join('')}）
+（合力进攻管用：贪财·痴情·迂腐；稳守反击管用：铁甲·狂暴·狡诈；仙职招式对上脾性效果最好）`,
+          o: acts.map(label),
+          acts: acts,
+          tr: tr,
+          name: name,
+        };
+      },
+      res: (C, q, i, f, last) => {
+        let a = q.acts[i];
+        const good = (x) => q.tr.some((t) => FS_TRAITS[t].good.indexOf(x) >= 0);
+        const ok = (x) => q.tr.some((t) => FS_TRAITS[t].ok.indexOf(x) >= 0);
+        let tier;
+        if (a === '司命') {
+          tier = Math.random() < 0.5 ? 2 : 0;
+          C.lines.push(tier ? `📖 司命提笔在命簿上写下「${q.name}败」——它真的脚下一滑摔下了擂台！` : '📖 司命的笔没墨了……');
+        } else if (a === '丹君') {
+          C.lines.push('⚗️ 丹君掏出大还丹一人一颗，气血回了一截。');
+          tier = good(a) ? 2 : 1;
+        } else {
+          tier = good(a) ? 2 : ok(a) ? 1 : 0;
+        }
+        const heal = a === '丹君' ? 20 : 0;
+        if (tier === 2) {
+          C.lines.push(last ? '✨ 正中榜灵命门！封神榜上缓缓浮现出你们的名字。' : `✨ 对症下药！【${q.name}】${pick(['心服口服地下了台', '被打得找不着北', '扔下兵器就跑'])}。`);
+          if (last) qiExp(C, 2);
+          return last ? { heal: heal, dmg: qiHurt(C, 6), loot: 4, big: true, relic: 1 } : { heal: heal, dmg: qiHurt(C, 4), loot: 1.8 };
+        }
+        if (tier === 1) {
+          C.lines.push(last ? '⚔️ 和榜灵你来我往，打得难解难分，总算把它压了下去。' : `⚔️ 和【${q.name}】打得有来有回，赢了。`);
+          return last ? { heal: heal, dmg: qiHurt(C, 18), loot: 3, big: true, relic: 0.5 } : { heal: heal, dmg: qiHurt(C, 11), loot: 1.2 };
+        }
+        C.lines.push(last ? '💢 这招对榜灵根本没用，被它压着打！' : `💢 这招对【${q.name}】不管用，苦战了一场。`);
+        return last ? { heal: heal, dmg: qiHurt(C, 32), loot: 1.5, big: true } : { heal: heal, dmg: qiHurt(C, 22), loot: 0.8 };
+      },
+    },
+  });
   // 生成下一层的题面
   function qiNext(C) {
     const run = C.run;
@@ -5954,6 +6173,13 @@
       });
     }
     if (last) {
+      if (C.dg.xian) {
+        C.members.forEach((m) => {
+          if (!isXian(m.d)) return;
+          C.lines.push(`✨ ${m.d.name} 功德 +15`);
+          addGong(m.d, 15, C.lines);
+        });
+      }
       C.members.forEach((m) => {
         if (Math.random() >= QI_JADE) return;
         m.d.jade = (m.d.jade || 0) + 1;
@@ -5975,8 +6201,9 @@
     return C.lines;
   }
   function qiList(me) {
-    const lines = [`—— ✨ 奇境（${REALMS[QI_ORDER[0].minRealm]}起）难度跟着队伍战力走，每层自己做选择；掉落按你的境界给对应阶的材料 ——`];
-    QI_ORDER.forEach((dg) => {
+    const lines = [`—— ✨ 奇境（${REALMS[QI_PLAIN[0].minRealm]}起）难度跟着队伍战力走，每层自己做选择；掉落按你的境界给对应阶的材料 ——`];
+    QI_PLAIN.concat(me.realm >= XIAN - 1 ? [null].concat(XIAN_DG) : []).forEach((dg) => {
+      if (!dg) return lines.push(`—— 🌌 仙界副本（${REALMS[XIAN]}起）同样每层做选择，和仙阶、仙职联动；通关得功德 ——`);
       const lock = me.realm < dg.minRealm;
       const c = me.cleared[dg.key] || 0;
       const r = RELICS.filter((x) => x.dg === dg.key)[0];
@@ -5992,7 +6219,7 @@
     const own = r && me.relics && me.relics[r.name];
     const t = topTier(me);
     return [
-      `✨【${dg.key}】（奇境）`,
+      `${dg.xian ? '🌌' : '✨'}【${dg.key}】（${dg.xian ? '仙界副本' : '奇境'}）`,
       dg.intro,
       `要求：${REALMS[dg.minRealm]}以上　体力：${dg.cost}　${dg.qi === 'endless' ? '波数：无尽' : `层数：${dg.floors}`}`,
       `✦ 玩法：${dg.mech}`,
@@ -6001,6 +6228,7 @@
       `${dg.qi === 'endless' ? `撑过 ${BG_CLEAR} 波后撤退算通关` : `闯过最后一层：每人 ${QI_JADE * 100}% 概率捡到 1 仙玉`}；首次通关额外灵石 ${100 * (dg.tier + 1)}、仙玉 ${dg.tier + 1}`,
       r ? `💎 专属宝物：【${r.name}】${own ? relicStars(own) : '（未获得）'} —— ${relicEffect(r, own || 1)}（${dg.qi === 'endless' ? '每个鬼王' : '最后一层赢得漂亮'}时有机会掉）` : '',
       dg.qi === 'endless' && me.bgBest ? `🏮 你的最好成绩：${me.bgBest} 波` : '',
+      dg.xian ? '通关时队里的仙人每人功德 +15。' : '',
       '不能扫荡，没有噩梦难度。组队时由队长做选择。',
       `单刷：.进入 ${dg.key}　组队：.组队 ${dg.key}`,
     ];
@@ -10796,7 +11024,8 @@
     { id: 'lose50', name: '越挫越勇', desc: '切磋/斗法输 50 场', hidden: true, check: (d) => stOf(d, 'lose') >= 50 },
     { id: 'boss20', name: '斩妖除魔', desc: '参与讨伐妖兽 20 次', check: (d) => stOf(d, 'boss') >= 20 },
     { id: 'clearAll', name: '踏遍山河', desc: '每个副本都通关过', check: (d) => DUNGEON_ORDER.every((g) => (d.cleared[g.key] || 0) > 0) },
-    { id: 'qiAll', name: '奇境行者', desc: '每个奇境都通关过', check: (d) => QI_ORDER.every((g) => (d.cleared[g.key] || 0) > 0) },
+    { id: 'xianDg', name: '大闹天宫', desc: '每个仙界副本都通关过', check: (d) => XIAN_DG.every((g) => (d.cleared[g.key] || 0) > 0) },
+    { id: 'qiAll', name: '奇境行者', desc: '每个奇境都通关过', check: (d) => QI_PLAIN.every((g) => (d.cleared[g.key] || 0) > 0) },
     { id: 'bg20', name: '百鬼不侵', desc: '百鬼夜行撑过 20 波', hidden: true, check: (d) => (d.bgBest || 0) >= 20 },
     { id: 'runs100', name: '副本老兵', desc: '进出副本 100 次', check: (d) => (d.runs || 0) >= 100 },
     { id: 'wipe', name: '团灭专家', desc: '在副本里全军覆没 10 次', hidden: true, check: (d) => cntOf(d, 'wipe') >= 10 },
@@ -11633,6 +11862,7 @@
     out.push(...xianClaim(me));
     out.push(`📜 今日仙务（每项功德 +${XIAN_TASK_GONG}，全做完再 +${XIAN_TASK_GONG}）：`);
     out.push(...xianTaskLines(me));
+    out.push(`⚔️ 仙界副本：${XIAN_DG.map((g) => (me.realm >= g.minRealm ? g.key : `${g.key}（${REALMS[g.minRealm]}）`)).join('、')}　.进入 副本名`);
     out.push(isWeekend() ? (X.peachWk === weekStr() ? '🍑 这周的蟠桃盛会已赴宴' : '🍑 蟠桃盛会开席了！.仙界 赴宴') : '🍑 蟠桃盛会：周末开席');
     saveUser(P.uid, me);
     return out;
@@ -12018,6 +12248,7 @@
           `· 仙务：每天随机 ${XIAN_TASK_N} 件，都是平时会做的事（打坐、历练、副本、爬塔、钓鱼、送礼、收菜……）。做完一件功德 +${XIAN_TASK_GONG} 加点灵石，全做完再 +${XIAN_TASK_GONG} 和一颗回元丹。.仙界 或 .日常 会自动结算`,
           '· 仙阶：' + XIAN_RANKS.map((r) => `${r.n}（${r.g}）`).join(' → ') + `。每升一级修炼速度 +${XIAN_RANK_SPD}%（转世后仙阶还在）`,
           '· 俸禄：每天一次，仙阶越高越多，仙吏起有概率夹一枚仙玉（.仙界 或 .日常 自动领）',
+          '· ⚔️ 仙界副本：' + XIAN_DG.map((g) => `${g.key}（${REALMS[g.minRealm]}起）：${g.mech}`).join('；'),
           `· 🍑 蟠桃盛会：每周六、周日开席，每周一次（.仙界 赴宴）。分到仙桃涨修为，运气好拿到九千年蟠桃；功德 +15。本群赴宴满 ${PEACH_HOT} 人，后来的人多一颗聚气丹`,
         ],
       },
@@ -12062,7 +12293,8 @@
           `· 扫荡：亲手通关过、战力达到推荐值的副本可以 .扫荡 副本名 [次数]（一次最多 ${SWEEP_MAX} 次），照常花体力，不用逐层打、没有风险，掉落约为手动的 ${SWEEP_RATE * 100}%，没有首通奖励`,
           '推荐战力：' + DUNGEON_ORDER.map((d) => `${d.key} ${recPower(d)}`).join('、'),
           `· 一共 ${DUNGEON_ORDER.length} 个普通副本，每阶两个：一个经典的，一个带特殊机制的（宝箱多、酷热掉血、精英多掉落多…….副本 副本名 可以看）`,
-          `· ✨ 另有 ${QI_ORDER.length} 个奇境：${QI_ORDER.map((g) => g.key).join('、')}。难度跟着队伍战力走（战力再高也不会碾压），每层要自己做选择（.继续 编号）：赌局、谜题、迷阵三扇门、和心魔猜招、挑灵根克制的路、无尽百鬼。掉落按自己的境界给对应阶材料，大奖会出回元丹/破境丹/洗髓丹；不能扫荡，没有噩梦`,
+          `· 🌌 仙界副本（${REALMS[XIAN]}起）：${XIAN_DG.map((g) => `${g.key}（${REALMS[g.minRealm]}）`).join('、')}，玩法同奇境，通关得功德。封神台里队伍每种仙职都多一个专属招式`,
+          `· ✨ 另有 ${QI_PLAIN.length} 个奇境：${QI_PLAIN.map((g) => g.key).join('、')}。难度跟着队伍战力走（战力再高也不会碾压），每层要自己做选择（.继续 编号）：赌局、谜题、迷阵三扇门、和心魔猜招、挑灵根克制的路、无尽百鬼。掉落按自己的境界给对应阶材料，大奖会出回元丹/破境丹/洗髓丹；不能扫荡，没有噩梦`,
           '· 每层还可能遇到：精英怪（更难打，掉落 ×2）、散修遗骸（白捡丹药灵石）、秘境密室（掉落 ×2.5，还有机会出宝物）',
           `· 💎 宝物：每个副本有一件专属宝物，首领约 ${RELIC_BOSS}% 掉落（扫荡 ${RELIC_BOSS * SWEEP_RATE}%），秘境密室 ${RELIC_SECRET}%。重复获得升星，最高 ${RELIC_MAX_STAR} 星，满星后再掉化为仙玉`,
           '· 宝物一次只能戴一件：' + RELICS.map((r) => `${r.name}（${RELIC_KINDS[r.kind]('x')}）`).join('、'),
