@@ -10,7 +10,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.19.0';
+  const VERSION = '2.20.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖'];
@@ -392,8 +392,55 @@
       bossDrops: [['混沌石', 100, 2, 4], ['道纹玉', 100, 2, 3], ['强化石', 100, 3, 5], ['破境丹', 50, 1, 1]],
     },
   );
-  // 按阶数排好的副本顺序（展示用；DUNGEONS 本身的顺序不能动，存档里记的是下标）
-  const DUNGEON_ORDER = DUNGEONS.slice().sort((a, b) => a.tier - b.tier || DUNGEONS.indexOf(a) - DUNGEONS.indexOf(b));
+  // ---- 第三批：奇境副本。难度跟着队伍战力走（战力再高也不会碾压），每层都要自己做选择；
+  // 掉落按每个人自己能去的最高阶副本给材料。不能扫荡、没有噩梦难度。qi: 玩法类型；floors: 层数
+  DUNGEONS.push(
+    {
+      key: '千机赌坊', tier: 1, minRealm: 1, cost: 18, qi: 'gamble', floors: 6,
+      mech: '赌运：每层一把赌局，自己挑押法，赢了掉落翻倍，输了被打手请去后巷；最后一层和赌王赌全部身家',
+      intro: '开在秘境夹缝里的赌坊，赢家能把法宝抱回家，输家连道袍都得押下。据说赌王从没输过。',
+      mobs: ['赌坊打手'],
+      boss: { name: '千手赌王', skill: '千手换牌' },
+    },
+    {
+      key: '古墓谜窟', tier: 1, minRealm: 1, cost: 18, qi: 'riddle', floors: 5,
+      mech: '解谜：每层一道石门谜题，三选一。答对开宝库，答错触发机关；墓主残魂会出最后一题',
+      intro: '一位爱出谜题的前辈的墓。他生前最大的乐趣，就是看后人对着石门抓耳挠腮。',
+      mobs: ['机关'],
+      boss: { name: '墓主残魂', skill: '终极一问' },
+    },
+    {
+      key: '九宫迷阵', tier: 2, minRealm: 2, cost: 20, qi: 'maze', floors: 7,
+      mech: '迷阵：每层三扇门，门上的印记提示门后是什么，但迷阵会骗人（风灵根看得更准）；有门能直接传送到更深处',
+      intro: '上古阵法大师布下的九宫迷阵，门后可能是宝库，也可能是妖兽的巢穴。',
+      mobs: ['阵中妖兽', '迷阵傀儡', '幻影'],
+      boss: { name: '九宫阵灵', skill: '九宫移位' },
+    },
+    {
+      key: '心魔幻境', tier: 3, minRealm: 3, cost: 22, qi: 'mind', floors: 5,
+      mech: '心魔：每层和一个长得跟队友一模一样的心魔对招（斩/守/破，互相克制），看它的动作猜它的招；赢了还能涨修为',
+      intro: '踏进来的人都会遇见自己——或者队友——的心魔。它们知道你所有的习惯，也会骗人。',
+      mobs: ['心魔'],
+      boss: { name: '心魔本尊', skill: '万念归一' },
+    },
+    {
+      key: '五行秘境', tier: 3, minRealm: 3, cost: 22, qi: 'wuxing', floors: 6,
+      mech: '五行：每层三条路，各有一个属性守卫，挑队伍灵根克制的走；最后用自己的灵根去克五行真君',
+      intro: '五行之气在这里凝成实体。灵根克制得好，一路畅通；选错了，寸步难行。',
+      mobs: ['五行守卫'],
+      boss: { name: '五行真君', skill: '五行轮转' },
+    },
+    {
+      key: '百鬼夜行', tier: 4, minRealm: 4, cost: 25, qi: 'endless', floors: 999,
+      mech: '无尽：一波接一波的百鬼，越往后越凶、掉落越好，每 5 波一个鬼王；没有终点，见好就收（撑过 8 波算通关）',
+      intro: '每逢阴月，鬼门大开，百鬼游街。能在街心站多久，全看本事。',
+      mobs: ['游魂', '吊死鬼', '画皮', '青面獠牙鬼', '无头将军', '纸人新娘'],
+      boss: { name: '鬼王', skill: '百鬼噬心' },
+    },
+  );
+  // 按阶数排好的副本顺序（展示用；DUNGEONS 本身的顺序不能动，存档里记的是下标）。奇境单独列
+  const DUNGEON_ORDER = DUNGEONS.filter((g) => !g.qi).sort((a, b) => a.tier - b.tier || DUNGEONS.indexOf(a) - DUNGEONS.indexOf(b));
+  const QI_ORDER = DUNGEONS.filter((g) => g.qi);
   const CORPSE_LOOT = ['聚气丹', '回春丹', '回元丹', '强化石', '灵草', '替身傀儡'];
   const CORPSE_LINES = ['角落里倒着一具散修的遗骸，储物袋还挂在腰上。', '石缝里卡着一个破旧的储物袋，不知是哪位前辈留下的。', '一位前辈坐化在这里，身边还放着几样东西。'];
   const SECRET_LINES = ['墙上的砖缝透出一丝灵光——推开竟是一间密室！', '踩到一块松动的地砖，脚下露出一条通往秘境的暗道。', '阵法残纹忽然亮起，把队伍传送进一间藏宝密室。'];
@@ -434,6 +481,12 @@
     { name: '仙园桃枝', dg: '蟠桃仙园', kind: 'heal', base: 7, per: 2, lore: '蟠桃树上折下的一截桃枝，生机源源不断。' },
     { name: '混沌珠', dg: '混沌天墟', kind: 'power', base: 12, per: 4, lore: '混沌古神的本源所化，握在掌心如握天地。' },
     { name: '轮回镜', dg: '轮回殿', kind: 'revive', base: 55, per: 10, lore: '照见前世今生的镜子。只要镜子不碎，你就不会真的倒下。' },
+    { name: '千机骰', dg: '千机赌坊', kind: 'stones', base: 20, per: 6, lore: '千手赌王从不离身的骰子。掷出去，灵石就会自己滚回来。' },
+    { name: '墓主手札', dg: '古墓谜窟', kind: 'clearExp', base: 1, per: 0.5, lore: '墓主生前写满谜题和心得的手札，翻一页就开一窍。' },
+    { name: '九宫罗盘', dg: '九宫迷阵', kind: 'drop', base: 12, per: 5, lore: '阵灵的本命罗盘，指针永远指向宝贝藏着的方向。' },
+    { name: '明心镜', dg: '心魔幻境', kind: 'spd', base: 8, per: 3, lore: '照得见心魔的镜子。心里没有杂念，修炼自然快。' },
+    { name: '五行珠', dg: '五行秘境', kind: 'power', base: 10, per: 3, lore: '五色流转的珠子，五行之力在里面生生不息。' },
+    { name: '百鬼灯笼', dg: '百鬼夜行', kind: 'red', base: 6, per: 2, lore: '鬼王提着的白灯笼。挂在腰上，小鬼们都绕着你走。' },
     { name: '镇妖塔印', dg: '镇妖塔', kind: 'tower', base: 10, per: 4, lore: '历代塔主留下的印信。握着它，塔里的妖物都要让你三分。' },
   ];
   function findRelic(name) {
@@ -5206,6 +5259,18 @@
     const run = R.run;
     const dg = R.dg;
     const lines = [];
+    if (dg.qi === 'endless') {
+      const waves = Math.max(0, run.floor - (mode === 'wipe' ? 1 : 0));
+      if (mode === 'retreat' && waves >= BG_CLEAR) mode = 'clear';
+      lines.push(`🏮 这一趟撑过了 ${waves} 波百鬼。`);
+      run.members.forEach((uid) => {
+        const d = U.get(uid);
+        if (waves > (d.bgBest || 0)) {
+          if (d.bgBest) lines.push(`🎊 ${d.name} 刷新了个人纪录：${d.bgBest} → ${waves} 波！`);
+          d.bgBest = waves;
+        }
+      });
+    }
     if (mode === 'wipe') lines.push(`💀 全军覆没！${run.members.length > 1 ? '众人' : R.leader.name}拼死逃出【${dg.key}】，战利品丢了一半，人也受了伤（1 小时）。`);
     else if (mode === 'clear') lines.push(`🏆 通关【${dg.key}】${run.nm ? '·☠️噩梦' : ''}！`);
     else if (mode === 'expire') lines.push(`⌛ 在【${dg.key}】里逗留太久，队伍自动撤了出来。`);
@@ -5426,6 +5491,519 @@
     return lines;
   }
 
+  // ======================= 奇境副本 =======================
+  const BG_CLEAR = 8; // 百鬼夜行撑过几波算通关
+  const QI_JADE = 0.3; // 闯过最后一层时每人得 1 仙玉的概率
+  const QI_RED_CAP = 30; // 奇境里减伤最多算到 30%
+  const QI_DMG = 1.5; // 奇境伤害整体倍率
+  // 你能去的最高阶普通副本（奇境按这个掉材料）
+  function topTier(d) {
+    let t = 0;
+    DUNGEON_ORDER.forEach((g) => {
+      if (d.realm >= g.minRealm && g.tier > t) t = g.tier;
+    });
+    return t;
+  }
+  function qiLoot(d, mult, big) {
+    const t = topTier(d);
+    const m = MATERIAL_TIERS[t];
+    const k = mult * (1 + relicVal(d, 'drop') / 100) * (buffActive(d, 'xunbao') ? 1.25 : 1);
+    const got = {};
+    const roll = (item, ch, lo, hi) => {
+      for (let c = ch * k; c > 0; c -= 100) {
+        if (Math.random() * 100 < Math.min(100, c)) got[item] = (got[item] || 0) + randInt(lo, hi);
+      }
+    };
+    roll(m[0], 55, 1, 2);
+    roll(m[1], 40, 1, 2);
+    roll('强化石', 30, 1, 2);
+    if (big) {
+      roll('回元丹', 40, 1, 1);
+      roll('破境丹', 10, 1, 1);
+      roll('洗髓丹', 2, 1, 1);
+    }
+    got['灵石'] = Math.max(1, Math.round(randInt(4, 9) * (t + 1) * mult * (1 + relicVal(d, 'stones') / 100)));
+    return got;
+  }
+  function qiCtx(U, R) {
+    const members = R.run.members.map((uid) => ({ uid: uid, d: U.get(uid) }));
+    const n = members.length;
+    const red = members.reduce((a, m) => a + gearRed(m.d) + petBonus(m.d, 'guard') * 100 + rootTal(m.d, 'guard'), 0) / n;
+    return { U: U, R: R, run: R.run, dg: R.dg, members: members, n: n, red: Math.min(QI_RED_CAP, red), hpWord: n > 1 ? '队伍气血' : '气血', lines: [] };
+  }
+  function qiHurt(C, base) {
+    return Math.round(clamp(base * QI_DMG * rand(0.7, 1.3) * (1 - C.red / 100), 1, 95));
+  }
+  function qiGive(C, mult, big) {
+    C.members.forEach((m) => {
+      const got = qiLoot(m.d, mult, big);
+      Object.keys(got).forEach((k) => addLoot(C.run, m.uid, k, got[k]));
+      C.lines.push(`📦 ${C.n > 1 ? m.d.name + '：' : ''}${lootText(got)}`);
+    });
+  }
+  function qiExp(C, x) {
+    C.members.forEach((m) => {
+      const r = addExp(m.d, baseGain(m.d.realm) * rootMult(m.d) * x);
+      if (r.gained) C.lines.push(`🧘 ${m.d.name} 心境通明，修为 +${r.gained}`);
+    });
+  }
+  function shuffled(a) {
+    const b = a.slice();
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = randInt(0, i);
+      const t = b[i];
+      b[i] = b[j];
+      b[j] = t;
+    }
+    return b;
+  }
+
+  // ---- 古墓谜窟的题库：[题目, 正确答案, 错误答案, 错误答案]
+  const QI_RIDDLES = [
+    ['千条线，万条线，掉到水里看不见。（打一自然现象）', '雨', '雪', '雾'],
+    ['麻屋子，红帐子，里面住着白胖子。（打一食物）', '花生', '荔枝', '石榴'],
+    ['小时穿黑衣，大时穿绿袍，水里过日子，岸上来睡觉。（打一动物）', '青蛙', '乌龟', '鸭子'],
+    ['头戴红帽子，身穿白袍子，走路像公子，说话伸脖子。（打一动物）', '鹅', '鸡', '仙鹤'],
+    ['身穿绿衣裳，肚里水汪汪，生的子儿多，个个黑脸膛。（打一水果）', '西瓜', '葡萄', '黄瓜'],
+    ['弟兄七八个，围着柱子坐，大家一分手，衣服都扯破。（打一植物）', '大蒜', '洋葱', '橘子'],
+    ['小小诸葛亮，独坐中军帐，摆下八卦阵，专捉飞来将。（打一动物）', '蜘蛛', '螳螂', '蝎子'],
+    ['耳朵长，尾巴短，只吃菜，不吃饭。（打一动物）', '兔子', '驴', '松鼠'],
+    ['有时落在山腰，有时挂在树梢，有时像个圆盘，有时像把镰刀。', '月亮', '太阳', '彩虹'],
+    ['红口袋，绿口袋，有人怕，有人爱。（打一蔬菜）', '辣椒', '番茄', '苦瓜'],
+    ['一棵树，五个杈，不长叶，不开花。（打一身体部位）', '手', '脚', '头发'],
+    ['什么东西越洗越脏？', '水', '衣服', '碗'],
+    ['一口咬掉牛尾巴。（打一字）', '告', '午', '生'],
+    ['一人一张口，口下长只手。（打一字）', '拿', '答', '扣'],
+    ['十张口，一颗心。（打一字）', '思', '恩', '息'],
+    ['一边绿，一边红，一边喜雨，一边喜风。（打一字）', '秋', '灶', '和'],
+    ['二小姐。（打一字）', '姿', '妹', '好'],
+    ['自大一点。（打一字）', '臭', '犬', '太'],
+    ['人在草木中。（打一字）', '茶', '花', '休'],
+    ['一夜又一夜。（打一字）', '多', '夕', '名'],
+    ['天没有它大，人有它大。（打一字）', '一', '口', '夫'],
+    ['加一笔不好，加一倍不少。（打一字）', '夕', '歹', '小'],
+    ['九十九。（打一字）', '白', '百', '旧'],
+    ['千里相逢。（打一字）', '重', '童', '理'],
+    ['种花要除草，一人来一刀。（打一字）', '化', '他', '花'],
+    ['半个月亮。（打一字）', '胖', '朋', '明'],
+    ['竹篮打水——（接歇后语）', '一场空', '漏洞百出', '白费力气还挨骂'],
+    ['外甥打灯笼——（接歇后语）', '照舅（旧）', '亮堂堂', '走夜路'],
+    ['孔夫子搬家——（接歇后语）', '净是书（输）', '斯文扫地', '之乎者也'],
+    ['哑巴吃黄连——（接歇后语）', '有苦说不出', '苦尽甘来', '一声不吭'],
+    ['小葱拌豆腐——（接歇后语）', '一清二白', '青黄不接', '软硬兼施'],
+    ['猪八戒照镜子——（接歇后语）', '里外不是人', '越看越好看', '原形毕露'],
+    ['本界之中，哪种灵根克制「木」？', '金', '水', '土'],
+    ['本界之中，哪种灵根克制「水」？', '土', '火', '木'],
+    ['火灵根克制哪两种属性？', '金和冰', '木和土', '水和风'],
+    ['副本里的宝箱忽然长出獠牙扑过来，它多半是？', '宝箱怪', '守墓傀儡', '狐火'],
+    ['从练气往上修，紧接着的下一个大境界是？', '筑基', '金丹', '元婴'],
+    ['渡劫成功之后，就成了？', '真仙', '大罗', '金丹'],
+  ];
+  const MIND_STANCE = ['猛攻', '防守', '蓄力'];
+  // 斩 克 蓄力，守 克 猛攻，破 克 防守
+  const MIND_BEAT = ['蓄力', '猛攻', '防守'];
+  const MIND_LOSE = ['防守', '蓄力', '猛攻'];
+  const MIND_TELL = {
+    猛攻: ['眼里冒着凶光，脚下一蹬就要扑过来', '把袖子撸到了手肘，咧嘴一笑'],
+    防守: ['双臂交叉护在身前，缩成一团', '往后退了半步，护体灵光亮得刺眼'],
+    蓄力: ['周身灵气都往掌心汇聚，嗡嗡作响', '闭上眼睛，深深地吸了一口气'],
+  };
+  const MAZE_DOORS = [
+    { k: 'gold', icon: '💰', w: 25 },
+    { k: 'mob', icon: '⚔️', w: 30 },
+    { k: 'trap', icon: '🪤', w: 20 },
+    { k: 'spring', icon: '💧', w: 15 },
+    { k: 'warp', icon: '🌀', w: 10 },
+  ];
+  const QI_EL_ALL = ['金', '木', '水', '火', '土', '雷', '冰', '风'];
+  const WUXING_REWARD = [
+    { t: '材料多', m: 1.2 },
+    { t: '宝箱', m: 0.9, big: true },
+    { t: '寻常', m: 0.8 },
+  ];
+  function wpick(list) {
+    const sum = list.reduce((a, x) => a + x.w, 0);
+    let r = Math.random() * sum;
+    for (let i = 0; i < list.length; i++) {
+      r -= list[i].w;
+      if (r < 0) return list[i];
+    }
+    return list[list.length - 1];
+  }
+  // 队伍对某属性的克制：任何一个队员克制都算
+  function teamCounter(C, el) {
+    let best = null;
+    C.members.forEach((m) => {
+      const c = towerCounter(m.d, el);
+      if (!best || c.m > best.m) best = c;
+    });
+    return best;
+  }
+  function teamEls(C) {
+    const s = [];
+    C.members.forEach((m) => rootEls(m.d).forEach((e) => s.indexOf(e) < 0 && s.push(e)));
+    return s;
+  }
+
+  // 每种玩法：gen 生成这一层的题面（t 文本，o 选项），res 结算玩家的选择
+  const QI_KINDS = {
+    gamble: {
+      gen: (C, f, last) => {
+        if (last) return { g: 'final', t: `🎲 千手赌王把一枚骰子扣进碗里，慢悠悠地说：「最后一把，赌你们这一趟赢来的全部。」`, o: ['押单（赢了大赚，输了被收走一半战利品）', '押双（同上）', '掀桌子硬打（稳一点，但要挨揍）'] };
+        const g = pick(['dice', 'card', 'cup']);
+        if (g === 'dice') return { g: g, t: `🎲 荷官摇起骰盅，哗啦作响……`, o: ['押大（4～6 点，赢了掉落 ×1.6）', '押小（1～3 点，同上）', '押「六」（只中一个点，赢了 ×4）', '出千（七成能成，被抓到要挨揍）'] };
+        if (g === 'card') {
+          const v = randInt(2, 12);
+          return { g: g, v: v, t: `🃏 荷官亮出一张【${v}】（牌面 1～13），让你猜下一张——`, o: [`比 ${v} 大（赢面约 ${Math.round(((13 - v) / 12) * 100)}%）`, `比 ${v} 小（赢面约 ${Math.round(((v - 1) / 12) * 100)}%）`, '出千（七成能成，被抓到要挨揍）'] };
+        }
+        return { g: g, t: `🥤 荷官把一颗灵珠扣进三只杯子里，飞快地转了几圈……`, o: ['左边的杯子（赢了 ×2.2）', '中间的杯子', '右边的杯子', '出千（七成能成，被抓到要挨揍）'] };
+      },
+      res: (C, q, i) => {
+        const lose = () => {
+          C.lines.push(pick(['输了。两个膀大腰圆的打手把你们「请」去了后巷……', '输了！荷官冲打手使了个眼色——', '庄家通吃。打手们活动着手腕走了过来。']));
+          return { dmg: qiHurt(C, 15) };
+        };
+        const win = (m) => {
+          C.lines.push(pick(['🎉 赢了！荷官的脸抽了一下，把筹码推了过来。', '🎉 中了！周围的赌客一阵惊呼。', '🎉 赢了！赌坊伙计不情不愿地把奖品端了上来。']));
+          return { loot: m };
+        };
+        if (q.g === 'final') {
+          if (i === 2) {
+            C.lines.push('💥 你们一脚踹翻赌桌，和赌王的打手们打成一团！');
+            return { dmg: qiHurt(C, 24), loot: 2.5, big: true, relic: 0.5 };
+          }
+          const r = randInt(1, 6);
+          C.lines.push(`碗一掀——${r} 点，${r % 2 ? '单' : '双'}！`);
+          if ((r % 2 === 1) === (i === 0)) {
+            C.lines.push('🎉 赢了！赌王的脸都绿了，把压箱底的宝贝推了过来。');
+            return { loot: 5, big: true, relic: 1 };
+          }
+          C.lines.push('😱 输了！赌王笑眯眯地把你们这一趟赢来的东西收走了一半……');
+          Object.keys(C.run.loot).forEach((uid) => {
+            const L = C.run.loot[uid];
+            Object.keys(L).forEach((k) => (L[k] = Math.floor(L[k] / 2)));
+          });
+          return { dmg: qiHurt(C, 8) };
+        }
+        const cheat = q.o.length - 1;
+        if (i === cheat) {
+          if (Math.random() < 0.7) {
+            C.lines.push('🤫 袖子里的骰子悄悄换了上去，神不知鬼不觉。');
+            return { loot: 1.4 };
+          }
+          C.lines.push('🚨 出千被抓了个正着！整个赌坊的打手都围了上来……');
+          return { dmg: qiHurt(C, 26) };
+        }
+        if (q.g === 'dice') {
+          const r = randInt(1, 6);
+          C.lines.push(`骰盅一开——${r} 点！`);
+          if (i === 0 ? r >= 4 : i === 1 ? r <= 3 : r === 6) return win(i === 2 ? 4 : 1.6);
+          return lose();
+        }
+        if (q.g === 'card') {
+          let r = randInt(1, 13);
+          while (r === q.v) r = randInt(1, 13);
+          C.lines.push(`下一张是【${r}】！`);
+          const ok = i === 0 ? r > q.v : r < q.v;
+          const p = i === 0 ? (13 - q.v) / 12 : (q.v - 1) / 12;
+          if (ok) return win(Math.round(clamp(0.85 / p, 1.1, 4) * 10) / 10);
+          return lose();
+        }
+        const r = randInt(0, 2);
+        C.lines.push(`杯子掀开——灵珠在${['左边', '中间', '右边'][r]}！`);
+        if (r === i) return win(2.2);
+        return lose();
+      },
+    },
+    riddle: {
+      gen: (C, f, last) => {
+        const used = C.run.used || (C.run.used = []);
+        let idx = randInt(0, QI_RIDDLES.length - 1);
+        for (let k = 0; k < 20 && used.indexOf(idx) >= 0; k++) idx = randInt(0, QI_RIDDLES.length - 1);
+        used.push(idx);
+        const R = QI_RIDDLES[idx];
+        const o = shuffled([R[1], R[2], R[3]]);
+        const head = last ? '👻 墓主残魂飘了出来，捋着胡子：「最后一题，答对了，我的陪葬品归你。」' : `🚪 一扇刻满字的石门挡住去路，门上写着：`;
+        return { t: `${head}\n「${R[0]}」`, o: o, a: o.indexOf(R[1]) };
+      },
+      res: (C, q, i, f, last) => {
+        if (i === q.a) {
+          C.lines.push(last ? `✅ 答对了！墓主残魂哈哈大笑：「后生可畏！」墓室深处的暗格缓缓打开。` : `✅ 答对了！石门轰隆隆地打开，后面是一间小宝库。`);
+          return last ? { loot: 4, big: true, relic: 1 } : { loot: 2 };
+        }
+        C.lines.push(`❌ 答错了，正确答案是「${q.o[q.a]}」。`);
+        if (last) {
+          C.lines.push('墓主残魂摇摇头：「朽木不可雕也。」——那就只能硬抢了！');
+          return { dmg: qiHurt(C, 26), loot: 1.5, big: true };
+        }
+        C.lines.push(pick(['机关启动，万箭齐发！', '脚下的石板翻了过去！', '石门喷出一股毒烟！']));
+        return { dmg: qiHurt(C, 18) };
+      },
+    },
+    maze: {
+      gen: (C, f, last) => {
+        const luck = Math.max(...C.members.map((m) => rootTal(m.d, 'luck')));
+        const acc = Math.min(90, 60 + Math.round(luck / 2));
+        if (last) {
+          const real = randInt(0, 2);
+          const hint = Math.random() * 100 < acc ? real : randInt(0, 2);
+          return {
+            t: `🔮 第 7 层，九宫阵灵现身！它化作三团一模一样的光，只有一团是真身。（大约 ${Math.round(acc / 10)} 成能看准）`,
+            o: [0, 1, 2].map((k) => `打${['左边', '中间', '右边'][k]}那团${k === hint ? '（似乎微微闪了一下）' : ''}`),
+            real: real,
+          };
+        }
+        const doors = [0, 1, 2].map(() => wpick(MAZE_DOORS));
+        const shown = doors.map((d) => (Math.random() * 100 < acc ? d : pick(MAZE_DOORS.filter((x) => x !== d))));
+        return {
+          t: `🚪 面前有三扇门，门上各刻着一个印记（💰宝库 ⚔️妖兽 🪤陷阱 💧灵泉 🌀传送；迷阵会骗人，大约 ${Math.round(acc / 10)} 成可信）：`,
+          o: shown.map((d, k) => `${['左门', '中门', '右门'][k]} ${d.icon}`),
+          doors: doors.map((d) => d.k),
+        };
+      },
+      res: (C, q, i, f, last) => {
+        if (last) {
+          if (i === q.real) {
+            C.lines.push('✨ 一击命中真身！九宫阵灵哀鸣一声，整座迷阵都安静了下来。');
+            return { dmg: qiHurt(C, 8), loot: 4, big: true, relic: 1 };
+          }
+          C.lines.push('💢 打中的是幻影！真身从背后杀来——苦战一番才把它磨死。');
+          return { dmg: qiHurt(C, 26), loot: 2, big: true };
+        }
+        const k = q.doors[i];
+        if (k === 'gold') {
+          C.lines.push('💰 推门一看，满屋子的宝贝！');
+          return { loot: 1.7 };
+        }
+        if (k === 'mob') {
+          C.lines.push(`⚔️ 门后蹲着一群${pick(C.dg.mobs)}，打了一场硬仗。`);
+          return { dmg: qiHurt(C, 14), loot: 1.2 };
+        }
+        if (k === 'trap') {
+          C.lines.push(`🪤 ${pick(TRAP_LINES)}`);
+          return { dmg: qiHurt(C, 16) };
+        }
+        if (k === 'spring') {
+          C.lines.push(`💧 ${pick(SPRING_LINES)}`);
+          return { heal: randInt(25, 35) };
+        }
+        const can = C.run.floor + 1 < C.dg.floors;
+        if (can) C.run.floor++;
+        C.lines.push(can ? '🌀 传送阵亮起，把你们往深处送了一层，还顺手捡到点东西！' : '🌀 传送阵闪了闪，把你们原地转了三圈……还好捡到点东西。');
+        return { loot: 1 };
+      },
+    },
+    mind: {
+      gen: (C, f, last) => {
+        const who = pick(C.members).d.name;
+        const s = randInt(0, 2);
+        const tellS = Math.random() < 0.7 ? s : randInt(0, 2);
+        const name = last ? '心魔本尊' : `心魔·${who}`;
+        return {
+          t: `${last ? '👁️ 所有心魔合为一体——【心魔本尊】现身了！' : `🪞 一个和 ${who} 长得一模一样的【${name}】拦住了去路！`}\n它${pick(MIND_TELL[MIND_STANCE[tellS]])}……（心魔诡诈，大约七成言行一致）`,
+          o: ['斩（克蓄力）', '守（克猛攻）', '破（克防守）'],
+          s: s,
+          name: name,
+        };
+      },
+      res: (C, q, i, f, last) => {
+        const st = MIND_STANCE[q.s];
+        C.lines.push(`【${q.name}】使出了——${st}！`);
+        if (MIND_BEAT[i] === st) {
+          C.lines.push(last ? '✨ 一招破尽万念，心魔本尊碎成漫天光点。' : `✨ 看穿了！【${q.name}】被一招击溃，化作一缕青烟。`);
+          qiExp(C, last ? 3 : 0.6);
+          return last ? { loot: 3, big: true, relic: 1 } : { loot: 1.5 };
+        }
+        if (MIND_LOSE[i] === st) {
+          C.lines.push(last ? '💢 被心魔本尊完全看穿，心神剧震！' : `💢 被【${q.name}】看穿了，结结实实挨了一下！`);
+          return last ? { dmg: qiHurt(C, 30), loot: 1.2, big: true } : { dmg: qiHurt(C, 22) };
+        }
+        C.lines.push(last ? '⚖️ 两边僵持不下，最后两败俱伤，总算把它耗散了。' : '⚖️ 招式相抵，打了个平手，各退三步。');
+        return last ? { dmg: qiHurt(C, 15), loot: 2, big: true } : { dmg: qiHurt(C, 10), loot: 0.6 };
+      },
+    },
+    wuxing: {
+      gen: (C, f, last) => {
+        if (last) {
+          const el = pick(QI_EL_ALL);
+          const mine = shuffled(teamEls(C)).slice(0, 3);
+          const o = mine.map((e) => `以【${e}】灵根出手`);
+          if (o.length < 3) o.push('不讲五行，硬拼');
+          return { t: `☯️ 五行真君现身，周身流转着【${el}】之气！用哪种灵根去克它？`, o: o, el: el, mine: mine };
+        }
+        const els = shuffled(QI_EL_ALL).slice(0, 3);
+        const rw = shuffled(WUXING_REWARD);
+        return {
+          t: '🌐 前面分出三条路，各有一个五行守卫：',
+          o: els.map((e, k) => `${['左路', '中路', '右路'][k]}：【${e}】守卫 · ${rw[k].t}`),
+          els: els,
+          rw: rw,
+        };
+      },
+      res: (C, q, i, f, last) => {
+        if (last) {
+          const e = q.mine[i];
+          if (e && (COUNTER[e] || []).indexOf(q.el) >= 0) {
+            C.lines.push(`✨ 【${e}】克【${q.el}】！五行真君的护体灵光一触即碎。`);
+            return { dmg: qiHurt(C, 8), loot: 4, big: true, relic: 1 };
+          }
+          if (e && (COUNTER[q.el] || []).indexOf(e) >= 0) {
+            C.lines.push(`💢 【${q.el}】反克【${e}】！你们的法术被原样弹了回来。`);
+            return { dmg: qiHurt(C, 30), loot: 1.5, big: true };
+          }
+          C.lines.push('⚔️ 谁也克不了谁，只能一招一式地硬拼。');
+          return { dmg: qiHurt(C, 18), loot: 2.5, big: true };
+        }
+        const el = q.els[i];
+        const rw = q.rw[i];
+        const c = teamCounter(C, el);
+        if (c.m > 1) {
+          C.lines.push(`✨ 克制！【${el}】守卫被你们的灵根压得抬不起头。`);
+          return { dmg: qiHurt(C, 6), loot: rw.m * 1.4, big: rw.big };
+        }
+        if (c.m < 1) {
+          C.lines.push(`💢 被克！【${el}】之气压得你们灵力运转不畅。`);
+          return { dmg: qiHurt(C, 26), loot: rw.m * 0.7, big: rw.big };
+        }
+        C.lines.push(`⚔️ 和【${el}】守卫打了一场寻常的仗。`);
+        return { dmg: qiHurt(C, 16), loot: rw.m, big: rw.big };
+      },
+    },
+    endless: {
+      endless: true,
+      gen: (C, f) => ({ t: f % 5 === 0 ? `🏮 第 ${f} 波：鼓声大作——【${C.dg.boss.name}】要来了！` : '' }),
+      res: (C, q, i, f) => {
+        if (f % 5 === 0) {
+          C.lines.push(`👹 【${C.dg.boss.name}】发动【${C.dg.boss.skill}】，阴风卷着纸钱漫天乱飞！`);
+          C.lines.push(`🎉 【${C.dg.boss.name}】被打回了鬼门！`);
+          return { dmg: qiHurt(C, 10 + 2 * f), loot: 2 + 0.2 * f, big: true, relic: 0.6 };
+        }
+        if (Math.random() < 0.12) {
+          C.lines.push(`🕯️ 第 ${f} 波 · 一个好心的孤魂给你们指了条小路，路边有盏长明灯。`);
+          return { heal: randInt(20, 30), loot: 0.5 };
+        }
+        C.lines.push(`👻 第 ${f} 波 · ${pick(['一群', '一队', '成片的', '飘飘悠悠的'])}${pick(C.dg.mobs)}${pick(['涌了过来', '拦在街心', '从巷子里钻出来', '咯咯笑着围了上来'])}！`);
+        return { dmg: qiHurt(C, 5 + 1.2 * f), loot: 0.6 + 0.08 * f };
+      },
+    },
+  };
+
+  // 生成下一层的题面
+  function qiNext(C) {
+    const run = C.run;
+    const f = run.floor + 1;
+    const K = QI_KINDS[C.dg.qi];
+    const last = !K.endless && f >= C.dg.floors;
+    run.q = K.gen(C, f, last);
+    run.q.f = f;
+    if (run.q.t) C.lines.push(run.q.t);
+    const o = run.q.o || [];
+    o.forEach((x, i) => C.lines.push(`${i + 1}. ${x}`));
+    if (o.length) C.lines.push(`👉 .继续 1～${o.length} 做选择　⬅️ .撤退 带着战利品离开`);
+    else C.lines.push(`➡️ .继续 迎战第 ${f} 波${f % 5 === 0 ? '（鬼王！）' : ''}　⬅️ .撤退 带着战利品离开${K.endless ? `（你的最好成绩：${(C.members[0].d.bgBest || 0)} 波）` : ''}`);
+  }
+  function qiStart(U, R) {
+    const C = qiCtx(U, R);
+    C.lines.push(`✨ ${R.dg.mech}`);
+    if (R.dg.qi === 'wuxing') C.lines.push('（克制关系：金克木　木克土　土克水　水克火　火克金、冰　雷克金、水　冰克风、木　风克土、雷）');
+    qiNext(C);
+    return C.lines;
+  }
+  // 推进一层；choice 是 .继续 后面的数字
+  function qiFloor(U, R, choice) {
+    const C = qiCtx(U, R);
+    const run = C.run;
+    const K = QI_KINDS[C.dg.qi];
+    if (!run.q || run.q.f !== run.floor + 1) {
+      qiNext(C);
+      return C.lines;
+    }
+    const q = run.q;
+    const no = (q.o || []).length;
+    if (no && !(choice >= 1 && choice <= no)) {
+      return [`这一层要你做选择：发送 .继续 1～${no}`, q.t].concat(q.o.map((x, i) => `${i + 1}. ${x}`));
+    }
+    run.floor++;
+    run.ts = now();
+    const f = run.floor;
+    const last = !K.endless && f >= C.dg.floors;
+    if (no) C.lines.push(`${last ? '👹' : '🔹'} 第${f}层 · 你们选择了：${q.o[choice - 1]}`);
+    run.q = null;
+    const r = K.res(C, q, choice - 1, f, last) || {};
+    if (r.heal) {
+      const h = Math.min(100 - run.hp, r.heal);
+      run.hp += h;
+      C.lines.push(`💧 ${C.hpWord} +${h}%`);
+    }
+    const dmg = Math.round(r.dmg || 0);
+    if (dmg > 0) {
+      run.hp -= dmg;
+      if (run.hp <= 0) {
+        run.hp = 0;
+        C.lines.push(`💥 ${C.hpWord} -${dmg}%，再也撑不住了……`);
+        return C.lines.concat(settleRun(U, R, 'wipe'));
+      }
+      C.lines.push(`${C.hpWord} -${dmg}%`);
+    }
+    if (r.loot) qiGive(C, r.loot, r.big);
+    if (r.relic) {
+      C.members.forEach((m) => {
+        const t = relicDrop(m.d, C.dg, RELIC_BOSS * r.relic);
+        if (t) C.lines.push(t);
+      });
+    }
+    if (last) {
+      C.members.forEach((m) => {
+        if (Math.random() >= QI_JADE) return;
+        m.d.jade = (m.d.jade || 0) + 1;
+        C.lines.push(`💠 ${m.d.name} 在奇境深处捡到一枚仙玉！`);
+      });
+      return C.lines.concat(settleRun(U, R, 'clear'));
+    }
+    if (K.endless && f === BG_CLEAR) C.lines.push(`🏮 撑过了 ${BG_CLEAR} 波！现在撤退就算通关【${C.dg.key}】了——当然，也可以接着往下打。`);
+    const heal = Math.max(...C.members.map((m) => relicVal(m.d, 'heal')));
+    if (heal > 0 && run.hp < 100) {
+      const h = Math.min(100 - run.hp, Math.round(heal));
+      run.hp += h;
+      const who = C.members.filter((m) => relicVal(m.d, 'heal') === heal)[0].d;
+      C.lines.push(`🍃 ${who.name} 的【${who.relic}】泛起灵光，${C.hpWord} +${h}%`);
+    }
+    C.lines.push(`❤️ 气血 ${bar(run.hp, 100)} ${run.hp}%`);
+    if (run.hp < 35) C.lines.push('⚠️ 气血告急！可以 .服用 回春丹 回复 40%，或者见好就收。');
+    qiNext(C);
+    return C.lines;
+  }
+  function qiList(me) {
+    const lines = [`—— ✨ 奇境（${REALMS[QI_ORDER[0].minRealm]}起）难度跟着队伍战力走，每层自己做选择；掉落按你的境界给对应阶的材料 ——`];
+    QI_ORDER.forEach((dg) => {
+      const lock = me.realm < dg.minRealm;
+      const c = me.cleared[dg.key] || 0;
+      const r = RELICS.filter((x) => x.dg === dg.key)[0];
+      const own = r && me.relics && me.relics[r.name];
+      const best = dg.qi === 'endless' && me.bgBest ? ` · 最好 ${me.bgBest} 波` : '';
+      lines.push(`${lock ? '🔒' : '✨'}【${dg.key}】${lock ? `${REALMS[dg.minRealm]}解锁 · ` : ''}体力 ${relicCost(me, dg)}${c ? ` · 通关 ${c}` : ''}${best}${own ? ` · 💎${own}★` : ''}\n　　✦ ${dg.mech}`);
+    });
+    return lines;
+  }
+
+  function qiDetail(me, dg) {
+    const r = RELICS.filter((x) => x.dg === dg.key)[0];
+    const own = r && me.relics && me.relics[r.name];
+    const t = topTier(me);
+    return [
+      `✨【${dg.key}】（奇境）`,
+      dg.intro,
+      `要求：${REALMS[dg.minRealm]}以上　体力：${dg.cost}　${dg.qi === 'endless' ? '波数：无尽' : `层数：${dg.floors}`}`,
+      `✦ 玩法：${dg.mech}`,
+      '难度跟着队伍战力一起变，战力高也不会碾压；护甲、宠物、土/冰灵根的减伤照样有用（奇境里最多算 30%）',
+      `掉落：按你能去的最高阶副本给材料（你现在是 ${MATERIAL_TIERS[t].join('、')}）、强化石、灵石；大奖还会出回元丹、破境丹、洗髓丹`,
+      `${dg.qi === 'endless' ? `撑过 ${BG_CLEAR} 波后撤退算通关` : `闯过最后一层：每人 ${QI_JADE * 100}% 概率捡到 1 仙玉`}；首次通关额外灵石 ${100 * (dg.tier + 1)}、仙玉 ${dg.tier + 1}`,
+      r ? `💎 专属宝物：【${r.name}】${own ? relicStars(own) : '（未获得）'} —— ${relicEffect(r, own || 1)}（${dg.qi === 'endless' ? '每个鬼王' : '最后一层赢得漂亮'}时有机会掉）` : '',
+      dg.qi === 'endless' && me.bgBest ? `🏮 你的最好成绩：${me.bgBest} 波` : '',
+      '不能扫荡，没有噩梦难度。组队时由队长做选择。',
+      `单刷：.进入 ${dg.key}　组队：.组队 ${dg.key}`,
+    ];
+  }
   function runCost(d, dg, nm) {
     return Math.ceil(relicCost(d, dg) * (nm ? 1.5 : 1));
   }
@@ -5469,7 +6047,8 @@
     const affix = nm ? pick(Object.keys(NM_AFFIX)) : '';
     leader.run = { idx: DUNGEONS.indexOf(dg), floor: 0, hp: 100, members: uids.slice(), loot: {}, ts: now(), nm: affix, tired: tired };
     if (affix) pre.push(`☠️ 噩梦难度！本次词缀【${affix}】：${NM_AFFIX[affix]}`);
-    return pre.concat(resolveFloor(U, { leaderUid: leaderUid, leader: leader, run: leader.run, dg: dg }));
+    const R0 = { leaderUid: leaderUid, leader: leader, run: leader.run, dg: dg };
+    return pre.concat(dg.qi ? qiStart(U, R0) : resolveFloor(U, R0));
   }
   // 能不能进这个副本，返回不能进的原因（能进返回空字符串）
   function cantEnter(U, uid, dg, nm) {
@@ -5478,6 +6057,7 @@
     if (d.retreatStart) return '正在闭关';
     if (currentRun(U, uid)) return '已经在副本里了';
     if (d.realm < dg.minRealm) return `境界不足（需要${REALMS[dg.minRealm]}）`;
+    if (nm && dg.qi) return '奇境没有噩梦难度';
     if (nm && !nmOpen(d, dg)) return `还没解锁噩梦难度（普通难度通关 ${NM_UNLOCK} 次解锁，已通关 ${d.cleared[dg.key] || 0} 次）`;
     if (getStamina(d) < runCost(d, dg, nm) && tiredLeft(d) <= 0) return `体力不足（${d.stamina}/${runCost(d, dg, nm)}），今天 ${TIRED_DAILY} 次疲惫进本也用完了`;
     return '';
@@ -5503,7 +6083,7 @@
       lines.push(`${lock ? '🔒' : '🗺️'}【${dg.key}】体力 ${relicCost(me, dg)} · 推荐战力 ${recPower(dg)}${c ? ` · 通关 ${c}` : ''}${!cantSweep(me, dg) ? ' · 🧹' : ''}${!lock && nmOpen(me, dg) ? ` · ☠️噩梦${nmc ? '✓' : ''}` : ''}${own ? ` · 💎${own}★` : ''}${want ? ' · 📜猎妖' : ''}${dg.mech ? '\n　　✦ ' + dg.mech : ''}`);
     });
     if (hidden) lines.push(`（还有 ${hidden} 个更高阶的副本，境界到了就会出现）`);
-    return lines;
+    return lines.concat(qiList(me));
   }
 
   defCmd(['副本'], '刷副本拿炼器材料。每个副本 5 层，第 5 层是首领；每层都可以选择继续深入还是撤退。\n.副本 —— 副本一览\n.副本 副本名 —— 副本详情\n.进入 副本名 —— 单刷\n.组队 副本名 —— 组队刷', (ctx, msg, cmdArgs) => {
@@ -5513,7 +6093,8 @@
     const U = userCache({ [P.uid]: me });
     const dg = findDungeon(cmdArgs.getArgN(1));
     let lines;
-    if (dg) {
+    if (dg && dg.qi) lines = qiDetail(me, dg);
+    else if (dg) {
       const mats = (t) => t.map((e) => `${e[0]}${e[1] >= 100 ? '' : ` ${e[1]}%`}`).join('、');
       lines = [
         `🏯【${dg.key}】`,
@@ -5672,7 +6253,7 @@
     return out;
   });
 
-  defCmd(['继续'], '在副本里继续深入下一层（组队时由队长决定）。', (ctx, msg) => {
+  defCmd(['继续'], '在副本里继续深入下一层（组队时由队长决定）。奇境里要带上选项编号：.继续 2', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
@@ -5688,7 +6269,7 @@
       return exp;
     }
     if (R.leaderUid !== P.uid) return `只有队长 ${R.leader.name} 能决定是否继续深入。（不想跟了可以 .撤退 独自离开）`;
-    const lines = resolveFloor(U, R);
+    const lines = R.dg.qi ? qiFloor(U, R, numberArg(cmdArgs)) : resolveFloor(U, R);
     U.saveAll();
     return lines;
   });
@@ -5713,6 +6294,7 @@
   const SWEEP_MAX = 10;
   // 能不能扫荡，返回原因（能扫返回空字符串）
   function cantSweep(d, dg) {
+    if (dg.qi) return '奇境每层都要自己做选择，不能扫荡';
     if (d.realm < dg.minRealm) return `境界不足（需要${REALMS[dg.minRealm]}）`;
     if (!d.cleared[dg.key]) return `还没亲手通关过【${dg.key}】，先 .进入 ${dg.key} 打一次首领吧`;
     if (power(d) < recPower(dg)) return `战力 ${power(d)} 不到推荐的 ${recPower(dg)}，扫荡不动（去 .炼器 / .强化 提升一下）`;
@@ -6542,7 +7124,7 @@
     if (d.joined && a1 === '图鉴') {
       const own = d.relics || {};
       const lines = [`💎 宝物图鉴（${Object.keys(own).length}/${RELICS.length}）　每个副本的首领都可能掉落自己的宝物，重复获得会升星`];
-      DUNGEON_ORDER.forEach((dg) => {
+      DUNGEON_ORDER.concat(QI_ORDER).forEach((dg) => {
         const r = RELICS.filter((x) => x.dg === dg.key)[0];
         if (!r) return;
         const s = own[r.name];
@@ -10209,7 +10791,9 @@
     { id: 'win50', name: '常胜将军', desc: '切磋/斗法赢 50 场', check: (d) => stOf(d, 'win') >= 50 },
     { id: 'lose50', name: '越挫越勇', desc: '切磋/斗法输 50 场', hidden: true, check: (d) => stOf(d, 'lose') >= 50 },
     { id: 'boss20', name: '斩妖除魔', desc: '参与讨伐妖兽 20 次', check: (d) => stOf(d, 'boss') >= 20 },
-    { id: 'clearAll', name: '踏遍山河', desc: '每个副本都通关过', check: (d) => DUNGEONS.every((g) => (d.cleared[g.key] || 0) > 0) },
+    { id: 'clearAll', name: '踏遍山河', desc: '每个副本都通关过', check: (d) => DUNGEON_ORDER.every((g) => (d.cleared[g.key] || 0) > 0) },
+    { id: 'qiAll', name: '奇境行者', desc: '每个奇境都通关过', check: (d) => QI_ORDER.every((g) => (d.cleared[g.key] || 0) > 0) },
+    { id: 'bg20', name: '百鬼不侵', desc: '百鬼夜行撑过 20 波', hidden: true, check: (d) => (d.bgBest || 0) >= 20 },
     { id: 'runs100', name: '副本老兵', desc: '进出副本 100 次', check: (d) => (d.runs || 0) >= 100 },
     { id: 'wipe', name: '团灭专家', desc: '在副本里全军覆没 10 次', hidden: true, check: (d) => cntOf(d, 'wipe') >= 10 },
     { id: 'gear5', name: '神兵在手', desc: '拥有 6 阶以上的武器', check: (d) => d.gear && d.gear['武器'] && d.gear['武器'].tier >= 5 },
@@ -10277,7 +10861,7 @@
     { id: 'tw50', name: '塔顶的风景', desc: '镇妖塔爬到第 50 层', hidden: true, check: (d) => ((d.tower && d.tower.rec) || 0) >= 50 },
     { id: 'nm1', name: '噩梦行者', desc: '征服一个噩梦副本', check: (d) => Object.keys(d.nmCleared || {}).length >= 1 },
     { id: 'nm8', name: '梦魇克星', desc: '征服 8 个不同的噩梦副本', check: (d) => Object.keys(d.nmCleared || {}).length >= 8 },
-    { id: 'nmAll', name: '永夜不眠', desc: '征服全部噩梦副本', hidden: true, check: (d) => Object.keys(d.nmCleared || {}).length >= DUNGEONS.length },
+    { id: 'nmAll', name: '永夜不眠', desc: '征服全部噩梦副本', hidden: true, check: (d) => Object.keys(d.nmCleared || {}).length >= DUNGEON_ORDER.length },
     { id: 'want10', name: '猎妖人', desc: '拿下 10 只猎妖令妖兽', check: (d) => cntOf(d, 'wanted') >= 10 },
     { id: 'gal1', name: '心动初体验', desc: '在心动攻略里第一次成为恋人', check: (d) => cntOf(d, 'galLover') >= 1 },
     { id: 'galEnd', name: 'HAPPY END', desc: '达成一个心动攻略结局', check: (d) => cntOf(d, 'galEnd') >= 1 },
@@ -11143,7 +11727,8 @@
           '· 在副本里 .服用 回春丹 回复全队 40% 气血；每个副本首次通关有额外灵石和仙玉',
           `· 扫荡：亲手通关过、战力达到推荐值的副本可以 .扫荡 副本名 [次数]（一次最多 ${SWEEP_MAX} 次），照常花体力，不用逐层打、没有风险，掉落约为手动的 ${SWEEP_RATE * 100}%，没有首通奖励`,
           '推荐战力：' + DUNGEON_ORDER.map((d) => `${d.key} ${recPower(d)}`).join('、'),
-          `· 一共 ${DUNGEONS.length} 个副本，每阶两个：一个经典的，一个带特殊机制的（宝箱多、酷热掉血、精英多掉落多…….副本 副本名 可以看）`,
+          `· 一共 ${DUNGEON_ORDER.length} 个普通副本，每阶两个：一个经典的，一个带特殊机制的（宝箱多、酷热掉血、精英多掉落多…….副本 副本名 可以看）`,
+          `· ✨ 另有 ${QI_ORDER.length} 个奇境：${QI_ORDER.map((g) => g.key).join('、')}。难度跟着队伍战力走（战力再高也不会碾压），每层要自己做选择（.继续 编号）：赌局、谜题、迷阵三扇门、和心魔猜招、挑灵根克制的路、无尽百鬼。掉落按自己的境界给对应阶材料，大奖会出回元丹/破境丹/洗髓丹；不能扫荡，没有噩梦`,
           '· 每层还可能遇到：精英怪（更难打，掉落 ×2）、散修遗骸（白捡丹药灵石）、秘境密室（掉落 ×2.5，还有机会出宝物）',
           `· 💎 宝物：每个副本有一件专属宝物，首领约 ${RELIC_BOSS}% 掉落（扫荡 ${RELIC_BOSS * SWEEP_RATE}%），秘境密室 ${RELIC_SECRET}%。重复获得升星，最高 ${RELIC_MAX_STAR} 星，满星后再掉化为仙玉`,
           '· 宝物一次只能戴一件：' + RELICS.map((r) => `${r.name}（${RELIC_KINDS[r.kind]('x')}）`).join('、'),
