@@ -6,8 +6,8 @@
 // @timestamp    2026-12-07
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/tease.js
 // @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/tease.js
+// @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/tease.js
 // ==/UserScript==
 
 (function () {

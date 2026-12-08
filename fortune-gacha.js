@@ -6,8 +6,8 @@
 // @timestamp    2026-12-05
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fortune-gacha.js
 // @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/fortune-gacha.js
+// @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fortune-gacha.js
 // ==/UserScript==
 
 (function () {
