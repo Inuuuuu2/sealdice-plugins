@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.31.0
-// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
+// @version      2.32.0
+// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱·讲道·诸天来犯）/魔道祖师（鬼道·阴兵）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.31.0';
+  const VERSION = '2.32.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖', '天道', '鸿蒙', '混沌', '太初', '无极', '超脱'];
@@ -47,6 +47,56 @@
     '{other} 跪了下去，又觉得不对，又站起来，又跪了下去。',
   ];
   const LIANPO_RATE = 30; // 道祖之上突破后余威未散、直接连破一个小境界的概率（%）
+  // ---- 魔道祖师：邪修证得道祖之后，渡的是魔劫 ----
+  const MO_LORE = {
+    14: { jie: '万魔噬道劫', bolt: '血煞魔雷', intro: '{name} 以魔道之身冲击天道——天道震怒，血月当空，{n}道血煞魔雷要把这个魔头连根拔起！', done: '血雷散尽，{name} 一口吞下了最后一道雷。天道没能抹掉这个魔头，只好让出了位置——{name} 以魔合道，化身【天道】！从此连天道都带着三分邪气。' },
+    15: { jie: '百鬼夜行劫', bolt: '幽冥鬼雷', intro: '鸿蒙紫气飘来之时，九幽百鬼同时出窍，{n}道幽冥鬼雷裹着万千怨魂扑向 {name}！', done: '{name} 抬手一招，百鬼齐齐跪下，替 TA 把鸿蒙紫气捧了过来——{name} 踏入【鸿蒙】！' },
+    16: { jie: '血海翻天劫', bolt: '血海魔雷', intro: '混沌里涌出一片无边血海，{n}道血海魔雷从浪尖劈下，要把 {name} 沉进海底！', done: '{name} 踏浪而行，血海在 TA 脚下乖乖分开，化作一方属于魔道的小天地——{name} 证得【混沌】！' },
+    17: { jie: '万古怨魂劫', bolt: '怨魂魔雷', intro: '时间之河里沉睡的万古怨魂全醒了，化作{n}道怨魂魔雷，哭嚎着扑向 {name}！', done: '{name} 吹了一声口哨，万古怨魂安静下来，排成长队跟在 TA 身后——{name} 踏入【太初】！' },
+    18: { jie: '九幽寂灭劫', bolt: '九幽冥雷', intro: '九幽之门大开，{n}道九幽冥雷无声落下，每一道都想把 {name} 拖进永夜。', done: '永夜里亮起了一点幽火——那是 {name} 的眼睛。九幽之主亲自出门迎接：「恭迎魔祖。」——{name} 证得【无极】！' },
+    19: { jie: '魔道超脱劫', bolt: '天魔神雷', intro: '诸天万界的正道一起发愿：绝不能让魔头超脱！{n}道天魔神雷带着亿万人的念力落下！', done: '最后一道雷落下，{name} 笑了：「正也好，魔也罢，我从来只走自己的路。」——{name} 超脱一切，再无正邪！' },
+  };
+  const MO_OMENS = [
+    '血月当空，整片天空都被染成了暗红色。',
+    '万鬼同哭，哭声从九幽一直传到九天之上。',
+    '阴风卷起漫天纸钱，在 {name} 头顶排成了一个「魔」字。',
+    '方圆亿万里的乌鸦同时飞起，绕着 {name} 盘旋了九圈。',
+    '大地裂开九道缝，九幽深处的阴兵齐声高呼：「魔祖！魔祖！」',
+    '诸天所有正道宗门的护山大阵同时亮起了红灯。',
+    '一阵笛声不知从哪里飘来，听见的人都起了一身鸡皮疙瘩。',
+    '天上落下一场黑色的雪，雪花落地就变成一只只小鬼，冲 {name} 磕头。',
+  ];
+  const MO_CROWD = [
+    '{other} 手里的瓜子掉了一地：「魔、魔头出世了！」',
+    '{other} 连夜把自家宗门的护山大阵加厚了三层。',
+    '正道联盟紧急开会，吵了三天三夜，最后决定：「……先别惹 TA。」',
+    '{other} 抱紧了自己的剑：「我、我才不怕呢……」腿在抖。',
+    '{other} 偷偷记下了 {name} 的洞府地址，准备哪天去拜师。',
+    '某圣地圣子当场道心破碎：「凭什么走魔道的比我们还快？！」',
+    '{other} 喃喃道：「原来魔道祖师……是真的存在的。」',
+    '{other} 默默把通缉榜上 {name} 的悬赏又加了一个零——然后发现根本没人敢接。',
+  ];
+  const YIN_MAX = 50; // 魔道祖师最多统领的阴兵（每个阴兵战力 +1%）
+  const MO_ENC_RATE = 40; // 魔道祖师历练碰上特殊剧情的概率（%），其中六成是鬼道奇遇
+  const RAID_RATE = 12; // 道祖以上打坐时碰上诸天来犯的概率（%）
+  const PREACH_MAX = 30; // 讲道最多惠及多少群友
+  const RAIDS = [
+    '🌠 域外天魔撕开天幕入侵此界！{name} 从蒲团上站起来，一指点出——天魔连惨叫都没来得及发出，就化作了漫天流光。',
+    '🐉 一头沉睡了百万年的太古凶兽醒来，第一口就想吞掉 {name} 的洞府。{name} 头也没抬，一巴掌把它拍回了梦里。',
+    '⚔️ 三位隐世老祖联手偷袭，要夺 {name} 的道果。{name} 睁开眼睛，三位老祖齐刷刷跪下了：「走错门了，走错门了……」',
+    '🌌 异界大军穿过虚空裂缝杀来，旌旗遮天蔽日。{name} 打了个哈欠，虚空裂缝连同大军一起被打了回去。',
+    '☄️ 一颗燃烧的星辰被人推着砸向 {name} 的洞府。{name} 伸手接住，捏成一颗弹珠，送给了路过的小孩。',
+    '👹 心魔趁 {name} 打坐时现身，想要夺舍。{name} 跟它对视了三秒，心魔哭着跑了：「这人心里比我还可怕！」',
+    '🗡️ 一位自称「诸天第一剑」的剑仙登门挑战。剑还没出鞘，{name} 的道韵就把他的剑震成了七截。剑仙留下赔礼，掩面而去。',
+  ];
+  const MO_RAIDS = [
+    '⚔️ 百家仙门联手围剿魔道祖师！十万剑光从天而降——{name} 吹了一声笛，地底钻出的阴兵把剑光一口一口全吞了。',
+    '🔥 正道联盟请出了上古神器「斩魔剑」。剑一出鞘，看清 {name} 的脸，自己掉头飞回去了。',
+    '🌕 一群正道修士趁月黑风高摸到洞府门口，被看门的厉鬼吓晕了一地。{name} 打坐完出门一看，顺手收了他们的储物袋。',
+    '📯 天庭发兵十万讨伐魔头。{name} 闭着眼睛继续打坐，麾下阴兵出门转了一圈，天兵天将就全回去了。',
+    '🗡️ 号称「正道第一剑」的剑仙一剑刺来，剑尖停在 {name} 眉心前一寸，再也进不了半分。剑仙收剑、行礼、留下赔礼，转身就走。',
+    '👻 有人在 {name} 的洞府外布下了「万鬼诛魔阵」——结果阵里的万鬼全部倒戈，还顺手把布阵的人抬了出去。',
+  ];
   const REALM_LORE = {
     14: { jie: '合道劫', bolt: '天道神雷', intro: '{name} 盘坐于诸天之巅，以身合道——天道察觉到了一个想要取代它的存在，降下{n}道天道神雷！', done: '神雷散尽，{name} 的身影与天地重叠。从此风是 TA 的呼吸，雨是 TA 的念头——{name} 合道成功，化身【天道】！' },
     15: { jie: '鸿蒙紫气劫', bolt: '鸿蒙紫雷', intro: '三千大道同时震颤，一缕鸿蒙紫气自天外飘来，{n}道紫雷护着它——想要它，就从雷里拿！', done: '{name} 握住了那缕鸿蒙紫气。天地未分之前的景象在眼前一闪而过——{name} 踏入【鸿蒙】！' },
@@ -2024,6 +2074,7 @@
     p *= 1 + relicVal(d, 'power') / 100;
     p *= 1 + 0.01 * tokenLv(d);
     p *= 1 + rootTal(d, 'power') / 100;
+    if (d.yin && d.path === 'evil') p *= 1 + Math.min(YIN_MAX, d.yin) / 100; // 魔道祖师的阴兵
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -2063,7 +2114,7 @@
     const out = [];
     if (res.ups.length) out.push(`✨ 境界提升：${res.ups.join(' → ')}`);
     if (res.capped) {
-      out.push(d.realm < MAX_REALM ? '⚠️ 修为已至瓶颈，再修炼也是徒劳——完成 .试炼 后发送 .突破 冲击下一境界吧！' : '⚠️ 已是此界巅峰。可以发送 .转世 重修，获得永久加成。');
+      out.push(d.realm >= DAOZU && d.realm < MAX_REALM ? '⚠️ 修为圆满！道祖之上不用试炼，直接发送 .突破！' : d.realm < MAX_REALM ? '⚠️ 修为已至瓶颈，再修炼也是徒劳——完成 .试炼 后发送 .突破 冲击下一境界吧！' : '⚠️ 已是此界巅峰。可以发送 .转世 重修，获得永久加成。');
     }
     return out;
   }
@@ -2105,6 +2156,16 @@
     if (rw.sta) {
       const a = giveSta(d, rw.sta);
       parts.push(a ? `体力 +${a}` : '体力已满');
+    }
+    if (rw.yin) {
+      const y0 = d.yin || 0;
+      d.yin = Math.min(YIN_MAX, y0 + rw.yin);
+      parts.push(d.yin > y0 ? `阴兵 +${d.yin - y0}（麾下 ${d.yin}，战力 +${d.yin}%）` : `阴兵已满 ${YIN_MAX}`);
+    }
+    if (rw.karma) {
+      const k0 = karmaOf(d);
+      addKarma(d, rw.karma);
+      if (karmaOf(d) !== k0) parts.push(`业力 ${karmaOf(d) - k0 > 0 ? '+' : ''}${karmaOf(d) - k0}`);
     }
     if (rw.heal) {
       if (isInjured(d)) parts.push('伤势痊愈');
@@ -2691,7 +2752,8 @@
       addItem(me, '灵草', 1);
       extra.push('🌿 打坐结束时，你在蒲团边发现了一株灵草。');
     }
-    if (isEvil(me) && karmaOf(me) >= 100 && Math.random() < 0.08) {
+    if (me.realm >= DAOZU && Math.random() * 100 < RAID_RATE) extra.push(...raidLines(me));
+    else if (isEvil(me) && me.realm < DAOZU && karmaOf(me) >= 100 && Math.random() < 0.08) {
       const lose = Math.floor(me.stones * 0.05);
       me.stones -= lose;
       injure(me, 30);
@@ -2707,10 +2769,54 @@
     const sa = giveSta(me, MED_STA);
     if (sa) lines.push(`⚡ 调息完毕，体力 +${sa}（${me.stamina}/${STAMINA_MAX}）`);
     lines.push(sharePartner(P.uid, me, amount));
+    if (me.realm >= DAOZU && msg.groupId && !ctx.isPrivate) {
+      const dd = daily(me);
+      if (!dd.preach) {
+        dd.preach = 1;
+        lines.push(...preachLines(msg, P.uid, me));
+      }
+    }
     lines.push(tutEvent(me, 'meditate'));
     saveUser(P.uid, me);
     return lines;
   });
+
+  // 道祖以上：打坐时诸天来犯（打脸 + 战利品）
+  function raidLines(me) {
+    const evil = isEvil(me);
+    cnt(me, 'raid');
+    const rw = { stones: [30, 60], exp: 2, items: {} };
+    const loot = pick([['妖丹', 1], ['强化石', 3], ['大还丹', 1], ['破境丹', 1], ['魔晶', 2], ['星辰砂', 2]]);
+    rw.items[loot[0]] = loot[1];
+    if (evil) rw.yin = 2;
+    const r = applyReward(me, rw);
+    r.notes = []; // 瓶颈提示交给打坐本身，免得重复
+    return [fill(pick(evil ? MO_RAIDS : RAIDS), { name: me.name }), rewardText(r)];
+  }
+  // 道祖以上：每天第一次在群里打坐，开坛讲道，最近在修炼的群友都沾光
+  function preachLines(msg, uid, me) {
+    const g = loadGroup(msg.groupId);
+    const t = now();
+    const got = [];
+    g.members.forEach((m) => {
+      if (m === uid || got.length >= PREACH_MAX) return;
+      const o = loadUser(m);
+      if (!o.joined || o.retreatStart || t - Math.max(o.lastMed || 0, o.lastAdv || 0) > 3 * 86400000) return;
+      addExp(o, baseGain(o.realm) * rootMult(o));
+      saveUser(m, o);
+      got.push(o.name);
+    });
+    cnt(me, 'preach');
+    const evil = isEvil(me);
+    const lines = [evil ? `🎶 魔道祖师 ${me.name} 今夜吹笛，笛声幽幽传遍全群……` : `📿 ${me.name} 今日开坛讲道，大道之音传遍全群，天花乱坠，地涌金莲……`];
+    if (got.length) lines.push(`${got.slice(0, 8).join('、')}${got.length > 8 ? ` 等 ${got.length} 人` : ''}${evil ? ' 听得毛骨悚然，修为却实打实涨了一截' : ' 听得如痴如醉，修为各有精进'}（各得一次打坐的修为）`);
+    else lines.push('……可惜最近群里没人在修炼，只有一只路过的灵鹤听完了全程。');
+    if (!evil && got.length) {
+      me.merit = (me.merit || 0) + 5;
+      lines.push('☯️ 传道授业，功德 +5');
+    }
+    return lines;
+  }
 
   defCmd(['闭关'], '开始闭关：期间持续获得修为，但不能打坐、历练、斗法，也不会被打劫。发送 .出关 结算。', (ctx, msg) => {
     const P = getMe(ctx, msg);
@@ -2794,7 +2900,8 @@
     const info = breakInfo(me);
     const guards = validGuards(me).slice();
     const n = THUNDER[me.realm];
-    const boltName = REALM_LORE[me.realm] ? REALM_LORE[me.realm].bolt : '天雷';
+    const LORE = isEvil(me) && MO_LORE[me.realm] ? MO_LORE[me.realm] : REALM_LORE[me.realm];
+    const boltName = LORE ? LORE.bolt : '天雷';
     const next = REALMS[me.realm + 1];
     const useTalisman = n > 0 && itemCount(me, '避雷符') > 0;
     if (useTalisman) addItem(me, '避雷符', -1);
@@ -2808,8 +2915,8 @@
       lines.push(success ? '咔嚓——瓶颈应声而破！' : '灵力在瓶颈前溃散，你闷哼一声，嘴角溢出血来……');
     } else {
       lines.push(
-        REALM_LORE[me.realm]
-          ? `⚡【${REALM_LORE[me.realm].jie}】` + fill(REALM_LORE[me.realm].intro, { name: me.name, n: n }) + `（成功率 ${info.rate}%）`
+        LORE
+          ? `⚡【${LORE.jie}】` + fill(LORE.intro, { name: me.name, n: n }) + `（成功率 ${info.rate}%）`
           : me.realm === XIAN - 1
           ? `⚡ 九天之上劫云翻涌千里——${me.name} 的飞升天劫降临了！（${n} 道天雷，成功率 ${info.rate}%）`
           : me.realm >= XIAN
@@ -2833,7 +2940,7 @@
       const flushPlain = (upto) => {
         if (!plainStart) return;
         if (plainStart === upto) lines.push(fill(pick(BOLT_LINES), { n: plainStart, name: me.name }));
-        else lines.push(`第${plainStart}～${upto}道${REALM_LORE[me.realm] ? REALM_LORE[me.realm].bolt : '天雷'}接连落下，${me.name} 咬紧牙关，一道道硬扛了下来。`);
+        else lines.push(`第${plainStart}～${upto}道${boltName}接连落下，${me.name} 咬紧牙关，一道道硬扛了下来。`);
         plainStart = 0;
       };
       for (let i = 1; i <= endBolt; i++) {
@@ -2869,12 +2976,20 @@
       if (me.realm === XIAN) {
         lines.push(`🌈 霞光万道，仙乐齐鸣——${me.name} 飞升成仙！`, `🎉 恭喜 ${me.name} 成为【真仙】，踏入仙界！可以继续冲击玄仙，也可以发送 .转世 开启新的轮回。`);
       } else if (me.realm === DAOZU) {
-        lines.push(`🌌 天地无声，万道归一——${me.name} 证道成为【${REALMS[DAOZU]}】！`, `……可当你站在万道尽头，才发现尽头之外还有路：${REALMS.slice(DAOZU + 1).join(' → ')}。（.试炼 看下一步）`);
+        if (isEvil(me)) {
+          lines.push(
+            `🩸 血月当空，万鬼同哭——${me.name} 以魔证道，成为【${REALMS[DAOZU]}】！`,
+            '诸天正道连夜敲响警钟：千万年来第一位以魔证道的祖师，诞生了。从此世人称 TA——【魔道祖师】。',
+            '（成就「魔道祖师」可以当称号戴：.称号 魔道祖师。.历练 会碰上鬼道奇遇，能收服阴兵）',
+          );
+        } else lines.push(`🌌 天地无声，万道归一——${me.name} 证道成为【${REALMS[DAOZU]}】！`);
+        lines.push(`……可当你站在万道尽头，才发现尽头之外还有路：${REALMS.slice(DAOZU + 1).join(' → ')}。（不用试炼，修为圆满直接 .突破）`, '📿 从今天起，每天第一次在群里 .打坐 会开坛讲道，群友都能沾光。');
       } else if (REALM_LORE[oldRealm]) {
         const other = randomOther(msg, P.uid);
-        lines.push('🌌 ' + fill(REALM_LORE[oldRealm].done, { name: me.name }));
-        lines.push('✨ ' + fill(pick(HIGH_OMENS), { name: me.name }));
-        lines.push('👀 ' + fill(pick(HIGH_CROWD), { name: me.name, other: other }));
+        const mo = isEvil(me) && MO_LORE[oldRealm];
+        lines.push((mo ? '🩸 ' : '🌌 ') + fill((mo || REALM_LORE[oldRealm]).done, { name: me.name }));
+        lines.push('✨ ' + fill(pick(mo ? MO_OMENS : HIGH_OMENS), { name: me.name }));
+        lines.push('👀 ' + fill(pick(mo ? MO_CROWD : HIGH_CROWD), { name: me.name, other: other }));
         if (me.realm < MAX_REALM && Math.random() * 100 < LIANPO_RATE) {
           me.stage = 1;
           lines.push(`⚡ 余威未散！${me.name} 顺势一冲——直接连破到【${realmName(me)}】！`);
@@ -2975,6 +3090,7 @@
     me.guards = [];
     me.root = rollRoot(me.rebirth);
     me.trial = null;
+    me.yin = 0;
     saveUser(P.uid, me);
     return [
       `🔄 ${me.name} 散去一身仙力，投入轮回……`,
@@ -3169,11 +3285,38 @@
     ]).map((e) => Object.assign(e, { high: true })),
   );
 
+  // ---- 魔道祖师的鬼道奇遇（邪修道祖以上）----
+  EVENTS.push(
+    ...evPack([
+      ['你路过一片荒坟，坟头的鬼火齐刷刷朝你飘来，绕着你转圈，像是在讨好你。', ['吹一支笛子', [[100, '笛声一起，鬼火化作一队阴兵，列阵跪在你面前：「愿为魔祖效死！」', { yin: 4, exp: 2 }]]], ['摸摸最近的那团鬼火', [[100, '鬼火舒服得直蹭你的手心，还招呼来一群同伴。', { yin: 2, exp: 4 }]]], ['把它们超度了', [[100, '鬼火化作点点金光升天，临走前留下一地冥币——摸起来居然是真灵石。', { stones: [40, 70], exp: 3, karma: -10 }]]]],
+      ['镇上有座闹鬼的古宅，听说里面住着一只千年厉鬼，已经吓跑了十八个道士。', ['推门进去', [[100, '厉鬼张牙舞爪扑出来，看清你的脸后「扑通」跪下：「祖、祖师爷！」当场认你做主。', { yin: 5, exp: 3 }]]], ['在门口吹笛', [[100, '厉鬼听完一曲，抱着门框哭了：「三千年了，终于有人懂我。」自愿追随。', { yin: 4, exp: 3 }]]], ['收镇民的钱去驱鬼', [[100, '你跟厉鬼商量好演了一出戏，镇民感激涕零，凑了一大笔酬金。厉鬼也开开心心跟你走了。', { stones: [50, 80], yin: 2 }]]]],
+      ['百家仙门结成「诛魔大阵」，十万正道弟子把你团团围住：「魔头，今日就是你的死期！」', ['吹响笛子', [[100, '地底钻出千军万马的阴兵，大阵当场崩了。十万弟子扔下法宝四散奔逃，捡都捡不完。', { items: { 强化石: 5, 妖丹: 1 }, exp: 3, yin: 3 }]]], ['一个人走进阵里', [[100, '你在阵眼里坐下喝茶，大阵怎么转都伤不到你分毫。三天后，阵主跪着求你出来。', { exp: 6 }]]], ['「我数到三」', [[100, '你才数到一，十万人已经跑没影了。地上只剩下一堆储物袋。', { stones: [60, 100], exp: 2 }]]]],
+      ['一位正道掌门提剑上门，义正辞严：「魔道终究是邪路！今日我便替天行道！」', ['让他看看你的阴兵', [[100, '掌门看了一眼你身后的万千阴兵，剑「当啷」掉在地上：「……我、我是来拜访的。」留下一份厚礼就走了。', { stones: [50, 80], exp: 3 }]]], ['跟他论道', [[100, '你们论了三天三夜，掌门越听越沉默，最后叹道：「正邪之分……也许没那么重要。」他把镇派心法抄了一份给你。', { exp: 7 }]]], ['当着他的面超度一城怨魂', [[100, '满城怨魂化作金光升天。掌门愣住了：「魔头……也会做好事？」回去就把你的悬赏撤了。', { exp: 5, karma: -20 }]]]],
+      ['九幽深处传来阵阵哭嚎：鬼王造反了，要自立为「九幽之主」。', ['去九幽收拾他', [[100, '你一巴掌把鬼王拍进地缝，他手下的鬼兵全数归降。', { yin: 6, exp: 2 }]]], ['派一缕神念过去', [[100, '鬼王一看神念上的印记，连夜把王冠送到你洞府门口，附信：「小的再也不敢了。」', { items: { 魔晶: 2 }, stones: [40, 60] }]]], ['让他给你看门', [[100, '鬼王从此蹲在你洞府门口，见人就吼，连只苍蝇都飞不进来。', { yin: 3, exp: 3 }]]]],
+      ['夜半三更，{other} 慌慌张张跑来：「救命！有个女鬼一直跟着我！」', ['帮 TA 赶走女鬼', [[100, '你一个眼神，女鬼就乖乖从 {other} 身后飘了下来，冲你行了个礼，加入了你的阴兵。{other} 抱着你的胳膊哭了半天。', { yin: 2, exp: 3 }]]], ['先听听女鬼怎么说', [[100, '原来女鬼只是想找回丢了的发簪。你帮她找到了，她含笑往生，留下一枚古丹。', { exp: 5, items: { 大还丹: 1 } }]]], ['吓唬 {other} 一下', [[100, '你悄悄站到 {other} 身后，吹了口凉气。{other} 尖叫着跑出三里地。女鬼笑得魂都快散了，决定跟着你混。', { yin: 2, exp: 2 }]]]],
+      ['一个黑袍少年在你洞府前跪了三天三夜：「求魔道祖师收我为徒！」', ['收下他', [[100, '你传了他一招鬼道入门，少年哭着磕了九个头。三个月后，他带着一身本事和一大笔灵石回来孝敬你。', { stones: [60, 90], exp: 2 }]]], ['劝他走正道', [[100, '你给他讲了一夜道理。天亮时少年站起身：「师父，我明白了。」他留下传家宝走了，从此江湖上多了一个侠客。', { exp: 5, items: { 破境丹: 1 } }]]], ['先考考他', [[100, '你让他在坟地里睡一晚。第二天他被一群小鬼簇拥着回来——这孩子天生招鬼喜欢。你开心地收下了他和他的小鬼。', { yin: 3, exp: 3 }]]]],
+      ['天庭派来一位天将宣旨：「魔头听着，天帝命你即刻自废修为！」', ['把圣旨折成纸鹤', [[100, '纸鹤扑棱棱飞回了天庭。第二天，天帝派人送来一车仙酿：「误会，都是误会。」', { stones: [60, 100], exp: 2 }]]], ['请天将喝杯茶', [[100, '天将喝完茶，在你这儿住了三天不肯走，临走前把天庭的修炼秘法抄给了你。', { exp: 6 }]]], ['召出阴兵列阵', [[100, '万千阴兵遮天蔽日，天将连滚带爬逃回南天门。从此天庭再也没提过这事。', { yin: 2, exp: 4 }]]]],
+      ['你坐在悬崖边吹笛，一曲终了，山谷里的鸟兽、草木、连石头都在流泪。', ['再吹一曲', [[100, '这一曲吹完，方圆百里的怨魂都被感化，自愿投入你麾下。', { yin: 4, exp: 3 }]]], ['收起笛子打坐', [[100, '笛声的余韵在你经脉里流转，修为大涨。', { exp: 7 }]]]],
+      ['一座古战场上，十万年前战死的将士怨气不散，至今还在厮杀。', ['号令他们停下', [[100, '你一声令下，十万亡魂同时收刀，转身向你单膝跪地：「末将听令！」', { yin: 6, exp: 2 }]]], ['送他们回家', [[100, '你一个个念出他们的名字，亡魂们笑着化作光点散去。战场上留下一地古兵器，全是上好的炼器材料。', { items: { 强化石: 6, 星辰砂: 2 }, exp: 3, karma: -10 }]]]],
+    ]).map((e) => Object.assign(e, { high: true, mo: true })),
+  );
+  // ---- 更多道祖剧情（正邪都能碰到）----
+  EVENTS.push(
+    ...evPack([
+      ['一个自称「天命之子」的青年拦住你：「天道告诉我，我会是下一个道祖。所以你得让位。」', ['「那让天道来跟我说」', [[100, '天空裂开一道缝，天道探头看了看你，又看了看他，默默把头缩了回去。青年当场自闭。', { exp: 4 }]]], ['让他打你一拳', [[100, '他用尽全力打了你一拳，手骨碎了。你递给他一瓶丹药：「年轻人，回去好好修炼。」第二天他送来了全部身家。', { stones: [50, 80], exp: 2 }]]], ['收他当书童', [[100, '「天命之子」从此每天给你研墨、扫地、念话本。挺好用的。', { exp: 3, stones: [20, 40] }]]]],
+      ['诸天万界评选「最强者排行榜」，评委团一致决定：把你的名字单独写在榜单上面。', ['去颁奖典礼', [[100, '你一上台，所有参赛者自觉起立鼓掌。主办方送上的奖品堆成了一座山。', { stones: [70, 100], items: { 妖丹: 1 } }]]], ['不去', [[100, '主办方亲自把奖杯送上门，还附赠了一年份的灵果。', { stones: [40, 60], exp: 3 }]]]],
+      ['你随口说了一句「今天天气不错」，结果诸天万界的天气都变好了。', ['说「想吃桃子」', [[100, '第二天，天庭派人送来了一筐蟠桃。', { exp: 6 }]]], ['说「有点无聊」', [[100, '诸天大能连夜组团来给你表演节目，有个上古魔神还表演了胸口碎大石。你笑得很开心，修为莫名其妙涨了。', { exp: 5, sta: 50 }]]], ['闭嘴', [[100, '你决定不再乱说话。天道松了一口气。', { exp: 3 }]]]],
+      ['一座上古秘境开启，十万修士挤破了头。你刚走到门口，秘境自己跳了起来，往你怀里钻。', ['收下秘境', [[100, '你把整座秘境揣进了袖子。十万修士面面相觑，默默散了。', { items: { 强化石: 5, 大还丹: 1, 妖丹: 1 }, exp: 2 }]]], ['让给大家', [[100, '你把秘境放回原处：「大家慢慢玩。」十万修士感动得给你立了生祠，香火让你修为大涨。', { exp: 7 }]]]],
+      ['你在路边小摊吃面，摊主颤抖着不肯收钱：「您、您就是那位……？」', ['硬塞给他一块灵石', [[100, '那是一块混沌灵石。摊主当场突破了三个境界，跪下给你磕头。', { exp: 4 }]]], ['「再来一碗」', [[100, '你吃了十八碗，面馆从此改名「道祖同款」，生意火爆，每个月都给你分红。', { stones: [50, 90] }]]], ['帮他和面', [[100, '你和的面带着大道之韵，吃过的食客纷纷顿悟，整条街的人都来给你送谢礼。', { stones: [30, 50], exp: 3 }]]]],
+    ]).map((e) => Object.assign(e, { high: true })),
+  );
+
   const ADV_NORMAL = [];
   const ADV_GAL = [];
   const ADV_HIGH = [];
-  EVENTS.forEach((e, i) => (e.gal ? ADV_GAL : e.high ? ADV_HIGH : ADV_NORMAL).push(i));
-  const HIGH_ENC_RATE = 25; // 道祖以上历练遇到打脸剧情的概率（%）
+  const ADV_MO = [];
+  EVENTS.forEach((e, i) => (e.gal ? ADV_GAL : e.mo ? ADV_MO : e.high ? ADV_HIGH : ADV_NORMAL).push(i));
+  const HIGH_ENC_RATE = 30; // 道祖以上历练遇到打脸剧情的概率（%）
   const GAL_ENC_RATE = 15; // 历练时偶遇攻略角色的概率（%）
 
   // ======================= 历练 =======================
@@ -3182,7 +3325,8 @@
     const costHint = ev.options.filter((o) => o.cost)[0];
     const gt = (t) => (ev.gal ? galText(t, me) : t);
     const lines = [`🗺️ ${me.name} 外出历练……`];
-    if (ev.high) lines.push(`⚡ ${me.name} 的名号早已响彻诸天，可总有不长眼的家伙找上门来……`);
+    if (ev.mo) lines.push(`🩸 魔道祖师 ${me.name} 的凶名传遍诸天，阴风所过之处，百鬼避让……`);
+    else if (ev.high) lines.push(`⚡ ${me.name} 的名号早已响彻诸天，可总有不长眼的家伙找上门来……`);
     if (ev.gal) {
       const c = galChar(ev.gal);
       const G = galOf(me);
@@ -3220,8 +3364,9 @@
     const cd = getConfig().cdAdv * 60000;
     if (t - me.lastAdv < cd) return `${me.name} 刚历练回来，风尘仆仆。${fmtDur(cd - (t - me.lastAdv))}后再出发吧。`;
     me.lastAdv = t;
-    const high = me.realm >= DAOZU && Math.random() * 100 < HIGH_ENC_RATE;
-    me.adv = { idx: high ? pick(ADV_HIGH) : Math.random() * 100 < GAL_ENC_RATE ? pick(ADV_GAL) : pick(ADV_NORMAL), other: randomOther(msg, P.uid), ts: t };
+    const moPath = isEvil(me) && me.realm >= DAOZU;
+    const high = me.realm >= DAOZU && Math.random() * 100 < (moPath ? MO_ENC_RATE : HIGH_ENC_RATE);
+    me.adv = { idx: high ? (moPath && Math.random() < 0.6 ? pick(ADV_MO) : pick(ADV_HIGH)) : Math.random() * 100 < GAL_ENC_RATE ? pick(ADV_GAL) : pick(ADV_NORMAL), other: randomOther(msg, P.uid), ts: t };
     saveUser(P.uid, me);
     return renderAdv(me, me.adv);
   });
@@ -3609,10 +3754,16 @@
     const L = f.aWin ? td : me;
     W.st.win++;
     L.st.lose++;
+    const rival = me.realm >= DAOZU && td.realm >= DAOZU && isEvil(me) !== isEvil(td);
+    if (rival) {
+      lines.unshift('⚔️ 正魔两道的祖师狭路相逢！天地变色，日月无光，围观群众自觉退出三千里……');
+      lines.push(isEvil(W) ? `🩸 魔道祖师 ${W.name} 胜！今夜诸天的正道宗门都睡不着觉了。` : `☯️ 正道魁首 ${W.name} 胜！可魔头临走前笑了笑：「下次再来。」`);
+      cnt(W, 'rivalWin');
+    }
     const rewards = [];
     [
-      [W, 1],
-      [L, 0.5],
+      [W, rival ? 3 : 1],
+      [L, rival ? 1 : 0.5],
     ].forEach((pair) => {
       const d = pair[0];
       const dd = daily(d);
@@ -11588,6 +11739,12 @@
     { id: 'rk17', name: '混沌开天', desc: '证得混沌', check: (d) => d.realm >= 17 },
     { id: 'rk19', name: '有无之间', desc: '证得无极', check: (d) => d.realm >= 19 },
     { id: 'rk20', name: '超脱者', desc: '跳出一切之外：超脱', hidden: true, check: (d) => d.realm >= 20 },
+    { id: 'mdzs', name: '魔道祖师', desc: '以魔道之身证得道祖', check: (d) => d.path === 'evil' && d.realm >= 14 },
+    { id: 'zdks', name: '正道魁首', desc: '以正道之身证得道祖，功德 100 以上', check: (d) => d.path !== 'evil' && d.realm >= 14 && (d.merit || 0) >= 100 },
+    { id: 'yin50', name: '百鬼之主', desc: '麾下阴兵满 50', hidden: true, check: (d) => (d.yin || 0) >= 50 },
+    { id: 'preach20', name: '万古师表', desc: '以道祖之身开坛讲道 20 次', check: (d) => cntOf(d, 'preach') >= 20 },
+    { id: 'raid20', name: '诸天无敌', desc: '打退诸天来犯 20 次', check: (d) => cntOf(d, 'raid') >= 20 },
+    { id: 'rival5', name: '正魔之巅', desc: '正魔宿敌切磋赢 5 次', hidden: true, check: (d) => cntOf(d, 'rivalWin') >= 5 },
     { id: 'rb1', name: '再世为人', desc: '转世一次', check: (d) => d.rebirth >= 1 },
     { id: 'rb3', name: '三生三世', desc: '转世三次', check: (d) => d.rebirth >= 3 },
     { id: 'xianOff', name: '天庭打工人', desc: '在天庭任职', check: (d) => !!(d.xian && d.xian.job) },
@@ -11824,7 +11981,7 @@
     return karmaOf(d) * (d.realm + 1);
   }
   function pathLine(d) {
-    if (isEvil(d)) return `道途：😈 魔道（业力 ${karmaOf(d)}，突破 -${karmaPenalty(d)}%，修炼 +${EVIL_SPEED * 100}%）`;
+    if (isEvil(d)) return `道途：😈 ${d.realm >= DAOZU ? '魔道祖师' : '魔道'}（业力 ${karmaOf(d)}，突破 -${karmaPenalty(d)}%，修炼 +${EVIL_SPEED * 100}%${d.yin ? `，阴兵 ${d.yin}` : ''}）`;
     if (d.merit) return `道途：☯️ 正道（功德 ${d.merit}，突破 +${meritBonus(d)}%）`;
     return '';
   }
@@ -11840,6 +11997,9 @@
         `业力 ${karmaOf(me)}（每天消退 ${KARMA_DECAY}）：突破成功率 -${karmaPenalty(me)}%${karmaOf(me) >= 100 ? '，打坐时可能遭正道围剿' : ''}`,
         `悬赏金：${bountyOf(me)} 灵石（被 .除魔 打败时会被抢走）`,
         `邪功：修炼速度 +${EVIL_SPEED * 100}%　.吸灵 @某人　.血祭 灵石`,
+        me.realm >= DAOZU
+          ? `🩸 世人称你为【魔道祖师】。麾下阴兵 ${me.yin || 0}/${YIN_MAX}（每个战力 +1%）——.历练 碰上鬼道奇遇能收服更多`
+          : `🩸 以魔道之身修到${REALMS[DAOZU]}，就是【魔道祖师】：魔劫、鬼道奇遇、收服阴兵`,
         '想回头：.改邪归正 确认',
       );
     } else {
@@ -11890,8 +12050,10 @@
     me.karma = 0;
     me.evilCd = now() + REDEEM_CD;
     cnt(me, 'redeem');
+    const yinGone = me.yin ? `麾下 ${me.yin} 个阴兵冲 ${me.name} 拜了三拜，各自散去投胎了。` : '';
+    me.yin = 0;
     saveUser(P.uid, me);
-    return [`🕊️ ${me.name} 放下屠刀，一身魔气随风散去。`, `修为 -${loss}，业力清零。回头是岸，为时未晚。`];
+    return [`🕊️ ${me.name} 放下屠刀，一身魔气随风散去。`, `修为 -${loss}，业力清零。回头是岸，为时未晚。`, yinGone];
   });
 
   defCmd(['吸灵'], '邪修专用：和对方斗一场，赢了吸走对方一部分修为（2 小时一次）。对方 1 小时内不会被再次吸灵。\n.吸灵 @某人', (ctx, msg, cmdArgs) => {
@@ -12826,6 +12988,10 @@
           '· 道祖之上需求每境只多 10%，收益却多 60%——越往上突破越快。每一劫都有专属天劫（合道劫、鸿蒙紫气劫、开天劫、纪元劫、寂灭劫、超脱劫），成功时天地异象、群友围观',
           `· 突破成功后有 ${LIANPO_RATE}% 余威未散，直接连破到中期`,
           `· 道祖以上去 .历练，有 ${HIGH_ENC_RATE}% 会碰上不长眼的家伙找上门（${ADV_HIGH.length} 段打脸剧情）`,
+          `· 📿 讲道：道祖以上每天第一次在群里 .打坐，会开坛讲道——最近 3 天修炼过的群友（最多 ${PREACH_MAX} 人）每人得一次打坐的修为；正道讲道 +5 功德`,
+          `· 🌠 诸天来犯：道祖以上打坐有 ${RAID_RATE}% 碰上域外天魔、太古凶兽找上门，一巴掌拍回去还有战利品`,
+          '· ⚔️ 正魔宿敌：道祖以上的正道和魔道 .切磋，赢家修为 ×3、输家也有 ×1',
+          '· 邪修证得道祖就是【魔道祖师】，详见 .修仙百科 正邪',
           '战力 = 20 + 小境界数×10 + 大境界数²×6 + 转世×15 + 法宝加成；受伤时 ×0.7。',
         ],
       },
@@ -13107,10 +13273,13 @@
           `· .堕入魔道 确认：修炼速度 +${EVIL_SPEED * 100}%，解锁吸灵、血祭；入魔时业力 +20`,
           `· .吸灵 @某人（2 小时一次）：斗一场，赢了吸走对方约 3 次打坐的修为（对方修为不够就按比例），自己得到相当于自己境界 3 次打坐的修为；业力 +10，对方 1 小时内不能再被吸；输了受伤 1 小时、对方 +5 功德。高两个大境界以上吸灵效果减半`,
           '· .血祭 灵石（1 小时一次）：每 5×(境界+1) 灵石约换 1 次打坐的修为，最多 10 次的量；受伤 30 分钟，业力 +5',
-          `· 业力：每天自然消退 ${KARMA_DECAY}；每 20 业力突破 -1%（最多 -20%）；业力 ≥100 时打坐有 8% 被正道围剿（丢 5% 灵石、受伤、修为减半）；邪修打劫成功也 +3 业力`,
+          `· 业力：每天自然消退 ${KARMA_DECAY}；每 20 业力突破 -1%（最多 -20%）；业力 ≥100 时打坐有 8% 被正道围剿（丢 5% 灵石、受伤、修为减半；道祖以上不会）；邪修打劫成功也 +3 业力`,
           '· .除魔 @邪修（1 小时一次，正道专用）：赢了抢走对方的悬赏金（业力×(境界+1)，以对方身上灵石为限），对方业力 -20 并受伤；你得 10 功德。输了你受伤，对方业力 +5',
           '· 功德：正道修士护法 +2、击退吸灵 +5、除魔 +10；每 50 功德突破 +1%（最多 +10%）',
           '· .改邪归正 确认：失去当前境界 30% 的修为、业力清零，之后 3 天内不能再入魔',
+          `· 🩸 魔道祖师：邪修证得${REALMS[DAOZU]}就是【魔道祖师】（成就可以当称号戴）。道祖之上渡的是魔劫（万魔噬道劫、百鬼夜行劫……），异象和围观也是魔道版的`,
+          `· 鬼道奇遇：魔道祖师 .历练 有 ${MO_ENC_RATE}% 碰上特殊剧情，其中六成是鬼道奇遇（${ADV_MO.length} 段）——驭鬼、超度、打退正道围剿，能收服阴兵；超度怨魂还会减业力`,
+          `· 阴兵：每个阴兵战力 +1%，最多 ${YIN_MAX} 个；魔道祖师打坐碰上正道围剿时也会顺手收几个。改邪归正或转世，阴兵会散去`,
         ],
       },
       小群玩法: {
@@ -13214,6 +13383,7 @@
   }
   // 常见叫法 → 百科条目
   const WIKI_ALIAS = {
+    魔道祖师: '正邪', 阴兵: '正邪', 鬼道: '正邪', 魔劫: '正邪', 讲道: '境界', 来犯: '境界', 诸天来犯: '境界', 宿敌: '境界', 正魔宿敌: '境界',
     道祖之上: '境界', 天道: '境界', 鸿蒙: '境界', 混沌: '境界', 太初: '境界', 无极: '境界', 超脱: '境界', 合道: '境界',
     资质: '灵根', 洗髓: '灵根', 五行: '斗法', 战力: '境界', 修为: '境界', 瓶颈: '境界',
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
@@ -13348,6 +13518,7 @@
         '.堕入魔道 确认 —— 转修邪功（修炼 +25%）　.改邪归正 确认 —— 回头',
         '邪修：.吸灵 @某人 夺人修为　.血祭 灵石 换修为（都会涨业力）',
         '正道：.除魔 @邪修 抢悬赏金、赚功德　.通缉榜 看谁入了魔',
+        '邪修修到道祖就是【魔道祖师】：魔劫、鬼道奇遇、收服阴兵（.修仙百科 正邪）',
       ],
       小群: [
         '👥 小群玩法',
