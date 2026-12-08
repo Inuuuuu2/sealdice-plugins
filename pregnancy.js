@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.5.0
+// @version      1.6.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,11 +12,12 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
-  const STAT_NAME = { body: '体质', smart: '智力', charm: '魅力', luck: '幸运' };
+  const PM_KEYS = ['grace', 'art', 'fight', 'moral']; // 养成属性
+  const STAT_NAME = { body: '体质', smart: '智力', charm: '魅力', luck: '幸运', grace: '气质', art: '艺术', fight: '武艺', moral: '品德', stress: '压力' };
   const STAT_CAP = 100;
   const ADULT_AGE = 18;
 
@@ -296,12 +297,13 @@
   }
   function applyGains(st, gains) {
     Object.keys(gains).forEach((k) => {
-      st[k] = clamp((st[k] || 0) + gains[k], 1, STAT_CAP);
+      st[k] = k === 'stress' ? clamp((st[k] || 0) + gains[k], 0, 100) : clamp((st[k] || 0) + gains[k], 1, STAT_CAP);
     });
   }
   function gainText(gains) {
-    return STAT_KEYS.filter((k) => gains[k])
-      .map((k) => `${STAT_NAME[k]} +${gains[k]}`)
+    return STAT_KEYS.concat(PM_KEYS, ['stress'])
+      .filter((k) => gains[k])
+      .map((k) => `${STAT_NAME[k]} ${gains[k] > 0 ? '+' : ''}${gains[k]}`)
       .join('　');
   }
   function statLine(st) {
@@ -450,6 +452,14 @@
     if (!Array.isArray(k.parents)) k.parents = [];
     if (!k.sit) k.sit = {}; // 帮忙带的人 { uid: { until, role, name } }
     if (!k.friends) k.friends = {}; // 小伙伴 { kidId: 好友度 }
+    if (k.st.grace === undefined) {
+      // v1.6 养成属性
+      PM_KEYS.forEach((s) => {
+        k.st[s] = ri(10, 25);
+      });
+      k.st.stress = 0;
+      saveKid(k);
+    }
     return k;
   }
   function saveKid(k) {
@@ -680,6 +690,7 @@
     const other = ou ? callOf(k, ou) : '';
     const pool = KID_SAY[st.key].filter((l) => (god || l.indexOf('{god}') < 0) && (other || l.indexOf('{other}') < 0));
     const call = isParent ? callOf(k, viewerUid) : viewerName;
+    if (k.raiseAs && k.raiseAs !== k.sex && st.key !== 'baby' && st.key !== 'adult' && Math.random() < 0.25) return fill(pick(RAISE_SAY[k.raiseAs]), { call: call });
     return fill(pick(pool), { call: call, other: other, god: god, kid: k.name });
   }
   function careerOf(k) {
@@ -687,6 +698,8 @@
     const sum = STAT_KEYS.reduce((a, s) => a + st[s], 0);
     const top = topStat(st);
     if (k.trait === '道胎' && st.smart >= 60) return '御剑飞行的修仙者';
+    const end = endingOf(k);
+    if (end) return STAT_KEYS.concat(PM_KEYS).reduce((a, s) => a + (st[s] || 0), 0) >= 600 ? `全能型人生赢家（主业：${end}）` : end;
     if (st[top] < 45) return '快乐的普通人（这才是最难得的）';
     const base = pick(CAREERS[top]);
     if (sum >= 320) return `全能型人生赢家（主业：${base}）`;
@@ -695,7 +708,10 @@
   // 第一次看到成年的孩子时，补一段成年礼
   function ceremony(k, uid) {
     if (kidAge(k) < ADULT_AGE || k.cere[uid]) return null;
-    if (!k.career) k.career = careerOf(k);
+    if (!k.career) {
+      decideLiveAs(k);
+      k.career = careerOf(k);
+    }
     k.cere[uid] = true;
     saveKid(k);
     const days = Math.round((ADULT_AGE * getCfg().kidYearHours) / 24);
@@ -703,16 +719,20 @@
       `🎓 ${k.name} 成年啦！`,
       `十八年（现实里大约 ${days} 天）一晃而过……`,
       `${k.name} 最终成为了：${k.career}！`,
+      k.liveLine ? `🌈 从小被当成${sexWord(k.raiseAs)}养大的 ${k.name}，${k.liveLine}` : '',
       `临走前，${k.name} 回头说：「${fill(pick(KID_SAY.adult.filter((l) => k.god.length || l.indexOf('{god}') < 0)), { call: callOf(k, uid), god: k.god.length ? k.god[0].name : '' })}」`,
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
   function kidLine(k, i, uid) {
     const age = kidAge(k);
     const st = stageOf(age);
     const ou = otherParent(k, uid);
-    let s = `${i + 1}. ${st.icon} ${k.name}（${k.sex}）${age} 岁·${st.name}｜${k.trait}`;
+    let s = `${i + 1}. ${st.icon} ${k.name}（${k.sex}${raiseTag(k)}）${age} 岁·${st.name}｜${k.trait}`;
     if (ou) s += `｜和 ${loadUser(ou).name || '某人'}`;
     if (k.career) s += `｜${k.career}`;
+    if (k.spouse) s += '｜💍已婚';
     return s;
   }
   function findKid(d, token) {
@@ -748,9 +768,9 @@
         '.怀孕 @某人 ／ .怀孕 随缘 —— 怀上宝宝（@人要对方同意）',
         '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
         '.生 —— 到了预产期就生！',
-        '.宝宝 —— 看孩子',
+        '.宝宝 —— 看孩子｜.宝宝 安排 上课/打工（养成）',
         `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（现实时间）`,
-        '更多玩法（托付/奶妈/串门/陷害/保护/撞肚子/排行榜）：.怀孕帮助 全部',
+        '更多玩法（养法/联姻/家谱/托付/奶妈/串门/陷害/保护/撞肚子/排行榜）：.怀孕帮助 全部',
       ].join('\n');
     }
     return [
@@ -766,10 +786,14 @@
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
       '.宝宝 托付 @某人 ／ .宝宝 奶妈 @某人 —— 请人帮忙带孩子（对方 .宝宝 接受）',
       '.宝宝 串门 @某人 —— 带孩子去别人家玩，交小伙伴',
+      '.宝宝 安排 [名字] [学堂/礼仪课/武术课/打工/休息/冒险…] —— 养成：上课、打工赚钱、减压，决定孩子长大成为什么',
+      '.宝宝 养法 [名字] 男孩/女孩 —— 把孩子当另一个性别来养（成年时孩子自己决定以后怎么活）',
+      '.宝宝 联姻 [我家孩子] @某人 [TA家孩子] —— 成年孩子结婚，之后会有孙辈（对方 .宝宝 联姻 同意）',
+      '.宝宝 家谱 [@某人] —— 看家族树',
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -913,6 +937,14 @@
       Object.keys(k.care).forEach((u) => {
         k.care[u].last = 0;
       });
+      const cp = loadCp(k);
+      if (cp) {
+        cp.next -= ms;
+        cp.kids.forEach((g) => {
+          g.born -= ms;
+        });
+        saveCp(cp);
+      }
       saveKid(k);
     });
     saveUser(T.uid, T.d);
@@ -971,6 +1003,7 @@
     { key: 'guard', title: '🛡️ 守护榜', unit: '次挡下陷害', short: '次', alias: ['守护', '保护', '护妻'] },
     { key: 'bump', title: '💥 撞肚子榜', unit: '胜', short: '胜', alias: ['撞肚子', '撞肚', '互撞', '撞'] },
     { key: 'sit', title: '🧺 带娃榜', unit: '次帮忙照顾', short: '次', alias: ['带娃', '保姆', '奶妈', '帮带'] },
+    { key: 'clan', title: '🌳 家族榜', unit: '位儿孙', short: '人', alias: ['家族', '家谱', '儿孙', '孙辈'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -1004,7 +1037,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -1014,10 +1047,11 @@
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
       if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
       if (d.sitCare) rows.sit.push({ uid: u, name: nameOf(u), v: d.sitCare });
+      if (d.kids.length) rows.clan.push({ uid: u, name: nameOf(u), v: d.kids.reduce((a, id) => a + 1 + (kids[id] ? grandsOf(kids[id]).length : 0), 0) });
     });
     Object.keys(god).forEach((u) => rows.god.push({ uid: u, name: (users[u] && users[u].name) || godName[u] || '某人', v: god[u] }));
     kidList.forEach((k) => {
-      const sum = STAT_KEYS.reduce((a, s) => a + (k.st[s] || 0), 0);
+      const sum = STAT_KEYS.concat(PM_KEYS).reduce((a, s) => a + (k.st[s] || 0), 0);
       const home = k.parents.filter(Boolean).map(nameOf).join('&');
       rows.star.push({ uid: '', kidOf: k.parents, name: `${k.name}（${home}家）`, v: sum });
     });
@@ -1074,11 +1108,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1594,20 +1628,29 @@
         }
       }
     }
-    // 2. 孩子：先结算成长里程碑，再给每个孩子挑最弱的一项照顾
+    // 2. 孩子：先结算成长里程碑，再给每个孩子挑最弱的一项照顾（压力大的先休息）
     const sk = sittingKids(uid, d);
     if (sk.changed) saveUser(uid, d);
     const kids = kidsOf(d);
     const all = kids.concat(sk.kids);
+    if (all.length && d.allowDay !== day) {
+      d.allowDay = day;
+      d.gold = goldOf(d) + 30;
+      saveUser(uid, d);
+      out.push(`💰 今日家用补贴 +30（现有 ${d.gold} 金币）→ .宝宝 安排 给孩子报班/打工`);
+    }
     all.forEach((k) => push(growUp(k)));
     const groups = {};
+    const tired = [];
     all
       .filter((k) => kidAge(k) < ADULT_AGE)
       .forEach((k) => {
+        if ((k.st.stress || 0) >= 60) return tired.push(k);
         const key = KIDCARE_FOR_STAT[lowestOf(k.st, ['body', 'smart', 'charm'])];
         (groups[key] = groups[key] || []).push(k.id);
       });
     Object.keys(groups).forEach((key) => push(careKids(uid, d, key, '', groups[key])));
+    if (tired.length) push(doActs(uid, d, '休息', tired));
     // 3. 成年的孩子
     kids
       .filter((k) => kidAge(k) >= ADULT_AGE)
@@ -1615,10 +1658,12 @@
         const c = ceremony(k, uid);
         if (c) out.push(c);
         push(adultVisit(uid, d, k, day));
+        push(coupleNews(uid, k));
       });
     // 4. 等你回复的事
     if (d.inv && t - d.inv.ts <= cfg.inviteMin * MIN) out.push(`💌 ${loadUser(d.inv.from).name || d.inv.name} 想怀上你的孩子：.怀孕 同意 / 拒绝`);
     if (d.sitInv && t - d.sitInv.ts <= cfg.inviteMin * MIN) out.push(`📩 ${loadUser(d.sitInv.from).name || d.sitInv.name} 请你当${d.sitInv.role}：.宝宝 接受 / 拒绝`);
+    if (d.wedInv && t - d.wedInv.ts <= cfg.inviteMin * MIN) out.push(`💒 ${loadUser(d.wedInv.from).name || d.wedInv.name} 家来提亲：.宝宝 联姻 同意 / 拒绝`);
     if (d.bump && t - d.bump.ts <= BUMP_INVITE_MIN * MIN) out.push(`💥 ${loadUser(d.bump.from).name || d.bump.name} 要和你撞肚子：.撞肚子 接受 / 拒绝`);
     d.waiting.forEach((w) => {
       const cd = loadUser(w.uid);
@@ -1707,8 +1752,504 @@
     return out;
   });
 
+  // ======================= 养成（课表/打工/压力/结局）·养法·联姻·家谱 =======================
+  // 金币：每个玩家一份，日常领补贴，报班花钱，打工赚钱
+  function goldOf(d) {
+    if (typeof d.gold !== 'number') d.gold = 200;
+    return d.gold;
+  }
+  // kind: lesson 上课 / job 打工 / rest 放松 / adv 冒险；min = 最小年龄；gold<0 = 学费；pay = 工钱；need = 属性门槛
+  const ACTS = {
+    学堂: { kind: 'lesson', icon: '🏫', min: 6, gold: -20, gain: { smart: [3, 6] }, stress: [5, 9], desc: '智力', lines: ['{kid} 在学堂里背了一下午的书，回家还在摇头晃脑地念叨。', '{kid} 举手答对了先生的难题，得意了一整天。', '{kid} 上课偷偷打瞌睡，被先生用戒尺敲醒，后半节课听得格外认真。'] },
+    礼仪课: { kind: 'lesson', icon: '🎀', min: 6, gold: -30, gain: { grace: [3, 6], charm: [1, 2] }, stress: [6, 10], desc: '气质', lines: ['{kid} 头顶着书本走了一下午的直线，一本都没掉。', '{kid} 学会了怎么优雅地端茶杯——虽然洒了一半。', '{kid} 练了一下午的屈膝礼和鞠躬，回家对着{call}也行了个礼。'] },
+    美术课: { kind: 'lesson', icon: '🎨', min: 6, gold: -30, gain: { art: [3, 6] }, stress: [5, 9], desc: '艺术', lines: ['{kid} 画了一幅全家福，把{call}画得特别好看。', '{kid} 把颜料蹭得满脸都是，画却被老师贴在了墙上。', '{kid} 学会了素描的明暗，盯着苹果画了两个小时。'] },
+    音乐课: { kind: 'lesson', icon: '🎻', min: 6, gold: -30, gain: { art: [2, 5], charm: [1, 3] }, stress: [5, 9], desc: '艺术+魅力', lines: ['{kid} 终于把那首曲子从头弹到尾，一个音都没错。', '{kid} 在合唱团里被选为领唱，回家唱给{call}听。', '{kid} 拉小提琴拉得像锯木头，不过老师说进步很大。'] },
+    品德课: { kind: 'lesson', icon: '📜', min: 6, gold: -20, gain: { moral: [3, 6] }, stress: [4, 8], desc: '品德', lines: ['{kid} 听了孔融让梨的故事，回家把大的苹果让给了{call}。', '{kid} 在路上捡到钱包，跑了三条街还给了失主。', '{kid} 认真地写了一篇《我的{call}》，看得{call}眼眶一热。'] },
+    武术课: { kind: 'lesson', icon: '🥋', min: 8, gold: -30, gain: { fight: [3, 6], body: [1, 3] }, stress: [7, 12], desc: '武艺+体质', lines: ['{kid} 扎了一下午马步，腿抖得像筛子，但一声没吭。', '{kid} 第一次在对练里赢了师兄，高兴得翻了个跟头。', '{kid} 学会了一套拳法，在院子里打给{call}看，把晾衣杆打断了。'] },
+    舞蹈课: { kind: 'lesson', icon: '💃', min: 8, gold: -30, gain: { charm: [2, 4], grace: [2, 4] }, stress: [6, 10], desc: '魅力+气质', lines: ['{kid} 转了三十个圈都没晕，老师带头鼓起了掌。', '{kid} 学会了华尔兹，拉着{call}在客厅里跳了一曲。', '{kid} 压腿压得龇牙咧嘴，但第二天还是准时去了。'] },
+    餐馆帮工: { kind: 'job', icon: '🍜', min: 10, pay: 30, gain: { body: [1, 2], charm: [1, 2] }, stress: [8, 13], desc: '赚钱', lines: ['{kid} 在餐馆端了一下午的盘子，老板夸TA手脚麻利。', '{kid} 偷学了大厨的炒饭手艺，回家给{call}露了一手。', '{kid} 不小心打碎了一个碗，老板笑着说“碎碎平安”。'] },
+    农场打工: { kind: 'job', icon: '🌾', min: 10, pay: 25, gain: { body: [2, 4] }, stress: [8, 13], desc: '赚钱+体质', lines: ['{kid} 在农场里喂了一下午的鸡，被一只大公鸡追着跑。', '{kid} 帮忙收了一整片玉米地，晒得黑了一圈。', '{kid} 给奶牛挤奶，挤了半天只挤出一小杯。'] },
+    画室助手: { kind: 'job', icon: '🖼️', min: 12, pay: 35, need: { art: 40 }, gain: { art: [1, 3] }, stress: [7, 11], desc: '赚钱+艺术', lines: ['{kid} 帮画家调了一下午的颜料，顺便偷师了几招。', '{kid} 画的一张小画被客人看中，顺手卖掉了。'] },
+    家教: { kind: 'job', icon: '📖', min: 14, pay: 50, need: { smart: 60 }, gain: { smart: [1, 2], moral: [1, 2] }, stress: [8, 12], desc: '赚钱', lines: ['{kid} 给邻居家的小孩补习数学，小孩考了满分，家长送来一篮水果。', '{kid} 讲题讲到一半自己也搞糊涂了，两个人一起翻书翻到天黑。'] },
+    舞台演出: { kind: 'job', icon: '🎭', min: 14, pay: 60, need: { charm: 60 }, gain: { charm: [1, 3], art: [1, 2] }, stress: [9, 14], desc: '赚大钱', lines: ['{kid} 登台演出，谢幕时台下掌声雷动。', '{kid} 演出时忘了一句台词，即兴发挥反而成了全场笑点。'] },
+    保镖: { kind: 'job', icon: '🛡️', min: 15, pay: 60, need: { fight: 60 }, gain: { fight: [1, 3] }, stress: [10, 15], desc: '赚大钱', lines: ['{kid} 给商队当护卫，一路上一个毛贼都不敢靠近。', '{kid} 站了一天岗，帅气的身影被路人偷拍发到了网上。'] },
+    休息: { kind: 'rest', icon: '🛌', min: 0, gold: 0, gain: { body: [0, 1] }, stress: [-35, -25], desc: '减压', lines: ['{kid} 在家睡到自然醒，抱着{call}的胳膊不撒手。', '{kid} 窝在沙发上看了一下午动画片，心满意足。', '{kid} 在院子里晒太阳，晒成了一只软乎乎的猫。'] },
+    度假: { kind: 'rest', icon: '🏖️', min: 3, gold: -60, gain: { luck: [1, 3], charm: [0, 2] }, stress: [-55, -45], desc: '大减压+幸运', lines: ['{kid} 跟着{call}去海边，堆了一座巨大的沙堡。', '{kid} 去山里泡了温泉，回来整个人都亮了。', '{kid} 在游乐园坐了八遍过山车，嗓子都喊哑了。'] },
+    冒险: { kind: 'adv', icon: '🗺️', min: 12, gold: 0, stress: [3, 8], desc: '随机奇遇', lines: [] },
+  };
+  const ACT_ALIAS = { 上学: '学堂', 私塾: '学堂', 礼仪: '礼仪课', 美术: '美术课', 画画: '美术课', 音乐: '音乐课', 唱歌: '音乐课', 品德: '品德课', 武术: '武术课', 练武: '武术课', 舞蹈: '舞蹈课', 跳舞: '舞蹈课', 餐馆: '餐馆帮工', 农场: '农场打工', 画室: '画室助手', 补习: '家教', 演出: '舞台演出', 护卫: '保镖', 睡觉: '休息', 放假: '度假', 旅游: '度假', 探险: '冒险' };
+  const ADVENTURES = [
+    { text: '{kid} 在森林深处发现了一个宝箱，里面是闪闪发光的金币！', gold: [40, 80], gain: { luck: [1, 3] } },
+    { text: '{kid} 遇到了一只拦路的巨狼——', need: 50, win: '{kid} 一记扫堂腿把它打跑了，村民送上了谢礼。', lose: '{kid} 被追着跑了三座山，鞋都跑丢了。', winGold: [30, 60], winGain: { fight: [2, 4] }, loseGain: { body: [1, 2] } },
+    { text: '{kid} 帮一位迷路的老奶奶找到了家，老奶奶塞给TA一颗“幸运糖”。', gain: { moral: [2, 4], luck: [1, 2] } },
+    { text: '{kid} 和一位流浪画家同行了一段路，学到了不少东西。', gain: { art: [2, 4] } },
+    { text: '{kid} 闯进一座古代遗迹，解开了墙上的谜题，在机关里找到几枚古钱。', gold: [10, 30], gain: { smart: [2, 4] } },
+    { text: '{kid} 迷路了一整天，最后被好心的猎人送回了家。', gain: { body: [1, 2] } },
+    { text: '{kid} 遇到一伙山贼——', need: 60, win: '{kid} 以一敌五，山贼们哭着交出了赃物。', lose: '{kid} 机智地装晕逃过一劫，但钱袋被抢走了。', winGold: [50, 100], winGain: { fight: [2, 4], moral: [1, 2] }, loseGold: [-20, -10] },
+    { text: '{kid} 在湖边遇到一位神秘剑客，被指点了几招。', gain: { fight: [2, 4], grace: [1, 2] } },
+  ];
+  const REBEL_LINES = [
+    '{kid} 把书包往地上一摔：“我不去！”然后锁上了房门。',
+    '{kid} 翘课跑去河边发了一下午的呆。',
+    '{kid} 偷偷溜出去和朋友玩到天黑才回来，{call}找了整整三条街。',
+    '{kid} 顶嘴：“{call}你就知道逼我！”说完哭着跑开了。',
+  ];
+  const CARE_STRESS = { 喂: -2, 学: 3, 玩: -5 };
+  // 成年结局：need 是属性门槛，ok 是额外条件；同时满足多个时选超出门槛最多的。t = [男, 女] 称号
+  const ENDINGS = [
+    { t: ['国王', '女王'], need: { grace: 70, charm: 70, moral: 60, smart: 60 }, bonus: 20 },
+    { t: ['大将军'], need: { fight: 75, body: 65 }, bonus: 10 },
+    { t: ['大学者'], need: { smart: 85 } },
+    { t: ['悬壶济世的名医'], need: { smart: 65, moral: 65 } },
+    { t: ['艺术大师'], need: { art: 75 } },
+    { t: ['舞台巨星'], need: { charm: 75, art: 55 } },
+    { t: ['风度翩翩的贵公子', '倾城名媛'], need: { grace: 70, charm: 60 } },
+    { t: ['王国骑士'], need: { fight: 60, moral: 65 } },
+    { t: ['大慈善家'], need: { moral: 80 } },
+    { t: ['传奇冒险家'], need: { fight: 50 }, ok: (k) => (k.adv || 0) >= 5, bonus: 15 },
+    { t: ['白手起家的大富豪'], ok: (k) => (k.earned || 0) >= 600, bonus: 20 },
+    { t: ['米其林大厨'], ok: (k) => ((k.jobs && k.jobs['餐馆帮工']) || 0) >= 6, bonus: 10 },
+    { t: ['大农场主'], need: { body: 50 }, ok: (k) => ((k.jobs && k.jobs['农场打工']) || 0) >= 6, bonus: 10 },
+    { t: ['街头传说'], ok: (k) => (k.rebel || 0) >= 4, bonus: 30 }, // 逼太狠、叛逆多了
+  ];
+  // 按另一个性别养
+  const RAISE_SAY = {
+    男: ['{call}，我今天跟男孩子们一起踢球，进了两个！', '{call}，帮我把头发剪短一点嘛，短发跑起来方便！', '我长大要当男子汉，保护{call}！', '{call}，那件小西装我穿着帅不帅？'],
+    女: ['{call}，帮我扎个辫子嘛～要两个的！', '{call}，我想要那条有蝴蝶结的裙子！', '周末我和小姐妹约好了过家家，我当公主！', '{call}，你看我新学的发卡戴法，好不好看？'],
+  };
+  const LIVE_CHOICES = [
+    { keep: true, text: '决定就这样活下去——这些年过得很自在。' },
+    { keep: true, text: '决定两种样子都要：今天穿裙子，明天穿西装，开心就好。' },
+    { keep: false, text: '决定回到原本的样子，不过那些年学到的本事一样没丢。' },
+  ];
+  const WED_LINES = [
+    '交换戒指时，{a} 紧张得把戒指套在了 {b} 的大拇指上。',
+    '{b} 在婚礼致辞里讲了 {a} 小时候的糗事，全场笑翻。',
+    '婚宴上两家家长抱头痛哭：“孩子长大了！”',
+    '{a} 和 {b} 在漫天花瓣里接受了大家的祝福。',
+    '切蛋糕时 {a} 手一滑，蛋糕糊了 {b} 一脸——婚礼最佳照片诞生了。',
+  ];
+
+  function pmLine(st) {
+    return PM_KEYS.map((s) => `${STAT_NAME[s]} ${st[s]}`).join('｜') + `｜😣压力 ${st.stress || 0}`;
+  }
+  function shownSex(k) {
+    return k.liveAs || k.raiseAs || k.sex;
+  }
+  function raiseTag(k) {
+    if (kidAge(k) >= ADULT_AGE && k.liveAs) return k.liveAs !== k.sex ? `·以${k.liveAs === '男' ? '男性' : '女性'}身份生活` : '';
+    return k.raiseAs && k.raiseAs !== k.sex ? `·按${sexWord(k.raiseAs)}养` : '';
+  }
+  function decideLiveAs(k) {
+    if (!k.raiseAs || k.raiseAs === k.sex || k.liveAs) return;
+    const c = pick(LIVE_CHOICES);
+    k.liveAs = c.keep ? k.raiseAs : k.sex;
+    k.liveLine = c.text;
+  }
+  function endScore(e, k) {
+    let sc = e.bonus || 0;
+    if (e.need) {
+      const keys = Object.keys(e.need);
+      for (let i = 0; i < keys.length; i++) {
+        const v = k.st[keys[i]] || 0;
+        if (v < e.need[keys[i]]) return -1;
+        sc += v - e.need[keys[i]];
+      }
+    }
+    if (e.ok && !e.ok(k)) return -1;
+    return sc;
+  }
+  function endingOf(k) {
+    let best = null;
+    let bs = -1;
+    ENDINGS.forEach((e) => {
+      const sc = endScore(e, k);
+      if (sc > bs) {
+        bs = sc;
+        best = e;
+      }
+    });
+    if (!best) return '';
+    return best.t.length > 1 ? best.t[shownSex(k) === '男' ? 0 : 1] : best.t[0];
+  }
+  // 照顾次数（喂/学/玩/安排共用）还剩没有
+  function slotWait(k, uid, cfg, t, day) {
+    const cr = k.care[uid] || (k.care[uid] = { last: 0, day: '', n: 0 });
+    if (cr.day !== day) {
+      cr.day = day;
+      cr.n = 0;
+    }
+    if (cr.n >= cfg.kidCareDaily) return `今天已经陪够 ${cfg.kidCareDaily} 次`;
+    if (cr.last && t - cr.last < cfg.kidCareCdMin * MIN) return `${fmtDur(cfg.kidCareCdMin * MIN - (t - cr.last))}后`;
+    return '';
+  }
+  // 压力往下减时，不显示减过头的部分
+  function stressDelta(k, n) {
+    return n < 0 ? -Math.min(-n, k.st.stress || 0) : n;
+  }
+  function rollGains(spec, k, tired) {
+    const g = {};
+    const tr = traitInfo(k.trait);
+    Object.keys(spec || {}).forEach((s) => {
+      let v = ri(spec[s][0], spec[s][1]);
+      if (tr.stat === s) v = Math.round(v * 1.5);
+      if (tired) v = Math.ceil(v / 2);
+      if (v) add(g, s, v);
+    });
+    return g;
+  }
+  function adventure(k) {
+    const ev = pick(ADVENTURES);
+    const r = { text: fill(ev.text, { kid: k.name }), gain: {}, gold: 0 };
+    if (ev.need) {
+      const power = (k.st.fight || 0) + Math.round(k.st.body * 0.3) + ri(0, 40);
+      if (power >= ev.need) {
+        r.text += fill(ev.win, { kid: k.name });
+        r.gain = rollGains(ev.winGain, k, false);
+        if (ev.winGold) r.gold = ri(ev.winGold[0], ev.winGold[1]);
+      } else {
+        r.text += fill(ev.lose, { kid: k.name });
+        r.gain = rollGains(ev.loseGain, k, false);
+        if (ev.loseGold) r.gold = ri(ev.loseGold[0], ev.loseGold[1]);
+      }
+    } else {
+      r.gain = rollGains(ev.gain, k, false);
+      if (ev.gold) r.gold = ri(ev.gold[0], ev.gold[1]);
+    }
+    return r;
+  }
+  function actPrice(a) {
+    if (a.kind === 'job') return `+${a.pay}`;
+    return a.gold ? `${a.gold}` : '免费';
+  }
+  function arrangeMenu(uid, d, k, many) {
+    const age = kidAge(k);
+    const out = [`📋 ${k.name} 的课表（${age} 岁｜😣压力 ${k.st.stress || 0}）　💰 你有 ${goldOf(d)} 金币`];
+    const groups = [
+      ['📚 上课', 'lesson'],
+      ['💼 打工', 'job'],
+      ['🌈 放松', 'rest'],
+      ['🗺️ 冒险', 'adv'],
+    ];
+    groups.forEach((gr) => {
+      const items = Object.keys(ACTS)
+        .filter((n) => ACTS[n].kind === gr[1])
+        .map((n) => {
+          const a = ACTS[n];
+          let lock = '';
+          if (age < a.min) lock = `🔒${a.min}岁`;
+          else if (a.need) {
+            const lack = Object.keys(a.need).filter((s) => k.st[s] < a.need[s]);
+            if (lack.length) lock = '🔒' + lack.map((s) => STAT_NAME[s] + a.need[s]).join('');
+          }
+          return `${n}(${actPrice(a)}·${a.desc}${lock ? '·' + lock : ''})`;
+        });
+      out.push(`${gr[0]}：${items.join('、')}`);
+    });
+    out.push('压力 70 以上效果减半、还可能叛逆逃课；压力高了就安排休息或度假。');
+    out.push(`👉 .宝宝 安排 ${k.name} 学堂` + (many ? '（不写名字 = 所有没成年的孩子一起安排）' : ''));
+    return out;
+  }
+  function arrange(uid, d, w) {
+    let actName = '';
+    let token = '';
+    w.slice(1).forEach((x) => {
+      if (!actName && (ACTS[x] || ACT_ALIAS[x])) actName = ACTS[x] ? x : ACT_ALIAS[x];
+      else if (!token) token = x;
+    });
+    const sk = sittingKids(uid, d);
+    if (sk.changed) saveUser(uid, d);
+    let list;
+    if (token) {
+      const k = findAnyKid(uid, d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。课程有：${Object.keys(ACTS).join('、')}`;
+      list = [k];
+    } else list = kidsOf(d).concat(sk.kids);
+    if (!list.length) return '你还没有孩子呢。想要宝宝：.怀孕 @某人 或 .怀孕 随缘';
+    const young = list.filter((k) => kidAge(k) < ADULT_AGE);
+    if (!young.length) return (token ? `${list[0].name} 已经` : '孩子们都已经') + '长大成人啦，不用再排课表了。';
+    if (!actName) return arrangeMenu(uid, d, young[0], young.length > 1 && !token);
+    return doActs(uid, d, actName, young);
+  }
+  function doActs(uid, d, actName, kids) {
+    const cfg = getCfg();
+    const t = now();
+    const day = today();
+    const a = ACTS[actName];
+    goldOf(d);
+    const out = [`${a.icon} ${d.name} 的安排：${actName}`];
+    const waits = [];
+    let did = 0;
+    let sitDid = 0;
+    kids.forEach((k) => {
+      const isParent = k.parents.indexOf(uid) >= 0;
+      const role = isParent ? '' : sitRole(k, uid);
+      if (!isParent && !role) return waits.push(`${k.name}（托付已经结束）`);
+      const age = kidAge(k);
+      if (age < a.min) return waits.push(`${k.name}（${a.min} 岁才能${actName}）`);
+      const lack = a.need ? Object.keys(a.need).filter((s) => k.st[s] < a.need[s]) : [];
+      if (lack.length) return waits.push(`${k.name}（需要${lack.map((s) => STAT_NAME[s] + ' ' + a.need[s]).join('、')}）`);
+      const cost = a.gold < 0 ? -a.gold : 0;
+      if (cost && d.gold < cost) return waits.push(`${k.name}（金币不够，要 ${cost}）`);
+      const wait = slotWait(k, uid, cfg, t, day);
+      if (wait) return waits.push(`${k.name}（${wait}）`);
+      growUp(k).forEach((l) => out.push(l));
+      const cr = k.care[uid];
+      cr.last = t;
+      cr.n++;
+      k.close[uid] = (k.close[uid] || 0) + 1;
+      did++;
+      if (role) sitDid++;
+      const from = role ? `（帮 ${homeName(k)} 家带）` : '';
+      const vars = { kid: k.name, call: careCall(k, uid, d.name) };
+      // 压力太大：可能叛逆
+      if ((k.st.stress || 0) >= 70 && a.kind !== 'rest' && Math.random() < 0.3) {
+        k.rebel = (k.rebel || 0) + 1;
+        const g = { moral: -2, stress: stressDelta(k, -10) };
+        applyGains(k.st, g);
+        out.push(`😤 ${from}` + fill(pick(REBEL_LINES), vars));
+        out.push(`　📉 ${gainText(g)}｜没去成${actName}`);
+        saveKid(k);
+        return;
+      }
+      const tired = (k.st.stress || 0) >= 70 && (a.kind === 'lesson' || a.kind === 'job');
+      let text = '';
+      let money = 0;
+      let gains;
+      if (a.kind === 'adv') {
+        const r = adventure(k);
+        text = r.text;
+        gains = r.gain;
+        money = r.gold;
+        k.adv = (k.adv || 0) + 1;
+      } else {
+        gains = rollGains(a.gain, k, tired);
+        text = fill(pick(a.lines), vars);
+        if (a.kind === 'job') {
+          money = a.pay + ri(0, 10);
+          if (tired) money = Math.ceil(money / 2);
+          k.earned = (k.earned || 0) + money;
+          if (!k.jobs) k.jobs = {};
+          k.jobs[actName] = (k.jobs[actName] || 0) + 1;
+        } else money = a.gold || 0;
+      }
+      const sd = stressDelta(k, ri(a.stress[0], a.stress[1]));
+      if (sd) add(gains, 'stress', sd);
+      applyGains(k.st, gains);
+      if (money < 0) money = -Math.min(-money, d.gold);
+      d.gold += money;
+      out.push(`${stageOf(age).icon} ${from}${text}`);
+      out.push(`　📈 ${gainText(gains) || '没什么变化'}` + (money ? `｜💰 ${money > 0 ? '+' : ''}${money}` : '') + (tired ? '｜太累了，效果减半' : ''));
+      if (k.st.stress >= 70) out.push(`　😣 ${k.name} 压力 ${k.st.stress}，快撑不住了，安排休息或度假吧`);
+      saveKid(k);
+    });
+    if (sitDid) d.sitCare = (d.sitCare || 0) + sitDid;
+    saveUser(uid, d);
+    if (!did) return `没能安排${actName}：` + waits.join('、');
+    if (waits.length) out.push('⏳ 没安排上：' + waits.join('、'));
+    out.push(`💰 剩余金币 ${d.gold}`);
+    return out;
+  }
+
+  // .宝宝 养法 [名字] 男孩/女孩/默认
+  const RAISE_OPTS = { 男孩: '男', 男: '男', 儿子: '男', 女孩: '女', 女: '女', 女儿: '女', 默认: '', 原本: '', 原样: '' };
+  function setRaise(uid, d, w) {
+    let token = '';
+    let val = null;
+    w.slice(1).forEach((x) => {
+      if (val === null && RAISE_OPTS[x] !== undefined) val = RAISE_OPTS[x];
+      else if (!token) token = x;
+    });
+    const young = kidsOf(d).filter((k) => kidAge(k) < ADULT_AGE);
+    let k = null;
+    if (token) {
+      k = findKid(d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。`;
+    } else if (young.length === 1) k = young[0];
+    const usage = '用法：.宝宝 养法 [名字] 男孩/女孩/默认（把孩子当另一个性别来养）';
+    if (!k) return young.length ? '你有好几个孩子，要改谁的养法？' + usage : '你没有还没成年的孩子。';
+    if (val === null) {
+      return `${k.name}（${k.sex}）现在按${sexWord(k.raiseAs || k.sex)}养。想改：.宝宝 养法 ${k.name} 男孩/女孩/默认`;
+    }
+    if (k.parents.indexOf(uid) < 0) return '只有家长才能决定养法。';
+    if (kidAge(k) >= ADULT_AGE) return `${k.name} 已经成年了，以后怎么活TA自己说了算。`;
+    const v = val === k.sex ? '' : val;
+    k.raiseAs = v;
+    saveKid(k);
+    if (!v) return `好的，${k.name} 按原本的样子（${sexWord(k.sex)}）来养。`;
+    return [`👗 好的，以后把 ${k.name}（${k.sex}）当${sexWord(v)}来养！`, `💬 ${k.name}：「${fill(pick(RAISE_SAY[v]), { call: callOf(k, uid) })}」`, '（成年那天，孩子会自己决定以后怎么生活）'];
+  }
+
+  // ---------- 联姻 / 孙辈 ----------
+  function cpKey(a, b) {
+    return 'cp_' + Math.min(a, b) + '_' + Math.max(a, b);
+  }
+  function loadCp(k) {
+    if (!k.spouse) return null;
+    let cp = null;
+    try {
+      cp = JSON.parse(ext.storageGet(cpKey(k.id, k.spouse)) || 'null');
+    } catch (e) {
+      cp = null;
+    }
+    if (!cp) return null;
+    if (!Array.isArray(cp.kids)) cp.kids = [];
+    if (!cp.seen) cp.seen = {};
+    return cp;
+  }
+  function saveCp(cp) {
+    ext.storageSet(cpKey(cp.a, cp.b), JSON.stringify(cp));
+  }
+  const GRAND_MAX = 3;
+  // 婚后过一个孕期生第一个，之后每两个孕期一个，最多 3 个
+  function tickCp(cp) {
+    const cfg = getCfg();
+    const t = now();
+    let ch = false;
+    while (cp.kids.length < GRAND_MAX && t >= cp.next) {
+      cp.kids.push({ name: uniqueNick(cp.kids.map((g) => g.name)), sex: Math.random() < 0.5 ? '男' : '女', born: cp.next });
+      cp.next += 2 * cfg.gestHours * HOUR;
+      ch = true;
+    }
+    if (ch) saveCp(cp);
+    return cp;
+  }
+  function grandsOf(k) {
+    const cp = loadCp(k);
+    return cp ? tickCp(cp).kids : [];
+  }
+  function grandAge(g) {
+    return Math.max(0, Math.floor((now() - g.born) / (getCfg().kidYearHours * HOUR)));
+  }
+  // 新出生的孙辈，每个家长各报一次
+  function coupleNews(uid, k) {
+    const cp = loadCp(k);
+    if (!cp) return [];
+    tickCp(cp);
+    const seen = cp.seen[uid] || 0;
+    if (cp.kids.length <= seen) return [];
+    const sp = loadKid(k.spouse);
+    const fresh = cp.kids.slice(seen);
+    cp.seen[uid] = cp.kids.length;
+    saveCp(cp);
+    return fresh.map((g) => `👶 ${k.name} 和 ${sp ? sp.name : 'TA的另一半'} 的孩子出生了：${g.name}（${sexWord(g.sex)}）——你有孙辈啦！`);
+  }
+  function marry(a, b) {
+    const cfg = getCfg();
+    const t = now();
+    a.spouse = b.id;
+    b.spouse = a.id;
+    a.wedAt = t;
+    b.wedAt = t;
+    saveKid(a);
+    saveKid(b);
+    saveCp({ a: a.id, b: b.id, since: t, kids: [], next: t + cfg.gestHours * HOUR, seen: {} });
+    const out = [`💒 ${homeName(a)} 家的 ${a.name} 和 ${homeName(b)} 家的 ${b.name} 结婚啦！`];
+    if ((a.friends[b.id] || 0) >= 15) out.push(`🎈 两人从小就是「${friendLevel(a.friends[b.id])}」的青梅竹马，这下终于修成正果。`);
+    const guests = [];
+    a.god.concat(b.god).forEach((g) => guests.indexOf(g.name) < 0 && guests.push(g.name));
+    if (guests.length) out.push(`🎀 干亲 ${guests.join('、')} 包了大红包坐在主桌。`);
+    out.push(fill(pick(WED_LINES), { a: a.name, b: b.name }));
+    out.push(`👶 大约 ${fmtDur(cfg.gestHours * HOUR)}后会有第一个孙辈｜.宝宝 家谱 看看`);
+    return out;
+  }
+  function freeAdult(k) {
+    return kidAge(k) >= ADULT_AGE && !k.spouse;
+  }
+  function whyNot(a, b) {
+    if (b.spouse) return `${b.name} 已经结婚了。`;
+    if (kidAge(b) < ADULT_AGE) return `${b.name} 还没成年呢。`;
+    return `${a.name} 和 ${b.name} 是一家人，不能联姻。`;
+  }
+  function wed(uid, d, tgt, w) {
+    const cfg = getCfg();
+    const t = now();
+    if (w[1] === '同意' || w[1] === '接受') return acceptWed(uid, d);
+    if (w[1] === '拒绝') {
+      if (!d.wedInv) return '没有人向你家提亲。';
+      const fn = loadUser(d.wedInv.from).name || d.wedInv.name || '对方';
+      d.wedInv = null;
+      saveUser(uid, d);
+      return `你婉拒了 ${fn} 家的提亲。`;
+    }
+    const usage = '用法：.宝宝 联姻 [我家孩子] @对方 [对方孩子]（两个孩子都要成年、单身、不是一家人）';
+    if (!tgt || tgt.userId === uid) {
+      if (d.wedInv && t - d.wedInv.ts <= cfg.inviteMin * MIN) return `💌 ${loadUser(d.wedInv.from).name || d.wedInv.name} 家来提亲了：.宝宝 联姻 同意 / .宝宝 联姻 拒绝`;
+      return usage;
+    }
+    const T = targetData(tgt);
+    const mineAll = kidsOf(d).filter(freeAdult);
+    let toks = w.slice(1);
+    let a = null;
+    if (toks.length && findKid(d, toks[0])) {
+      a = findKid(d, toks[0]);
+      toks = toks.slice(1);
+      if (a.spouse) return `${a.name} 已经结婚了。`;
+      if (kidAge(a) < ADULT_AGE) return `${a.name} 还没成年呢，18 岁以后才能联姻。`;
+    } else if (mineAll.length === 1) a = mineAll[0];
+    else if (!mineAll.length) return '你家没有成年又单身的孩子。孩子 18 岁以后才能联姻。';
+    else return `你家有好几个能联姻的孩子：${mineAll.map((k) => k.name).join('、')}。用法：.宝宝 联姻 名字 @${T.name}`;
+    const ok = (x) => freeAdult(x) && x.id !== a.id && !x.parents.some((p) => p && a.parents.indexOf(p) >= 0);
+    let b = null;
+    if (toks.length) {
+      b = findKid(T.d, toks[0]);
+      if (!b) return `${T.name} 家没有叫「${toks[0]}」的孩子。`;
+      if (!ok(b)) return whyNot(a, b);
+    } else {
+      const cands = kidsOf(T.d).filter(ok);
+      if (!cands.length) return `${T.name} 家没有能和 ${a.name} 联姻的孩子（要成年、单身、不是一家人）。`;
+      if (cands.length > 1) return `${T.name} 家有好几个：${cands.map((k) => k.name).join('、')}。用法：.宝宝 联姻 ${a.name} @${T.name} 名字`;
+      b = cands[0];
+    }
+    T.d.wedInv = { from: uid, name: d.name, mine: a.id, theirs: b.id, ts: t };
+    saveUser(T.uid, T.d);
+    return [`💌 ${d.name} 替 ${a.name} 向 ${T.name} 家提亲，想和 ${b.name} 结为连理！`, `${T.name}：.宝宝 联姻 同意 ／ .宝宝 联姻 拒绝（${cfg.inviteMin} 分钟内有效）`];
+  }
+  function acceptWed(uid, d) {
+    const cfg = getCfg();
+    const inv = d.wedInv;
+    if (!inv) return '没有人向你家提亲。';
+    d.wedInv = null;
+    saveUser(uid, d);
+    if (now() - inv.ts > cfg.inviteMin * MIN) return '提亲已经过期了，让对方再提一次吧。';
+    const a = loadKid(inv.mine);
+    const b = loadKid(inv.theirs);
+    if (!a || !b || a.spouse || b.spouse) return '有一方已经结婚了，这门亲事作罢。';
+    if (b.parents.indexOf(uid) < 0) return '这门亲事作罢了。';
+    return marry(a, b);
+  }
+  function familyTree(uid, d, tgt) {
+    let U = { uid: uid, d: d, name: d.name };
+    if (tgt && tgt.userId !== uid) {
+      const T = targetData(tgt);
+      U = { uid: T.uid, d: T.d, name: T.name };
+    }
+    const kids = kidsOf(U.d);
+    if (!kids.length) return `${U.name} 还没有孩子，家谱还是空的。`;
+    const out = [`🌳 ${U.name} 的家谱`];
+    let gk = 0;
+    kids.forEach((k, i) => {
+      const last = i === kids.length - 1;
+      const age = kidAge(k);
+      const ou = otherParent(k, U.uid);
+      out.push(`${last ? '└' : '├'} ${stageOf(age).icon} ${k.name}（${k.sex}${raiseTag(k)}）${age} 岁` + (ou ? `｜和 ${loadUser(ou).name || '某人'}` : '') + (k.career ? `｜${k.career.replace(/（.*）/, '')}` : ''));
+      if (!k.spouse) return;
+      const pre = last ? '　　' : '│　';
+      const sp = loadKid(k.spouse);
+      out.push(`${pre}💍 ${sp ? `${sp.name}（${homeName(sp)}家）` : '？'}`);
+      const g = grandsOf(k);
+      gk += g.length;
+      if (g.length) out.push(`${pre}👶 ` + g.map((x) => `${x.name}（${x.sex}·${grandAge(x)}岁）`).join('、'));
+    });
+    out.push(`共 ${kids.length} 个孩子` + (gk ? `、${gk} 个孙辈` : ''));
+    return out;
+  }
+
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交'].concat(Object.keys(KID_CARE_ALIAS));
+  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
+    .concat(Object.keys(KID_CARE_ALIAS))
+    .concat(Object.keys(ACTS))
+    .concat(Object.keys(ACT_ALIAS));
 
   function sitSection(uid, d) {
     const cfg = getCfg();
@@ -1735,16 +2276,18 @@
       if (d.preg) out.push(`（肚子里那个还有 ${fmtDur(d.preg.due - now())} 就能见面啦）`);
       return out;
     }
-    const out = [`🍼 ${own ? d.name : d.name || 'TA'} 的孩子（${kids.length}）`];
+    const out = [`🍼 ${own ? d.name : d.name || 'TA'} 的孩子（${kids.length}）` + (own ? `　💰 ${goldOf(d)} 金币` : '')];
     kids.forEach((k, i) => out.push(kidLine(k, i, uid)));
     if (own) {
       kids.forEach((k) => {
         growUp(k).forEach((l) => out.push(l));
         const c = ceremony(k, uid);
         if (c) out.push('', c);
+        if (kidAge(k) >= ADULT_AGE) coupleNews(uid, k).forEach((l) => out.push(l));
       });
       sitLines.forEach((l) => out.push(l));
-      out.push('👉 .宝宝 名字 看详情｜.宝宝 喂/学/玩 一起照顾｜.宝宝 串门 @某人｜.宝宝 托付 @某人');
+      if (d.wedInv && now() - d.wedInv.ts <= getCfg().inviteMin * MIN) out.push(`💒 ${loadUser(d.wedInv.from).name || d.wedInv.name} 家来提亲：.宝宝 联姻 同意 / 拒绝`);
+      out.push('👉 .宝宝 名字 看详情｜.宝宝 喂/学/玩｜.宝宝 安排（上课/打工）｜.宝宝 串门 @某人｜.宝宝 家谱');
     } else {
       const young = kids.filter((k) => kidAge(k) < ADULT_AGE);
       const k = pick(young.length ? young : kids);
@@ -1762,10 +2305,12 @@
     const out = [];
     const grown = growUp(k);
     const c = isParent ? ceremony(k, uid) : null;
-    out.push(`${st.icon} ${k.name}（${sexWord(k.sex)}）· ${st.name} ${age} 岁`);
+    out.push(`${st.icon} ${k.name}（${sexWord(k.sex)}${raiseTag(k)}）· ${st.name} ${age} 岁`);
     out.push(`家长：${parentNames(k)}`);
     out.push(`天赋：【${k.trait}】${tr.desc}${tr.stat ? `（照顾时${STAT_NAME[tr.stat]}加成 ×1.5）` : ''}`);
     out.push(statLine(k.st));
+    out.push(pmLine(k.st));
+    if (k.earned || k.adv || k.rebel) out.push(`💼 打工赚了 ${k.earned || 0} 金币｜冒险 ${k.adv || 0} 次｜叛逆 ${k.rebel || 0} 次`);
     if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
     const sitters = Object.keys(k.sit).filter((u) => k.sit[u].until > now());
     if (sitters.length) out.push('🧺 帮忙带：' + sitters.map((u) => `${k.sit[u].name}（${k.sit[u].role}）`).join('、'));
@@ -1780,6 +2325,13 @@
     if (fr.length) out.push('🎈 小伙伴：' + fr.join('、'));
     if (k.msLog && k.msLog.length) out.push('📖 成长记录：' + k.msLog.join('｜'));
     if (k.career) out.push(`🎓 现在是：${k.career}`);
+    if (k.spouse) {
+      const sp = loadKid(k.spouse);
+      out.push(`💍 配偶：${sp ? `${sp.name}（${homeName(sp)}家）` : '？'}`);
+      if (isParent) coupleNews(uid, k).forEach((l) => grown.push(l));
+      const g = grandsOf(k);
+      out.push(g.length ? '👶 孙辈：' + g.map((x) => `${x.name}（${x.sex}·${grandAge(x)}岁）`).join('、') : '👶 孙辈：还在路上');
+    } else if (isParent && age >= ADULT_AGE) out.push(`💒 还单身｜.宝宝 联姻 ${k.name} @某人`);
     const born = new Date(k.born + 8 * HOUR).toISOString().slice(0, 10);
     out.push(`出生：${born}，${k.kg} 公斤` + (k.twin > 1 ? `（${k.twin} 胞胎之一）` : '') + (k.egg ? '（蛋里孵出来的）' : ''));
     if (isParent || k.close[uid]) out.push(`和你的亲密：${k.close[uid] || 0}`);
@@ -1790,7 +2342,7 @@
     out.push(`💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
     grown.forEach((l) => out.push(l));
     if (c) out.push('', c);
-    if ((isParent || sitRole(k, uid)) && age < ADULT_AGE) out.push(`👉 .宝宝 喂/学/玩 ${k.name}` + (isParent ? '｜.宝宝 串门 @某人' : ''));
+    if ((isParent || sitRole(k, uid)) && age < ADULT_AGE) out.push(`👉 .宝宝 喂/学/玩 ${k.name}｜.宝宝 安排 ${k.name}` + (isParent ? '｜.宝宝 养法 ' + k.name : ''));
     return out;
   }
 
@@ -2045,6 +2597,8 @@
       const gains = {};
       add(gains, c.stat, g);
       if (Math.random() < 0.3) add(gains, 'luck', 1);
+      const sd = stressDelta(k, CARE_STRESS[key] || 0);
+      if (sd) add(gains, 'stress', sd);
       applyGains(k.st, gains);
       const cl = ri(1, 3);
       k.close[uid] = (k.close[uid] || 0) + cl;
@@ -2106,7 +2660,7 @@
 
   defCmd(
     ['宝宝', '孩子', '崽崽'],
-    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 托付/奶妈 @某人 [名字]、.宝宝 接受/拒绝、.宝宝 收回 [@某人]｜.宝宝 串门 @某人｜.宝宝 @某人 看别人家的孩子',
+    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 托付/奶妈 @某人 [名字]、.宝宝 接受/拒绝、.宝宝 收回 [@某人]｜.宝宝 串门 @某人｜.宝宝 安排 [名字] [课程]｜.宝宝 养法 [名字] 男孩/女孩｜.宝宝 联姻 [我家孩子] @某人｜.宝宝 家谱｜.宝宝 @某人 看别人家的孩子',
     (ctx, msg, cmdArgs) => {
       const { uid, d } = getMe(ctx, msg);
       const w = words(cmdArgs);
@@ -2123,6 +2677,11 @@
       if (sub === '拒绝') return rejectSit(uid, d);
       if (sub === '收回' || sub === '接回') return revokeSit(uid, d, tgt);
       if (sub === '串门' || sub === '社交') return visit(uid, d, tgt, w);
+      if (sub === '安排' || sub === '课表' || sub === '养成') return arrange(uid, d, w);
+      if (ACTS[sub]) return arrange(uid, d, ['安排'].concat(w));
+      if (sub === '养法') return setRaise(uid, d, w);
+      if (sub === '联姻' || sub === '结婚') return wed(uid, d, tgt, w);
+      if (sub === '家谱' || sub === '族谱') return familyTree(uid, d, tgt);
       if (tgt && tgt.userId !== uid) {
         const T = targetData(tgt);
         return kidList(T.uid, T.d, uid, d.name);
