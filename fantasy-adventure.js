@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         西幻冒险
 // @author       Inuuuuu2
-// @version      3.0.0
-// @description  剑与魔法的西幻冒险（DnD 规则 + 天赋觉醒 / 公会等级）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.公会 买药升级、公会等级 F→S，.比武 切磋。发送 .冒险帮助 查看玩法。
+// @version      3.1.0
+// @description  剑与魔法的西幻冒险（DnD 规则 + 天赋觉醒 / 公会等级）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、公会等级 F→S，.比武 切磋。发送 .冒险帮助 查看玩法。
 // @timestamp    2026-12-09
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'fantasy_adventure';
-  const VERSION = '3.0.0';
+  const VERSION = '3.1.0';
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const MAX_LV = 10;
@@ -93,7 +93,9 @@
   ];
   // 称号：满足条件自动解锁，.冒险 称号 名字 切换
   const TITLES = [
-    { n: '王国英雄', h: '打倒黑暗魔君', f: (d) => d.cleared['永夜黑塔'] },
+    { n: '弑君者', h: '对魔君真身打出最后一击', f: (d) => (d.wbl || 0) >= 1 },
+    { n: '光之勇者', h: '和群友一起讨伐魔君真身', f: (d) => (d.wbk || 0) >= 1 },
+    { n: '王国英雄', h: '打倒魔君的投影（永夜黑塔）', f: (d) => d.cleared['永夜黑塔'] },
     { n: '屠龙者', h: '打倒灰烬之王', f: (d) => d.cleared['灰烬峰龙巢'] },
     { n: '魔将杀手', h: '打倒两名魔将', f: (d) => ['鸦冢古墓', '银月森林', '深炉矿坑', '灰烬峰龙巢'].filter((k) => d.cleared[k]).length >= 2 },
     { n: '死灵终结者', h: '打倒莫格斯', f: (d) => d.cleared['鸦冢古墓'] },
@@ -463,6 +465,8 @@
       gold: 2000,
       summon: { at: 0.5, mobs: [['恶魔骑士', 1]], t: '魔君抬起一根手指：“死亡骑士，处理掉他们。”一名死亡骑士从阴影里走了出来！' },
     },
+    // 全群讨伐用的魔君真身（血量另算，攻击按出击者等级缩放）
+    魔君真身: { name: '黑暗魔君·真身', boss: true, hp: 1, ac: 12, atk: 4, dmg: '2d6+2', sv: 2, res: ['fire'], tags: ['fiend'], breath: { name: '永夜之焰', dice: '3d6', dt: 'necrotic', save: 'dex', dc: 12, rech: 5 }, xp: 0, gold: 0 },
   };
 
   // ======================= 地城 =======================
@@ -569,7 +573,7 @@
       groups: [[['小恶魔', 2]], [['深渊犬', 1]], [['恶魔骑士', 1]], [['梦魇', 1], ['小恶魔', 1]]],
       boss: '巴尔泽卡',
       bossIntro: '塔顶的王座之间，一个头戴荆棘王冠的身影坐在骸骨王座上，慢慢鼓掌：“竟然真的走到这里了，凡人。来吧——让我看看光之女神选中的人有几分本事。”',
-      clear: '魔君的身影碎成了无数黑色的羽毛。“咳……你们打倒的……只是我的一道投影……真正的我，在更高的地方……”头顶传来石块移动的声音——黑塔又长高了一层。',
+      clear: '魔君的身影碎成了无数黑色的羽毛。“咳……你们打倒的……只是我的一道投影……真正的我，在更高的地方……”头顶传来石块移动的声音——黑塔又长高了一层。（魔君的真身要全群一起讨伐：.讨伐）',
       choices: ['abyss_deal', 'abyss_mirror', 'altar', 'adventurer'],
       traps: [
         { n: '噬魂符文', t: '地上刻满了发光的符文', save: 'wis', dc: 17, dmg: '6d6', dt: 'necrotic' },
@@ -1213,6 +1217,8 @@
     seal.ext.registerIntConfig(ext, 'lobbyMin', 10, '组队招募保留几分钟', '地城');
     seal.ext.registerIntConfig(ext, 'restPerLv', 5, '酒馆休息每级收几金币（每天第一次免费）', '酒馆');
     seal.ext.registerIntConfig(ext, 'duelStakePerLv', 50, '比武赌注上限 = 等级 × 这个数', '比武');
+    seal.ext.registerIntConfig(ext, 'raidCdMin', 180, '讨伐魔君：每人两次行动至少间隔几分钟', '讨伐魔君');
+    seal.ext.registerIntConfig(ext, 'raidReviveH', 72, '讨伐魔君：魔君被打倒后几小时复活（会变强）', '讨伐魔君');
   }
   function cfgInt(k, fb) {
     try {
@@ -1231,6 +1237,8 @@
       lobbyMin: Math.max(1, cfgInt('lobbyMin', 10)),
       restPerLv: Math.max(0, cfgInt('restPerLv', 5)),
       duelStakePerLv: Math.max(0, cfgInt('duelStakePerLv', 50)),
+      raidCdMin: Math.max(1, cfgInt('raidCdMin', 180)),
+      raidReviveH: Math.max(1, cfgInt('raidReviveH', 72)),
     };
   }
 
@@ -2679,7 +2687,19 @@
     });
     const names = run.members.map((u) => cname(U(u))).join('、');
     out.push(`${dg.icon} 【${dg.key}${run.depth ? ' · 第 ' + run.depth + ' 层' : ''}】出发！队伍：${names}`);
-    out.push(dg.intro.replace(/可以选深度.*$/, ''));
+    out.push(dg.intro.replace(/可以选(深度|层数).*$/, ''));
+    const cheer = [];
+    for (let i = 0; i < run.members.length; i++)
+      for (let j = i + 1; j < run.members.length; j++) {
+        const a = U(run.members[i]);
+        const b = U(run.members[j]);
+        if (bondLv(bondOf(a, run.members[j])) >= 2) {
+          a.insp = 1;
+          b.insp = 1;
+          cheer.push(`${cname(a)}和${cname(b)}`);
+        }
+      }
+    if (cheer.length) out.push(`🤝 战友羁绊：${cheer.join('、')} 出发前互相击掌，获得💡灵感`);
     goRoom(run, 0, out);
     if (!run.done) saveRun(run);
     return run;
@@ -2922,6 +2942,7 @@
     const head = { clear: '🎉 地城通关！结算：', retreat: '🏃 队伍撤出了地城。结算：', wipe: '☠️ 全军覆没……路过的冒险者把你们拖回了小镇（经验金币减半，装备丢一半）：', idle: '💤 队伍太久没动静，自动撤出了地城。结算：' }[reason];
     out.push(head);
     run.members.forEach((uid) => settleMember(run, uid, reason, dg, out));
+    if (run.members.length > 1) bondPairs(run.members, { clear: 5, wipe: 3 }[reason] || 2, out);
     run.cb = null;
     deleteRun(run);
   }
@@ -3294,7 +3315,7 @@
     const nlb = { leader: S.uid, key: dg.key, depth: depth, members: lb ? lb.members : [S.uid], at: now() };
     saveJSON('lobby_' + gk, nlb);
     out.push(`📣 ${cname(d)} 发起了【${dg.key}】的组队！`);
-    out.push(dg.intro.replace(/可以选深度.*$/, depth ? `这次去第 ${depth} 层。` : ''));
+    out.push(dg.intro.replace(/可以选(深度|层数).*$/, depth ? `这次去第 ${depth} 层。` : ''));
     return out.concat(lobbyText(nlb));
   }
   // .攻击 / .技能
@@ -3543,6 +3564,8 @@
     const lines = [`📜 冒险者档案【${cname(d)}】`];
     lines.push(`Lv${d.lv}　EXP ${d.lv >= MAX_LV ? 'MAX' : d.xp + '/' + xpNeed(d.lv)}　🏅公会 ${rankName(d)}　💰 ${d.gold} 金币${d.insp ? '　💡灵感' : ''}`);
     lines.push(`称号「${titleOf(d)}」　${d.race}·${d.cls}（出身：${d.bg} · ${alignName(d.al)}）`);
+    const bb = bestBond(d);
+    if (bb && U(bb).cls) lines.push(`🤝 最佳搭档：${cname(U(bb))}（${BOND_LV[bondLv(d.bond[bb])].n}）`);
     lines.push(`❤️ ${d.hp}/${s.maxHp}　🛡️ AC ${s.ac}　先攻 ${sgn(s.init)}　熟练 +${s.prof}`);
     lines.push(statLine(d));
     lines.push(`⚔️ ${C.cantrip ? ({ 法师: '火焰箭', 牧师: '圣火术', 吟游诗人: '刻薄嘲弄' })[d.cls] : C.wpn} ${sgn(s.atk)} 命中，${s.die}${sgn(s.dmgBonus)}${s.attacks > 1 ? ` ×${s.attacks}` : ''}${s.sneak ? ` + 偷袭 ${s.sneak}d6` : ''}　✨ ${skillName(d)} ×${s.uses}`);
@@ -3570,6 +3593,8 @@
     if (next) tips.push(`.地城 ${next.key} —— 叫上群友去打首通奖励！`);
     else tips.push('.地城 —— 和群友组队刷装备');
     if (d.gold >= 300 && (!d.gear.w || d.gear.w.b < 1)) tips.push('钱够了：.公会 升级 武器');
+    const wb = wbLoad();
+    if (wb && !wb.dead && !d.runId && wbLeft(d) <= 0) tips.unshift(`.讨伐 —— 魔君真身正在肆虐（${wb.hp}/${wb.mhp}），快去支援群友！`);
     return tips.slice(0, 3);
   }
   function hubText(S) {
@@ -3673,6 +3698,7 @@
     if (sub === '公会' || sub === '等级' || sub === '公会等级') return rankText(d);
     if (sub === '天赋' || sub === '外挂' || sub === '固有技能') return [`✨ ${cname(d)} 的天赋 ${usLabel(d)}`, UNIQUE[d.us].d, `老祭司：${UNIQUE[d.us].g}`, '（传说黑木林深处有一座起雾的湖，湖中仙女能替人换一份天赋）'];
     if (sub === '世界' || sub === '地图' || sub === '设定') return worldText();
+    if (sub === '羁绊' || sub === '好友' || sub === '搭档') return bondText(S);
     if (sub === '委托') return [`📋 公会委托：${dqText(d)}`, '每完成一项都有金币和经验，全部完成再送一瓶药水和💡灵感。'];
     return hubText(S);
   }
@@ -3693,7 +3719,8 @@
       '🌲 银月森林（Lv5）：精灵王国最后的家园，笼罩在魔将·翠毒龙薇瑞迪丝的毒雾里。',
       '🌋 深炉矿坑（Lv7）：矮人的故乡，魔将·炎狱巨人伊格罗在这里为魔君锻造兵器。',
       '🐉 灰烬峰龙巢（Lv9）：四魔将之首，远古红龙「灰烬之王」伊格尼斯的巢穴。',
-      '🌀 永夜黑塔（Lv10）：北方荒原上的黑塔，黑暗魔君就在塔顶。没有人见过塔的尽头。',
+      '🌀 永夜黑塔（Lv10）：北方荒原上的黑塔，黑暗魔君的投影坐在塔顶。没有人见过塔的尽头。',
+      '👑 魔君真身：被四魔将的封印守护。本群有人打倒全部四魔将后，全群一起 .讨伐。',
     ];
   }
   function sellBag(d, w) {
@@ -3756,6 +3783,8 @@
       });
       lines.push('💍 优秀饰品（随机一种）　250 金币');
       lines.push(`🛏️ 休息：HP 回满，${restCost ? restCost + ' 金币' : '今天第一次免费'}`);
+      lines.push(`🎁 送礼：.公会 送 @人 金币数 / 药水 [数量] / 饰品名（加深羁绊）`);
+      lines.push(`🍺 请客：.公会 请客（${20 + 10 * rosterUids().length} 金币左右，全群回血 30% + 💡灵感，每天一次）`);
       lines.push(`你有 ${d.gold} 金币。指令：.公会 买 治疗药水 [数量] ｜ .公会 升级 武器/护甲 ｜ .公会 买 饰品 ｜ .公会 休息 ｜ .公会 卖 饰品名`);
       return lines;
     }
@@ -3799,6 +3828,8 @@
       d.gear[slot] = { s: slot, r: u.b, b: u.b, name: `+${u.b} ${base}` };
       return `🔨 铁匠叮叮当当敲了一下午：你的${slot === 'w' ? '武器' : '护甲'}变成了 ${itemLabel(d.gear[slot])}！（-${u.price} 金币）`;
     }
+    if (sub === '送' || sub === '赠送' || sub === '送礼') return giftCmd(S);
+    if (sub === '请客' || sub === '请喝酒' || sub === '请酒') return treatCmd(S);
     if (sub === '卖' || sub === '出售') return sellBag(d, S.w[1]);
     return '酒馆老板没听懂。发送 .公会 看看有什么。';
   }
@@ -3860,6 +3891,7 @@
       out.push('（比武不消耗 HP 和技能次数）');
       dqEvent(W, 'duel', 1);
       dqEvent(L, 'duel', 1);
+      addBond(inv.from, S.uid, 2, out);
       return out;
     }
     if (sub === '拒绝' || sub === '算了') {
@@ -3894,6 +3926,7 @@
     通关: { f: (d) => d.cnt.clears, v: (d) => `${d.cnt.clears} 次` },
     阵亡: { f: (d) => d.cnt.deaths, v: (d) => `${d.cnt.deaths} 次` },
     比武: { f: (d) => d.cnt.duelW, v: (d) => `${d.cnt.duelW} 胜` },
+    讨伐: { f: (d) => d.wbDmg || 0, v: (d) => `${d.wbDmg || 0} 伤害` },
     黑塔: { f: (d) => d.abyss || 0, v: (d) => `第 ${d.abyss || 0} 层` },
     公会: { f: (d) => rankOf(d) * 1e6 + d.lv * 1e3 + d.cnt.clears + 1, v: (d) => rankName(d) },
   };
@@ -3934,6 +3967,8 @@
       '.行动 编号 —— 遇到选项时做选择',
       '.公会 —— 公会等级、买药水、升级装备、休息回血',
       '.比武 @人 —— 和群友切磋（不掉血）',
+      '.讨伐 —— 打倒四魔将后，全群合力讨伐魔君真身',
+      '.冒险 羁绊 —— 和群友的羁绊；.公会 送 @人 礼物 / .公会 请客',
       '发送 .冒险帮助 全部 看全部玩法',
     ];
     if (!all) return core;
@@ -3957,7 +3992,10 @@
       '【公会】.公会 / .公会 买 治疗药水 3 / .公会 升级 武器 / .公会 买 饰品 / .公会 休息（每天第一次免费）',
       '【委托】公会每天发 3 个委托，做到就自动领奖，全部完成额外送药水和灵感',
       '【比武】.比武 @人 [赌注] → 对方 .比武 接受/拒绝；自动模拟，不掉血',
-      '【排行】.冒险榜 [等级/公会/金币/击杀/大成功/大失败/通关/阵亡/比武/黑塔]',
+      '【讨伐魔君】本群有人打倒全部四魔将（谁打的都算）后开启。全群共用一条魔君血量：.讨伐 出击（自动打 4 回合），.讨伐 鼓舞 给全群回血 25% 并让接下来几次出击伤害 +30%，.讨伐 状态 看贡献榜；每次行动后休整 3 小时。打倒后按贡献分金币经验，MVP 拿传说装备，最后一击拿史诗装备；魔君 3 天后复活变强',
+      '【羁绊】一起通关地城、比武、送礼、请客、鼓舞都会加深羁绊：伙伴 → 战友（一起下地城出发时都获得💡灵感）→ 挚友 / 生死之交（讨伐魔君时并肩作战伤害 +10% / +20%）。.冒险 羁绊 查看',
+      '【社交】.公会 送 @人 金币数 / 药水 [数量] / 饰品名 ｜ .公会 请客（全群回血 30% + 💡灵感，每天一次）',
+      '【排行】.冒险榜 [等级/公会/金币/击杀/大成功/大失败/通关/阵亡/比武/讨伐/黑塔]',
     ];
   }
 
@@ -4092,7 +4130,393 @@
     return cmd;
   }
 
-  defCmd(['冒险', '西幻', '冒险者', '异世界'], '西幻冒险主面板：.冒险 [卡/背包/装备/卖/改名/称号/公会/天赋/世界/委托/排行/删卡/帮助]', cmdHub);
+  // ======================= 羁绊 =======================
+  const BOND_LV = [
+    { n: '点头之交', v: 0 },
+    { n: '伙伴', v: 10 },
+    { n: '战友', v: 30 },
+    { n: '挚友', v: 60 },
+    { n: '生死之交', v: 100 },
+  ];
+  const BOND_TIP = ['', '', '以后一起下地城，出发前两人都会获得💡灵感', '讨伐魔君时，对方 3 小时内出过手，你的伤害 +10%', '讨伐魔君时并肩作战的加成提高到 +20%'];
+  function bondOf(d, uid) {
+    return (d.bond && d.bond[uid]) || 0;
+  }
+  function bondLv(v) {
+    let i = 0;
+    BOND_LV.forEach((b, j) => {
+      if (v >= b.v) i = j;
+    });
+    return i;
+  }
+  function addBond(ua, ub, n, out) {
+    if (!ua || !ub || ua === ub) return;
+    const a = U(ua);
+    const b = U(ub);
+    if (!a.cls || !b.cls) return;
+    if (!a.bond) a.bond = {};
+    if (!b.bond) b.bond = {};
+    const old = Math.max(bondOf(a, ub), bondOf(b, ua));
+    const v = old + n;
+    a.bond[ub] = v;
+    b.bond[ua] = v;
+    const lv = bondLv(v);
+    if (lv > bondLv(old)) {
+      const t = `🤝 ${cname(a)} 和 ${cname(b)} 的羁绊加深了：「${BOND_LV[lv].n}」${BOND_TIP[lv] ? '——' + BOND_TIP[lv] : ''}`;
+      if (out) out.push(t);
+      else note(t);
+    }
+  }
+  function bondPairs(uids, n, out) {
+    for (let i = 0; i < uids.length; i++) for (let j = i + 1; j < uids.length; j++) addBond(uids[i], uids[j], n, out);
+  }
+  function bestBond(d) {
+    let best = '';
+    Object.keys(d.bond || {}).forEach((u) => {
+      if (d.bond[u] > 0 && (!best || d.bond[u] > d.bond[best])) best = u;
+    });
+    return best;
+  }
+  function bondText(S) {
+    const d = S.d;
+    const keys = Object.keys(d.bond || {})
+      .filter((u) => d.bond[u] > 0 && U(u).cls)
+      .sort((x, y) => d.bond[y] - d.bond[x]);
+    const how = '怎么加深：一起通关地城 +5、一起全灭 +3、一起撤退 +2、比武 +2、.公会 送 礼物 +3（每人每天一次）、.公会 请客 +1、讨伐魔君时的鼓舞被用上 +1、一起打倒魔君 +5';
+    if (!keys.length) return ['🤝 你还没有和谁结下羁绊。', how];
+    const lines = [`🤝 ${cname(d)} 的羁绊`];
+    keys.slice(0, 10).forEach((u) => {
+      const v = d.bond[u];
+      const i = bondLv(v);
+      const nx = BOND_LV[i + 1];
+      lines.push(`· ${cname(U(u))}：「${BOND_LV[i].n}」${v}${nx ? `（${nx.v} 升「${nx.n}」）` : ''}`);
+    });
+    lines.push('效果：战友——一起下地城出发时都获得💡灵感；挚友 / 生死之交——讨伐魔君并肩作战伤害 +10% / +20%');
+    lines.push(how);
+    return lines;
+  }
+
+  // ======================= 公会：送礼、请客 =======================
+  function giftCmd(S) {
+    const d = S.d;
+    const fmt = '格式：.公会 送 @人 金币数 ｜ .公会 送 @人 药水 [数量] ｜ .公会 送 @人 饰品名';
+    if (!S.tgt) return fmt;
+    if (S.tgt.userId === S.uid) return '你把礼物包好，又送给了自己。艾米投来同情的目光。';
+    const t = U(S.tgt.userId);
+    if (!t.cls) return '对方还没有角色。';
+    const w = S.w.slice(1);
+    const what = w[0] || '';
+    let desc = '';
+    let extra = '';
+    if (/^\d+$/.test(what)) {
+      const n = parseInt(what, 10);
+      if (n < 1) return '至少送 1 金币吧。';
+      if (n > d.gold) return `你只有 ${d.gold} 金币。`;
+      d.gold -= n;
+      t.gold += n;
+      desc = `${n} 金币`;
+    } else if (/药/.test(what)) {
+      const k = POTIONS[what] ? what : POTION_KEYS.filter((x) => d.inv[x] > 0)[0];
+      const n = clamp(parseInt(w[1], 10) || 1, 1, 20);
+      if (!k || (d.inv[k] || 0) < n) return `你没有那么多${k || '药水'}。`;
+      addInv(d, k, -n);
+      addInv(t, k, n);
+      desc = `${n} 瓶${k}`;
+    } else if (what) {
+      const i = bagFind(d, what);
+      if (i < 0) return '背包里没有这件饰品。（能送的是：金币、药水、背包里的饰品）';
+      const it = d.bag.splice(i, 1)[0];
+      desc = itemLabel(it);
+      extra = `${cname(t)} ${giveItem(t, it)}`;
+    } else return fmt;
+    const out = [`🎁 ${cname(d)} 送给 ${cname(t)} ${desc}。${pick(['', '附了一张字条：“路上小心。”', '用旧披风包得整整齐齐。', '说是“顺手买多了”。', '艾米在柜台后面偷笑。'])}`];
+    if (extra) out.push(extra);
+    if (!d.giftDay) d.giftDay = {};
+    if (d.giftDay[S.tgt.userId] !== today()) {
+      d.giftDay[S.tgt.userId] = today();
+      addBond(S.uid, S.tgt.userId, 3, out);
+    }
+    return out;
+  }
+  function treatCmd(S) {
+    const d = S.d;
+    if (!CUR_GID) return '请客要在群里才行。';
+    if (d.treatDay === today()) return '你今天已经请过一轮了，老板娘说再请就要打烊了。';
+    const list = rosterUids().filter((u) => U(u).cls);
+    const cost = 20 + 10 * list.length;
+    if (d.gold < cost) return `请全酒馆喝一轮要 ${cost} 金币，你只有 ${d.gold}。`;
+    d.gold -= cost;
+    d.treatDay = today();
+    const out = [`🍺 ${cname(d)} 拍下 ${cost} 金币：「今晚的酒我请了！」醉龙亭里一片欢呼。`];
+    const names = [];
+    list.forEach((u) => {
+      const o = U(u);
+      if (o.runId) return;
+      regen(o);
+      const s = sheet(o);
+      o.hp = Math.min(s.maxHp, o.hp + Math.ceil(s.maxHp * 0.3));
+      o.hpAt = now();
+      o.insp = 1;
+      if (u !== S.uid) names.push(cname(o));
+    });
+    out.push(`全群冒险者 HP 回复 30%，获得💡灵感${names.length ? `（${names.join('、')} 举杯致谢）` : ''}`);
+    list.forEach((u) => {
+      if (u !== S.uid) addBond(S.uid, u, 1, out);
+    });
+    out.push(pick([`吟游诗人即兴唱了一首《慷慨的${cname(d)}》。`, '老板娘给你多倒了一杯。', '角落里的老佣兵冲你举了举杯。', '有人喝多了，抱着柱子唱起了矮人的矿工歌。']));
+    return out;
+  }
+
+  // ======================= 讨伐魔君（全群共享的最终首领） =======================
+  const GENERALS = [['鸦冢古墓', '莫格斯'], ['银月森林', '薇瑞迪丝'], ['深炉矿坑', '伊格罗'], ['灰烬峰龙巢', '伊格尼斯']];
+  const WB_HP_PER = 400; // 每个群友对应的魔君血量
+  const WB_ROUNDS = 4; // 每次出击打几回合
+  const WB_PHASE = [
+    '',
+    '🔥 魔君的荆棘王冠碎了一角，他第一次从王座上站了起来：“有意思。”——第二阶段：魔君每回合多出手一次！',
+    '🌑 魔君撕开了自己的影子，一对遮天蔽日的黑翼展开：“三百年前那个勇者，也走到过这一步。”——第三阶段：魔君的攻击更加凶猛！',
+  ];
+  function wbLoad() {
+    return CUR_GID ? loadJSON('wb_' + CUR_GID, null) : null;
+  }
+  function wbSave(b) {
+    saveJSON('wb_' + CUR_GID, b);
+  }
+  function wbNew(old) {
+    const n = rosterUids().filter((u) => U(u).cls).length;
+    const gen = old ? (old.gen || 0) + 1 : 0;
+    const hp = Math.round(WB_HP_PER * Math.max(3, n) * (1 + 0.5 * gen));
+    return { gen: gen, hp: hp, mhp: hp, dmg: {}, sup: {}, buffs: [], last: {}, hits: 0, phase: 0, born: now(), dead: 0 };
+  }
+  function wbLeft(d) {
+    return (d.wbAt || 0) + getCfg().raidCdMin * MIN - now();
+  }
+  function hpBar(h, m) {
+    const n = Math.max(0, Math.min(10, Math.ceil((10 * h) / m)));
+    return '█'.repeat(n) + '░'.repeat(10 - n);
+  }
+  function wbContrib(b) {
+    const c = {};
+    Object.keys(b.dmg).forEach((u) => {
+      c[u] = (c[u] || 0) + b.dmg[u];
+    });
+    Object.keys(b.sup).forEach((u) => {
+      c[u] = (c[u] || 0) + b.sup[u];
+    });
+    return c;
+  }
+  function wbStatus(b, d) {
+    const lines = [`👑 黑暗魔君·真身${b.gen ? `（第 ${b.gen} 次复活）` : ''}　第${['一', '二', '三'][b.phase]}阶段`, `🩸 ${hpBar(b.hp, b.mhp)} ${b.hp}/${b.mhp}`];
+    const c = wbContrib(b);
+    const top = Object.keys(c).sort((x, y) => c[y] - c[x]);
+    if (top.length) {
+      lines.push('⚔️ 讨伐贡献：');
+      top.slice(0, 6).forEach((u, i) => lines.push(`${i + 1}. ${cname(U(u))}　${b.dmg[u] || 0} 伤害${b.sup[u] ? ` + ${b.sup[u]} 鼓舞` : ''}`));
+    } else lines.push('还没有人出手。第一剑由谁来砍？');
+    const st = b.buffs.reduce((a, x) => a + x.n, 0);
+    if (st) lines.push(`📯 鼓舞加成还剩 ${st} 次（${b.buffs.map((x) => x.name).join('、')}）`);
+    if (d && d.cls) {
+      const left = wbLeft(d);
+      lines.push(left > 0 ? `⏳ 你还要休整 ${fmtMin(left)} 才能再次行动` : '✅ 你现在可以行动：.讨伐（出击）或 .讨伐 鼓舞（给全群回血、加伤害）');
+    }
+    lines.push(`每次出击自动和魔君打 ${WB_ROUNDS} 回合，之后要休整 ${fmtMin(getCfg().raidCdMin * MIN)}。打倒魔君后，按贡献分奖励。`);
+    return lines;
+  }
+  function wbLocked() {
+    const list = rosterUids()
+      .map((u) => U(u))
+      .filter((x) => x.cls);
+    const gs = GENERALS.map((g) => {
+      const who = list.filter((x) => x.cleared[g[0]])[0];
+      return who ? `✅${g[1]}（${cname(who)}）` : `❌${g[1]}（${g[0]}）`;
+    });
+    return ['🌑 黑暗魔君的真身沉睡在永夜黑塔的最深处，被四魔将的封印守护着。', '只要本群有人打倒全部四魔将（谁打的都算），封印就会破碎，全群一起讨伐魔君。', '封印：' + gs.join(' ')];
+  }
+  function wbCooldown(d, b) {
+    return [`⏳ 你还要休整 ${fmtMin(wbLeft(d))} 才能再次行动。`, `🩸 魔君 ${hpBar(b.hp, b.mhp)} ${b.hp}/${b.mhp}（.讨伐 状态 看贡献榜）`];
+  }
+  function wbHit(S, b, out) {
+    const d = S.d;
+    if (d.runId) return out.concat('你还在地城里，先回来再说。');
+    if (wbLeft(d) > 0) return out.concat(wbCooldown(d, b));
+    const s = sheet(d);
+    if (d.hp < s.maxHp * 0.3) return out.concat(`❤️ 你伤得太重了（${d.hp}/${s.maxHp}），先 .喝药 或 .公会 休息，或者等群友 .讨伐 鼓舞 给大家回血。`);
+    const opt = exploreScale(d.lv);
+    if (b.phase >= 1) opt.nAdd = 1;
+    if (b.phase >= 2) {
+      opt.atk += 2;
+      opt.dmg += 3;
+      opt.brAdd += 2;
+    }
+    const m = mkMob('魔君真身', opt);
+    m.mhp = b.mhp;
+    m.hp = b.hp;
+    const c = mkPc(d, newState(s, d.hp));
+    const log = [];
+    for (let r = 0; r < WB_ROUNDS && !tDown(c) && m.hp > 0; r++) {
+      autoAct(c, [m], [c], log);
+      if (m.hp <= 0) break;
+      mobTurn(m, 0, [c], log);
+      endRound([c]);
+    }
+    out.push(`⚔️ ${cname(d)}（Lv${d.lv} ${d.cls}）冲向了黑暗魔君！`);
+    squeeze(log, 8).forEach((l) => out.push(l));
+    const base = b.hp - Math.max(0, m.hp);
+    let bonus = 0;
+    const tags = [];
+    // 鼓舞加成
+    const bi = b.buffs.findIndex((x) => x.u !== S.uid);
+    if (bi >= 0 && base > 0 && m.hp > 0) {
+      const bf = b.buffs[bi];
+      const add = Math.round(base * 0.3);
+      bonus += add;
+      b.sup[bf.u] = (b.sup[bf.u] || 0) + add;
+      tags.push(`📯${bf.name}的鼓舞 +${add}`);
+      bf.n--;
+      if (bf.n <= 0) b.buffs.splice(bi, 1);
+      addBond(bf.u, S.uid, 1, out);
+    }
+    // 并肩作战（挚友以上的羁绊）
+    let pal = '';
+    let pct = 0;
+    Object.keys(b.last).forEach((u) => {
+      if (u === S.uid || now() - b.last[u] > 3 * HOUR) return;
+      const lv = bondLv(bondOf(d, u));
+      const p = lv >= 4 ? 0.2 : lv >= 3 ? 0.1 : 0;
+      if (p > pct) {
+        pct = p;
+        pal = u;
+      }
+    });
+    let own = base;
+    if (pct && base > 0 && m.hp > 0) {
+      const add = Math.round(base * pct);
+      own += add;
+      tags.push(`🤝和${cname(U(pal))}并肩作战 +${add}`);
+    }
+    const total = Math.min(b.hp, own + bonus);
+    const ownReal = Math.min(own, total);
+    b.hp -= total;
+    b.dmg[S.uid] = (b.dmg[S.uid] || 0) + ownReal;
+    b.hits++;
+    b.last[S.uid] = now();
+    d.wbAt = now();
+    d.wbDmg = (d.wbDmg || 0) + ownReal;
+    const down = tDown(c);
+    d.hp = Math.max(1, c.st.hp);
+    d.hpAt = now();
+    out.push(`💥 共造成 ${total} 点伤害${tags.length ? '（' + tags.join('，') + '）' : ''}${down ? '。你被魔君击倒，同伴把你拖了回来（HP 1）' : ''}`);
+    const xp = Math.round(total * 1.2) + 10 * d.lv;
+    const gold = Math.round(total * 0.4) + 5 * d.lv;
+    d.gold += gold;
+    d.cnt.gold += gold;
+    gainXp(d, xp);
+    if (b.hp <= 0) {
+      wbDefeat(b, S.uid, out);
+      return out;
+    }
+    out.push(`🩸 魔君 ${hpBar(b.hp, b.mhp)} ${b.hp}/${b.mhp}　+${xp} 经验 +${gold} 金币；${fmtMin(getCfg().raidCdMin * MIN)} 后可以再次行动`);
+    const ph = b.hp <= b.mhp / 3 ? 2 : b.hp <= (2 * b.mhp) / 3 ? 1 : 0;
+    while (b.phase < ph) {
+      b.phase++;
+      out.push(WB_PHASE[b.phase]);
+    }
+    return out;
+  }
+  function wbSupport(S, b, out) {
+    const d = S.d;
+    if (d.runId) return out.concat('你还在地城里，先回来再说。');
+    if (wbLeft(d) > 0) return out.concat(wbCooldown(d, b));
+    const healer = ['牧师', '吟游诗人', '圣骑士'].indexOf(d.cls) >= 0;
+    const n = healer ? 5 : 3;
+    b.buffs.push({ u: S.uid, n: n, name: cname(d) });
+    d.wbAt = now();
+    const verb = { 吟游诗人: '站上断墙弹起了战歌，歌声传遍了整条战线', 牧师: '高声祈祷，圣光洒满了整条战线', 圣骑士: '举起圣剑立誓：“光不会熄灭！”' }[d.cls] || '高举旗帜大喊：“为了洛瑟恩！”';
+    const healed = [];
+    rosterUids().forEach((u) => {
+      const o = U(u);
+      if (!o.cls || o.runId) return;
+      regen(o);
+      const s = sheet(o);
+      if (o.hp < s.maxHp) {
+        o.hp = Math.min(s.maxHp, o.hp + Math.ceil(s.maxHp * 0.25));
+        o.hpAt = now();
+        if (u !== S.uid) healed.push(cname(o));
+      }
+    });
+    const xp = 25 * d.lv;
+    const gold = 8 * d.lv;
+    d.gold += gold;
+    gainXp(d, xp);
+    out.push(`📯 ${cname(d)} ${verb}`);
+    out.push(`接下来 ${n} 次群友出击伤害 +30%${healer ? '（治疗职业多 2 次）' : ''}，加成算作你的讨伐贡献。`);
+    out.push(`全群冒险者 HP 回复 25%${healed.length ? `（${healed.join('、')}）` : ''}　+${xp} 经验 +${gold} 金币`);
+    return out;
+  }
+  function wbDefeat(b, killer, out) {
+    b.dead = now();
+    b.hp = 0;
+    if (!b.gen) {
+      out.push('💥 魔君的身躯在光芒中崩解，永夜黑塔一层层坍塌下来，压在北方荒原上三百年的乌云终于散开了。');
+      out.push('☀️ 灰岩镇的钟声响了整整一夜，王都阿斯特拉为你们举行了凯旋游行。吟游诗人们说，这将是一首传唱千年的史诗。');
+    } else out.push('💥 魔君再一次倒下了：“光之女神的……走狗们……我还会……回来的……”北方的天空重新放晴。');
+    const c = wbContrib(b);
+    const ids = Object.keys(c)
+      .filter((u) => U(u).cls)
+      .sort((x, y) => c[y] - c[x]);
+    const total = ids.reduce((a, u) => a + c[u], 0) || 1;
+    out.push('🏆 讨伐结算（按贡献分奖励）：');
+    ids.forEach((u, i) => {
+      const o = U(u);
+      const share = c[u] / total;
+      const gold = Math.round(400 * (1 + 0.5 * b.gen) + 4000 * share);
+      const xp = Math.round(800 + 5000 * share);
+      o.gold += gold;
+      o.cnt.gold += gold;
+      o.wbk = (o.wbk || 0) + 1;
+      if (u === killer) o.wbl = (o.wbl || 0) + 1;
+      out.push(`${i + 1}. ${cname(o)} 贡献 ${c[u]}（${Math.round(share * 100)}%）：+${xp} 经验 +${gold} 金币${u === killer ? '　⚔️最后一击' : ''}${i === 0 ? '　👑MVP' : ''}`);
+      const slot = pick(['w', 'a', 'x']);
+      if (i === 0) out.push('   🎁 MVP 奖励：' + giveItem(o, makeItem(o, slot, 4)));
+      else if (u === killer) out.push('   🎁 最后一击奖励：' + giveItem(o, makeItem(o, slot, 3)));
+      gainXp(o, xp);
+    });
+    b.killer = cname(U(killer));
+    b.mvp = ids.length ? cname(U(ids[0])) : '';
+    bondPairs(ids, 5, out);
+    out.push(`🎖️ 全体参与者获得称号「光之勇者」${b.killer ? `，${b.killer} 获得称号「弑君者」` : ''}。魔君会在 ${getCfg().raidReviveH} 小时后复活，而且会更强……`);
+  }
+  function cmdRaid(S) {
+    const d = S.d;
+    if (!d.cls) return needChar();
+    if (!CUR_GID) return '讨伐魔君要在群里，和群友一起。';
+    const sub = S.w[0] || '';
+    const out = [];
+    let b = wbLoad();
+    if (S.master && sub === '开启') {
+      b = wbNew(b && b.dead ? b : null);
+      wbSave(b);
+      return ['（骰主强制开启了魔君讨伐）'].concat(wbStatus(b, d));
+    }
+    if (!b) {
+      if (wbLocked()[2].indexOf('❌') >= 0) return wbLocked();
+      b = wbNew(null);
+      out.push('⚡ 四魔将的封印全部破碎了！永夜黑塔轰然开裂，黑暗魔君巴尔泽卡的真身降临在北方荒原。艾米敲响了公会的警钟：「全体冒险者——讨伐魔君！」');
+    } else if (b.dead) {
+      const left = b.dead + getCfg().raidReviveH * HOUR - now();
+      if (left > 0) return ['☀️ 黑暗魔君已被讨伐，北方的天空一片晴朗。', `⚔️ 最后一击：${b.killer || '?'}　👑 MVP：${b.mvp || '?'}`, `（魔君将在 ${fmtMin(left)} 后复活，变得更强）`];
+      b = wbNew(b);
+      out.push(`🌑 北方的天空再次暗了下来……黑暗魔君复活了（第 ${b.gen} 次），这一次更加强大。全体冒险者，再次集结！`);
+    }
+    let res;
+    if (sub === '状态' || sub === '查看' || sub === '排行' || sub === '贡献') res = out.concat(wbStatus(b, d));
+    else if (sub === '鼓舞' || sub === '支援' || sub === '应援' || sub === '治疗') res = wbSupport(S, b, out);
+    else res = wbHit(S, b, out);
+    wbSave(b);
+    return res;
+  }
+
+  defCmd(['冒险', '西幻', '冒险者', '异世界'], '西幻冒险主面板：.冒险 [卡/背包/装备/卖/改名/称号/公会/天赋/羁绊/世界/委托/排行/删卡/帮助]', cmdHub);
   defCmd(['冒险帮助', '西幻帮助', '冒险指令'], '西幻冒险玩法：.冒险帮助 [全部]', (S) => helpText(S.w[0] === '全部'));
   defCmd(['建卡', '车卡', '创建角色', '转生'], '创建冒险者：.建卡 种族 职业 [角色名]，.建卡 随机，.建卡 重骰', cmdCreate);
   defCmd(['人物卡', '角色卡', '状态栏'], '查看完整人物卡：.人物卡 [@人]', (S) => {
@@ -4105,7 +4529,8 @@
   defCmd(['攻击'], '地城战斗：.攻击 [敌人编号]', (S) => cmdCombat(S, 'attack'));
   defCmd(['技能'], '地城战斗：.技能 [敌人编号]，使用职业技能', (S) => cmdCombat(S, 'skill'));
   defCmd(['喝药', '药水'], '喝治疗药水：.喝药 [药名] [@队友]', cmdPotion);
-  defCmd(['公会', '酒馆'], '冒险者公会：.公会 [买/升级/休息/卖]', cmdTavern);
+  defCmd(['公会', '酒馆'], '冒险者公会：.公会 [买/升级/休息/卖/送/请客]', cmdTavern);
+  defCmd(['讨伐', '讨伐魔君'], '全群讨伐魔君真身：.讨伐（出击）/ .讨伐 鼓舞 / .讨伐 状态', cmdRaid);
   defCmd(['比武'], '和群友切磋：.比武 @人 [赌注]，.比武 接受/拒绝', cmdDuel);
   defCmd(['冒险榜', '冒险排行'], '本群冒险者排行：.冒险榜 [类别]', (S) => boardText(S, S.w[0]));
 
