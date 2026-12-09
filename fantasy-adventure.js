@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         西幻冒险
 // @author       Inuuuuu2
-// @version      3.4.0
-// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、演出卖艺、公会等级 F→S，.转职 Lv5 进阶职业 / Lv8 隐藏职业，吟游诗人 .嘲讽 恶毒嘲笑 .演奏 吹拉弹唱，.剧情 主线故事，.事件 全群动态事件，.游乐园 刮刮乐/赛跑/卡牌/彩票换坐骑跟班，.比武 切磋。发送 .冒险帮助 查看玩法。
+// @version      3.4.1
+// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、演出卖艺、公会等级 F→S，.转职 Lv5 进阶职业 / Lv8 隐藏职业，吟游诗人 .嘲讽 恶毒嘲笑 .演奏 吹拉弹唱，.剧情 主线故事，.事件 全群动态事件，.日随 每日随机地城，.游乐园 刮刮乐/赛跑/卡牌/彩票换坐骑跟班，.比武 切磋。发送 .冒险帮助 查看玩法。
 // @timestamp    2026-12-09
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'fantasy_adventure';
-  const VERSION = '3.4.0';
+  const VERSION = '3.4.1';
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const MAX_LV = 10;
@@ -1301,7 +1301,7 @@
   function saveJSON(key, v) {
     ext.storageSet(key, v === null || v === undefined ? '' : JSON.stringify(v));
   }
-  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold', 'mock', 'show', 'frog', 'treat', 'fate', 'raceW', 'cardW'];
+  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold', 'mock', 'show', 'frog', 'treat', 'fate', 'raceW', 'cardW', 'roul'];
   function loadUser(uid) {
     let d = loadJSON('u_' + uid, null);
     if (!d || typeof d !== 'object') d = {};
@@ -2790,7 +2790,7 @@
   }
   function startRun(lobby, out) {
     const dg = DUNGEONS.filter((x) => x.key === lobby.key)[0];
-    const run = { id: lobby.leader, gid: lobby.gid, key: lobby.key, depth: lobby.depth || 0, leader: lobby.leader, members: lobby.members.slice(0, MAX_PARTY), pl: {}, loot: {}, rooms: genRooms(dg), ri: -1, state: '', cb: null, started: now() };
+    const run = { id: lobby.leader, gid: lobby.gid, key: lobby.key, depth: lobby.depth || 0, leader: lobby.leader, members: lobby.members.slice(0, MAX_PARTY), pl: {}, loot: {}, rooms: genRooms(dg), ri: -1, state: '', cb: null, started: now(), roul: lobby.roul ? 1 : 0 };
     run.members.forEach((uid) => {
       const d = U(uid);
       regen(d);
@@ -2802,7 +2802,7 @@
       d.cnt.runs++;
     });
     const names = run.members.map((u) => cname(U(u))).join('、');
-    out.push(`${dg.icon} 【${dg.key}${run.depth ? ' · 第 ' + run.depth + ' 层' : ''}】出发！队伍：${names}`);
+    out.push(`${dg.icon} 【${dg.key}${run.depth ? ' · 第 ' + run.depth + ' 层' : ''}】${run.roul ? '（🎲日随）' : ''}出发！队伍：${names}`);
     out.push(dg.intro.replace(/可以选(深度|层数).*$/, ''));
     const cheer = [];
     for (let i = 0; i < run.members.length; i++)
@@ -3076,19 +3076,24 @@
       tags.push('☠️阵亡，收获减半，被神殿复活了');
     }
     let xm = 1;
-    if (d.lv > dg.minLv + 3 && !run.depth) {
+    if (d.lv > dg.minLv + 3 && !run.depth && !run.roul) {
       xm = 0.5;
       tags.push('等级比地城高太多，经验减半');
     }
+    let roulItem = null;
     let xp = Math.round(L.xp * mult * xm);
     let gold = Math.round(L.gold * mult);
     if (reason === 'clear') {
-      if (dg.key === luckyDg() && d.luckDay !== today()) {
-        d.luckDay = today();
-        xp = Math.round(xp * 1.5);
-        gold = Math.round(gold * 1.5);
-        d.coin = (d.coin || 0) + 20;
-        tags.push('🎲今日随机任务：经验金币 ×1.5，+20🌟');
+      if (run.roul && d.roulDay !== today()) {
+        d.roulDay = today();
+        const bx = Math.round(xpNeed(d.lv) * 0.3);
+        const bg = 30 * d.lv;
+        xp += bx;
+        gold += bg;
+        d.coin = (d.coin || 0) + 40;
+        d.cnt.roul++;
+        roulItem = rollItem(d, clamp(Math.max(dg.tier, Math.ceil(d.lv / 2)), 1, 6));
+        tags.push(`🎲每日日随奖励：+${bx} 经验 +${bg} 金币 +40🌟`);
       }
       if (run.members.length > 1 && !L.first && d.mentorDay !== today() && run.members.some((u) => u !== uid && run.loot[u] && run.loot[u].first)) {
         d.mentorDay = today();
@@ -3109,6 +3114,7 @@
     let items = L.items || [];
     if (reason === 'wipe') items = items.filter(() => Math.random() < 0.5);
     items.forEach((it) => out.push('   🎁 ' + giveItem(d, it)));
+    if (roulItem) out.push('   🎲 日随宝箱：' + giveItem(d, roulItem));
     gainXp(d, xp);
   }
   function trapRoom(run, trap, out) {
@@ -3330,6 +3336,11 @@
     return out;
   }
   function lobbyText(lb) {
+    if (lb.roul)
+      return [
+        `🎲 【每日日随 · 随机地城（出发时揭晓）】组队中（${lb.members.length}/${MAX_PARTY}）：${lb.members.map((u) => `${cname(U(u))}(Lv${U(u).lv}${U(u).roulDay === today() ? '' : '·今日未领'})`).join('、')}`,
+        `其他人发送 .日随 或 .地城 加入；队长 ${cname(U(lb.leader))} 发送 .地城 出发（会按队里最低等级抽地城）`,
+      ];
     const dg = DUNGEONS.filter((x) => x.key === lb.key)[0];
     return [
       `${dg.icon} 【${dg.key}${lb.depth ? ' · 第 ' + lb.depth + ' 层' : ''}】组队中（${lb.members.length}/${MAX_PARTY}）：${lb.members.map((u) => `${cname(U(u))}(Lv${U(u).lv})`).join('、')}`,
@@ -3344,7 +3355,7 @@
       const extra = dg.abyss ? (d.abyss ? `，最深第 ${d.abyss} 层` : '') : cl ? `，通关 ${cl} 次` : '';
       out.push(`${lock ? '🔒' : dg.icon} ${dg.key}　Lv${dg.minLv}+${extra}${lock ? '' : cl ? '' : ' ✨首通有奖励'}`);
     });
-    out.push(`🎲 今日随机任务：【${luckyDg()}】——今天第一次通关经验金币 ×1.5，再送 20🌟星币`);
+    out.push(`🎲 每日日随：.日随（或 .地城 随机）—— 随机抽一个地城，每天第一次通关有经验、金币、星币和装备${d.roulDay === today() ? '（今天已领）' : ''}`);
     out.push('推荐 2~4 人组队；人数越多怪越多，但奖励每人都拿全额。带第一次通关的新人还有老带新奖励。');
     return out;
   }
@@ -3404,7 +3415,8 @@
       lb.at = now();
       saveJSON('lobby_' + gk, lb);
       const dg = DUNGEONS.filter((x) => x.key === lb.key)[0];
-      out.push(`✋ ${cname(d)} 加入了队伍！${d.lv < dg.minLv ? `（你才 Lv${d.lv}，这个地城建议 Lv${dg.minLv}+，跟紧队友！）` : ''}`);
+      if (lb.roul) out.push(`✋ ${cname(d)} 加入了日随！${d.roulDay === today() ? '（你今天的日随奖励已经领过了，这趟是来帮忙的——带新人通关还有老带新奖励）' : ''}`);
+      else out.push(`✋ ${cname(d)} 加入了队伍！${d.lv < dg.minLv ? `（你才 Lv${d.lv}，这个地城建议 Lv${dg.minLv}+，跟紧队友！）` : ''}`);
       return out.concat(lobbyText(lb));
     }
     if (sub === '离队' || sub === '撤退' || sub === '离开' || sub === '退出') {
@@ -3426,6 +3438,14 @@
       });
       if (!members.length) return out.concat(['队伍里没有能出发的人。']);
       lb.members = members;
+      if (lb.roul) {
+        const lvMin = Math.min.apply(null, members.map((u) => U(u).lv));
+        const pool = DUNGEONS.filter((x) => !x.abyss && x.minLv <= lvMin);
+        const dgr = pick(pool.length ? pool : [DUNGEONS[0]]);
+        lb.key = dgr.key;
+        lb.depth = 0;
+        out.push(`🎲 日随抽签中……转盘停在了——【${dgr.key}】！`);
+      }
       saveJSON('lobby_' + gk, null);
       lb.gid = gk;
       startRun(lb, out);
@@ -3435,10 +3455,24 @@
       if (lb) return out.concat(lobbyText(lb));
       return out.concat(dungeonList(d));
     }
+    if (sub === '随机' || sub === '日随') {
+      if (lb && lb.leader !== S.uid) {
+        if (lb.roul) {
+          S.w = ['加入'];
+          return cmdDungeon(S);
+        }
+        return out.concat([`${cname(U(lb.leader))} 正在招募【${lb.key}】，发送 .地城 加入 一起去吧！（等这队出发后再开日随）`]);
+      }
+      const rlb = { leader: S.uid, key: '随机', roul: 1, depth: 0, members: lb ? lb.members : [S.uid], at: now() };
+      saveJSON('lobby_' + gk, rlb);
+      out.push(`📣 ${cname(d)} 发起了【每日日随】！出发时从大家都能打的地城里随机抽一个。`);
+      out.push(`🎁 每天第一次通关日随：额外经验（升级所需的 30%）、金币、40🌟星币和一件装备；日随里等级高也不会减经验${d.roulDay === today() ? '。（你今天已经领过了，但可以陪大家打）' : ''}`);
+      return out.concat(lobbyText(rlb));
+    }
     const dg = findDungeon(sub);
     if (!dg) return out.concat([`没有叫「${sub}」的地城。`]).concat(dungeonList(d));
     if (d.lv < dg.minLv) return out.concat([`【${dg.key}】需要 Lv${dg.minLv}，你现在 Lv${d.lv}。可以加入别人开的队伍蹭一蹭（.地城 加入）。`]);
-    if (lb && lb.leader !== S.uid) return out.concat([`${cname(U(lb.leader))} 正在招募【${lb.key}】，发送 .地城 加入 一起去吧！`]);
+    if (lb && lb.leader !== S.uid) return out.concat([`${cname(U(lb.leader))} 正在招募【${lb.roul ? '每日日随' : lb.key}】，发送 .地城 加入 一起去吧！`]);
     let depth = 0;
     if (dg.abyss) {
       const want = parseInt(S.w[1], 10) || (d.abyss || 0) + 1;
@@ -4176,11 +4210,6 @@
     fateSave(f);
     return out;
   }
-  // 今日随机任务：每天一个地城有额外奖励
-  function luckyDg() {
-    const list = DUNGEONS.filter((x) => !x.abyss);
-    return list[dayHash('lucky') % list.length].key;
-  }
 
   // ======================= 星辉游乐园 =======================
   const PARK = '星辉游乐园';
@@ -4295,7 +4324,7 @@
       '🃏 .游乐园 卡牌 [对手] —— 魔物卡牌对决，赢了有机会拿到对手的卡',
       '🎫 .游乐园 彩票 四位数 —— 每周开奖，每人每周 3 张（20🌟一张）',
       '🛍️ .游乐园 商店 —— 用星币换坐骑、跟班、称号、卡包',
-      '星币来源：动态事件（.事件）、今日随机任务、小游戏、入园礼',
+      '星币来源：动态事件（.事件）、每日日随（.日随）、主线、小游戏、入园礼',
     );
     const own = [];
     if (d.mount) own.push('🐎' + d.mount);
@@ -4959,7 +4988,7 @@
     if (!d.ex) tips.push(left > 0 ? `.探索 冷却中（还要 ${fmtMin(left)}）` : '.探索 —— 去野外碰碰运气');
     const next = DUNGEONS.filter((dg) => d.lv >= dg.minLv && !d.cleared[dg.key])[0];
     if (next) tips.push(`.地城 ${next.key} —— 叫上群友去打首通奖励！`);
-    else tips.push('.地城 —— 和群友组队刷装备');
+    else tips.push(d.roulDay !== today() ? '.日随 —— 今天的每日日随还没打（随机地城，首次通关有大奖励）' : '.地城 —— 和群友组队刷装备');
     if (d.gold >= 300 && (!d.gear.w || d.gear.w.b < 1)) tips.push('钱够了：.公会 升级 武器');
     const wb = wbLoad();
     if (wb && !wb.dead && !d.runId && wbLeft(d) <= 0) tips.unshift(`.讨伐 —— 魔君真身正在肆虐（${wb.hp}/${wb.mhp}），快去支援群友！`);
@@ -5348,6 +5377,7 @@
       '.转职 —— Lv5 进阶职业（每个职业 3 选 1），Lv8 解锁隐藏职业',
       '.剧情 —— 主线故事：银发少女莉瑟与封印的秘密（8 章）',
       '.事件 —— 群里随机出现的动态事件，大家限时合力完成',
+      '.日随 —— 每日随机地城，每天第一次通关有大奖励',
       '.游乐园 —— 星辉游乐园：刮刮乐、魔物赛跑、卡牌对决、彩票，星币换坐骑跟班',
       '🎻 吟游诗人：.嘲讽 [编号] 恶毒嘲笑 ｜ .演奏 [曲名] 吹拉弹唱',
       '发送 .冒险帮助 全部 看全部玩法',
@@ -5374,7 +5404,7 @@
       '【吟游诗人】.嘲讽 [编号]：恶毒嘲笑，不耗次数，骂中了造成心灵伤害+敌人下一轮劣势，骂太狠会让敌人破防一回合动不了 ｜ .演奏 弹/唱/吹/拉：激励之歌/安眠曲/战斗进行曲/悲怆小调 ｜ .公会 演出：每天卖艺一次',
       '【主线】.剧情 一步一步推进，遇到选项发 .剧情 编号；有战斗和检定，每章结尾有奖励。章节跟着地城进度解锁：打倒格鲁克 → 莫格斯 → 薇瑞迪丝 → 伊格罗 → 伊格尼斯 → 永夜黑塔/魔君，全部完成获得称号「艾瑟兰的英雄」和五星卡「银发少女莉瑟」',
       '【动态事件】群里有人玩的时候随机触发（两场至少隔 2 小时），全群限时 30 分钟：讨伐型共享血量，收集型靠检定攒进度。.事件 出手（每人 3 次，间隔 5 分钟），.事件 状态 看进度。按贡献评金/银/铜，金牌送装备',
-      '【今日随机任务】每天随机一个地城，当天第一次通关经验金币 ×1.5 + 20 星币；带着首通的新人通关，老手每天还有 15 星币',
+      '【每日日随】.日随（= .地城 随机）开一队随机地城，别人 .日随 或 .地城 加入，出发时按队里最低等级抽签。每天第一次通关日随：升级所需 30% 的经验 + 30×等级 金币 + 40 星币 + 一件装备，而且日随里等级高也不减经验；带着首通的新人通关，老手每天还有 15 星币（老带新）',
       '【星辉游乐园】.游乐园（每天入园送 10 星币）｜ 刮刮乐（每天 3 张，九宫格选一条线）｜ 赛跑 编号 星币 ｜ 卡牌 [老汤姆/露露/女王] → 卡牌 出 3 1 5（力克敏克魔克力，三轮两胜，赢了可能拿到对手的卡）｜ 卡牌 收藏 ｜ 彩票 四位数（每周开奖）｜ 商店 / 兑换 名字（坐骑、跟班、称号、卡包、幸运饼干）｜ 换 名字',
       '【成长】经验升级（最高 10 级），4/8 级加属性，5 级起近战职业攻击两次、法术变强；装备有 优秀/稀有/史诗/传说，传说装备带特效',
       '【公会】.公会 / .公会 买 治疗药水 3 / .公会 升级 武器 / .公会 买 饰品 / .公会 休息（每天第一次免费）',
@@ -5939,6 +5969,10 @@
   defCmd(['转职'], '转职：.转职 查看进阶/隐藏职业，.转职 职业名', cmdJob);
   defCmd(['嘲讽', '恶毒嘲笑'], '吟游诗人·恶毒嘲笑：.嘲讽 [敌人编号]', (S) => cmdCombat(S, 'mock'));
   defCmd(['演奏', '吹拉弹唱'], '吟游诗人·吹拉弹唱：.演奏 [曲名]（弹/唱/吹/拉）', (S) => cmdCombat(S, 'song'));
+  defCmd(['日随', '每日随机', '随机任务'], '每日日随：.日随（开队或加入随机地城，每天第一次通关有奖励）', (S) => {
+    S.w = ['随机'];
+    return cmdDungeon(S);
+  });
   defCmd(['剧情', '主线'], '主线剧情：.剧情（继续）/ .剧情 编号（做选择）', cmdStory);
   defCmd(['事件', '动态事件'], '动态事件：.事件（出手）/ .事件 状态', cmdFate);
   defCmd(['游乐园', '游乐场'], '星辉游乐园：.游乐园 [刮刮乐/赛跑/卡牌/彩票/商店]', cmdPark);
