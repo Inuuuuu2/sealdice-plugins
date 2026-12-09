@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         袭胸（自愿开放制）
 // @author       Inuuuuu2
-// @version      1.0.0
+// @version      1.0.1
 // @description  只能在双方都自愿开放时使用的搞笑互动：.袭胸 开放/关闭，.袭胸 @某人，.反击，.袭胸榜。没开放的人不会被打扰。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -57,9 +57,11 @@
 
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.0');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.1');
     seal.ext.register(ext);
     seal.ext.registerBoolConfig(ext, 'enabled', true, '总开关：关掉后 .袭胸 全部停用', '基础');
+    seal.ext.registerStringConfig(ext, 'allowGroups', '', '只在这些群开启（填群号，逗号隔开；留空 = 所有群）', '基础');
+    seal.ext.registerStringConfig(ext, 'blockGroups', '', '在这些群关闭（填群号，逗号隔开），比如认真跑团的群', '基础');
     seal.ext.registerIntConfig(ext, 'cdMin', 30, '同一个人两次袭胸至少间隔多少分钟', '基础');
     seal.ext.registerIntConfig(ext, 'daily', 10, '每人每天最多袭胸几次', '基础');
     seal.ext.registerIntConfig(ext, 'counterMin', 5, '被袭后多少分钟内可以 .反击', '基础');
@@ -79,6 +81,25 @@
     } catch (e) {
       return fb;
     }
+  }
+  // 后台群开关：WebUI 插件设置里填群号（逗号/空格隔开），不用在群里发指令
+  function cfgStr(k) {
+    try {
+      return String(seal.ext.getStringConfig(ext, k) || '');
+    } catch (e) {
+      return '';
+    }
+  }
+  function groupNums(s) {
+    return (String(s).match(/\d{5,}/g) || []);
+  }
+  function groupOff(ctx, msg) {
+    if (ctx.isPrivate || !msg.groupId) return false;
+    const g = (String(msg.groupId).match(/\d{5,}/) || [''])[0];
+    if (!g) return false;
+    const allow = groupNums(cfgStr('allowGroups'));
+    if (allow.length && allow.indexOf(g) < 0) return true;
+    return groupNums(cfgStr('blockGroups')).indexOf(g) >= 0;
   }
   function getCfg() {
     return {
@@ -155,6 +176,7 @@
     cmd.help = help;
     if (delegate) cmd.allowDelegate = true; // 带 @ 的指令必须开
     cmd.solve = (ctx, msg, cmdArgs) => {
+      if (groupOff(ctx, msg)) return seal.ext.newCmdExecuteResult(true); // 这个群关掉了：不回复
       if (cmdArgs.getArgN(1) === 'help') {
         const r = seal.ext.newCmdExecuteResult(true);
         r.showHelp = true;

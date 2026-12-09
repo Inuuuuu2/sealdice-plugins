@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.6.0
+// @version      1.6.1
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.6.0';
+  const VERSION = '1.6.1';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -347,6 +347,8 @@
     seal.ext.register(ext);
 
     // 配置项（必须在 register 之后）
+    seal.ext.registerStringConfig(ext, 'allowGroups', '', '只在这些群开启（填群号，逗号隔开；留空 = 所有群）', '群开关');
+    seal.ext.registerStringConfig(ext, 'blockGroups', '', '在这些群关闭（填群号，逗号隔开），比如认真跑团的群', '群开关');
     seal.ext.registerIntConfig(ext, 'gestHours', 48, '孕期总长（现实小时），对应 40 周', '孕期');
     seal.ext.registerIntConfig(ext, 'careDaily', 3, '每天最多 .安胎 几次', '孕期');
     seal.ext.registerIntConfig(ext, 'careCdMin', 60, '两次安胎之间至少隔多少分钟', '孕期');
@@ -382,6 +384,25 @@
     } catch (e) {
       return fb;
     }
+  }
+  // 后台群开关：WebUI 插件设置里填群号（逗号/空格隔开），不用在群里发指令
+  function cfgStr(k) {
+    try {
+      return String(seal.ext.getStringConfig(ext, k) || '');
+    } catch (e) {
+      return '';
+    }
+  }
+  function groupNums(s) {
+    return (String(s).match(/\d{5,}/g) || []);
+  }
+  function groupOff(ctx, msg) {
+    if (ctx.isPrivate || !msg.groupId) return false;
+    const g = (String(msg.groupId).match(/\d{5,}/) || [''])[0];
+    if (!g) return false;
+    const allow = groupNums(cfgStr('allowGroups'));
+    if (allow.length && allow.indexOf(g) < 0) return true;
+    return groupNums(cfgStr('blockGroups')).indexOf(g) >= 0;
   }
   function getCfg() {
     return {
@@ -510,6 +531,7 @@
     cmd.help = help;
     if (opts && opts.delegate) cmd.allowDelegate = true; // 带 @ 的指令必须开，否则海豹会忽略 @ 了别人的消息
     cmd.solve = (ctx, msg, cmdArgs) => {
+      if (groupOff(ctx, msg)) return ok(); // 这个群关掉了：不回复
       if (cmdArgs.getArgN(1) === 'help') return showHelp();
       try {
         CUR_GID = (!ctx.isPrivate && msg.groupId) || '';
@@ -2697,7 +2719,7 @@
   // ======================= 群聊小动静 =======================
   ext.onNotCommandReceived = (ctx, msg) => {
     try {
-      if (ctx.isPrivate || !msg.groupId) return;
+      if (ctx.isPrivate || !msg.groupId || groupOff(ctx, msg)) return;
       const cfg = getCfg();
       if (!cfg.ambient || Math.random() * 1000 >= cfg.ambientChance) return;
       const uid = msg.sender.userId;
