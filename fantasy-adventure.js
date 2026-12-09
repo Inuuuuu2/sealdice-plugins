@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         西幻冒险
 // @author       Inuuuuu2
-// @version      3.2.0
-// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、公会等级 F→S，.比武 切磋。发送 .冒险帮助 查看玩法。
+// @version      3.3.0
+// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、演出卖艺、公会等级 F→S，.转职 Lv5 进阶职业 / Lv8 隐藏职业，吟游诗人 .嘲讽 恶毒嘲笑 .演奏 吹拉弹唱，.比武 切磋。发送 .冒险帮助 查看玩法。
 // @timestamp    2026-12-09
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'fantasy_adventure';
-  const VERSION = '3.2.0';
+  const VERSION = '3.3.0';
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const MAX_LV = 10;
@@ -274,15 +274,15 @@
       skills: ['表演', '说服', '欺瞒'],
       jack: true,
       front: 1,
-      skill: '激励之歌',
-      sdesc: '全队回血、救起倒地的人，并获得激励骰（两回合内攻击和伤害 +1dX）',
+      skill: '吹拉弹唱',
+      sdesc: '.演奏 [曲名]：弹·激励之歌（全队回血+激励骰）/ 唱·安眠曲（哄睡敌人）/ 吹·战斗进行曲（全队攻击优势）/ 拉·悲怆小调（全体心灵伤害+劣势）；不指定自动挑',
       uses: (lv) => 2 + Math.floor(lv / 4),
-      passive: '刻薄嘲弄（戏法）：被骂中的敌人下一轮所有攻击劣势；刻薄回嘴：每回合第一次挨打减伤 1d6（5 级 d8，10 级 d10）；万事通：所有检定 +半个熟练；5 级起一次骂两句',
+      passive: '恶毒嘲笑：.嘲讽 [编号] 不耗次数，敌人感知豁免失败就受心灵伤害、下一轮攻击劣势，差得多还会当场破防（一回合动不了）；普通攻击也是边弹边骂（刻薄嘲弄）；刻薄回嘴：每回合第一次挨打减伤 1d6（5 级 d8，10 级 d10）；万事通：所有检定 +半个熟练；5 级起一次骂两句',
       verbs: ['弹着琴嘲讽', '即兴编了首歌骂', '用刻薄的话语攻击'],
       icon: '🎻',
     },
   };
-  const CLASS_ALIAS = { 战: '战士', 剑士: '战士', 骑士: '圣骑士', 狂战: '狂战士', 野蛮人: '狂战士', 蛮子: '狂战士', 圣武士: '圣骑士', 圣骑: '圣骑士', 弓手: '游侠', 猎人: '游侠', 弓箭手: '游侠', 射手: '游侠', 刺客: '盗贼', 小偷: '盗贼', 贼: '盗贼', 魔法使: '法师', 魔法师: '法师', 巫师: '法师', 魔导士: '法师', 术士: '法师', 神官: '牧师', 祭司: '牧师', 奶妈: '牧师', 修女: '牧师', 诗人: '吟游诗人', 吟游: '吟游诗人' };
+  const CLASS_ALIAS = { 战: '战士', 剑士: '战士', 骑士: '圣骑士', 狂战: '狂战士', 野蛮人: '狂战士', 蛮子: '狂战士', 圣武士: '圣骑士', 圣骑: '圣骑士', 弓手: '游侠', 猎人: '游侠', 弓箭手: '游侠', 射手: '游侠', 刺客: '盗贼', 小偷: '盗贼', 贼: '盗贼', 魔法使: '法师', 魔法师: '法师', 巫师: '法师', 魔导士: '法师', 术士: '法师', 神官: '牧师', 祭司: '牧师', 奶妈: '牧师', 修女: '牧师', 诗人: '吟游诗人', 吟游: '吟游诗人', 歌姬: '吟游诗人', 偶像: '吟游诗人' };
 
   // 出身背景：成为冒险者之前的身份
   const BACKGROUNDS = [
@@ -1290,7 +1290,7 @@
   function saveJSON(key, v) {
     ext.storageSet(key, v === null || v === undefined ? '' : JSON.stringify(v));
   }
-  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold'];
+  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold', 'mock', 'show', 'frog', 'treat'];
   function loadUser(uid) {
     let d = loadJSON('u_' + uid, null);
     if (!d || typeof d !== 'object') d = {};
@@ -1454,7 +1454,7 @@
     maxHp = Math.max(lv, maxHp);
     let die = C.die;
     if (C.cantrip) die = (lv >= 10 ? 3 : lv >= 5 ? 2 : 1) + 'd' + parseDice(C.die).s;
-    return {
+    const res = {
       lv: lv,
       m: m,
       prof: prof,
@@ -1478,6 +1478,7 @@
       saves: C.saves,
       dc: 8 + prof + m[C.atk],
     };
+    return jobApply(d, res);
   }
   // HP 自然恢复（不在地城时）
   function regen(d) {
@@ -1728,6 +1729,8 @@
       if (skillName(d) !== CLASSES[d.cls].skill && (d.lv === 5 || d.lv === 9)) feats.push(`学会了【${skillName(d)}】`);
       if (after.prof > before.prof) feats.push(`熟练加值 +${after.prof}`);
       if (d.cls === '盗贼' && after.sneak > before.sneak) feats.push(`偷袭 ${after.sneak}d6`);
+      if (d.lv === JOB_LV && !jobOf(d)) feats.push('🔰可以转职了！（.转职）');
+      if (d.lv === SP_LV) feats.push('🌌隐藏职业解禁（.转职 看条件）');
       note(`🔔《世界之声》个体名「${cname(d)}」等级提升：Lv${d.lv - 1}→Lv${d.lv}。HP 上限 ${before.maxHp}→${after.maxHp}${feats.length ? '，' + feats.join('，') : ''}`);
     }
   }
@@ -1888,6 +1891,10 @@
         st.hp = 1;
         st.bless = 1;
         nt = ' 🌟女神庇佑！一道光托住了你（保留 1 HP）';
+      } else if (s.px && s.px.undying && !st.fx.und) {
+        st.hp = 1;
+        st.fx.und = 1;
+        nt = ` ${JOBS[s.job].ic}【${s.job}】不屈的意志！撑住了 1 HP`;
       } else {
         st.hp = 0;
         st.down = 1;
@@ -1946,6 +1953,13 @@
     const st = c.st;
     const icon = CLASSES[c.d.cls].icon;
     let mode = o.adv ? 1 : 0;
+    const px = s.px || {};
+    let first = false;
+    if (px.first && !st.fx.first) {
+      st.fx.first = 1;
+      first = true;
+      mode = Math.max(mode, 1);
+    }
     if (st.fx.mock) {
       mode -= 1;
       st.fx.mock = 0;
@@ -1955,8 +1969,9 @@
     let ib = 0;
     if (st.insp && st.insp.r > 0) ib = rollN(1, st.insp.d);
     const total = r.nat + s.atk + ib;
-    const crit = r.nat >= s.crit;
+    let crit = r.nat >= s.crit;
     const hit = r.nat !== 1 && (crit || total >= tAc(t));
+    if (hit && first) crit = true;
     const rollTxt = `${r.txt}${sgn(s.atk)}${ib ? '+🎵' + ib : ''}=${total}`;
     const head = `${icon}${c.name}${verbOf(c)}${tLabel(t, ti)}：${rollTxt}`;
     if (!hit) {
@@ -1997,10 +2012,30 @@
       sum += hurt(t, rollN(3, 8), 'lightning').n;
       tags.push('雷鸣');
     }
+    if (px.hit && !tDown(t) && (!px.hit.vs || hasTag(t, px.hit.vs) || (t.boss && px.hit.vs.indexOf('boss') >= 0))) {
+      const hp = parseDice(px.hit.dice);
+      const mul = (crit ? 2 : 1) * (px.hit.dbl && hasTag(t, px.hit.dbl) ? 2 : 1);
+      const r3 = hurt(t, rollN(hp.n * mul, hp.s), px.hit.dt === 'drag' ? DRAGON_LINE[c.d.drag || 0].t : px.hit.dt);
+      sum += r3.n;
+      nts += r3.note;
+      tags.push(px.hit.n);
+    }
+    if (first) tags.push('一击必杀');
+    if (px.stunCrit && crit && t.kind !== 'pc' && !tDown(t)) {
+      t.fx.stun = 1;
+      t.fx.stunTxt = '被震慑住了';
+      tags.push('震慑');
+    }
+    if (px.mockHit && !tDown(t)) tFx(t).mock = 1;
     if (s.leg === '吸血' && sum >= 4 && !st.down) {
       const h = Math.floor(sum / 4);
       st.hp = Math.min(s.maxHp, st.hp + h);
       tags.push('吸血+' + h);
+    }
+    if (px.vamp && sum > 0 && !st.down) {
+      const h = Math.max(1, Math.floor(sum * px.vamp));
+      st.hp = Math.min(s.maxHp, st.hp + h);
+      tags.push('嗜血+' + h);
     }
     let mock = '';
     if (c.d.cls === '吟游诗人' && !tDown(t)) {
@@ -2041,17 +2076,24 @@
     let sneak = c.d.cls === '盗贼' || c.d.cls === '游侠' || c.d.cls === '牧师';
     let smite = !!o.smite;
     let anySmite = false;
-    const n = o.single ? 1 : c.s.attacks;
+    let n = o.single ? 1 : c.s.attacks;
     for (let i = 0; i < n; i++) {
       if (ti < 0 || ti >= foes.length || tDown(foes[ti])) ti = firstAlive(foes);
       if (ti < 0) break;
-      const r = attackOnce(c, foes[ti], ti, { adv: o.adv || !!c.st.rage || !!c.st.hidden, smite: smite, sneak: sneak }, out);
+      const r = attackOnce(c, foes[ti], ti, { adv: o.adv || !!c.st.rage || !!c.st.hidden || !!c.st.march, smite: smite, sneak: sneak }, out);
       if (r.hit && sneak) sneak = false;
+      if (!c.st.rf) c.st.rf = {};
+      if (r.hit && c.s.px && c.s.px.kill && tDown(foes[ti]) && !c.st.rf.kill && firstAlive(foes) >= 0) {
+        c.st.rf.kill = 1;
+        n++;
+        out.push(`   ${JOBS[c.s.job].ic}【${c.s.job}】顺势追击！`);
+      }
       if (r.smited) {
         smite = false;
         anySmite = true;
       }
     }
+    petHook(c, foes, out);
     return { smited: anySmite };
   }
   function mostHurt(allies) {
@@ -2062,7 +2104,7 @@
     return live[0];
   }
   // 职业技能。返回 { ok:false, msg } 表示没用出去（不消耗次数）
-  function pcSkill(c, foes, ti, allies, out) {
+  function pcSkill(c, foes, ti, allies, out, song) {
     const st = c.st;
     const s = c.s;
     const d = c.d;
@@ -2129,28 +2171,20 @@
         const parts = [];
         allies.forEach((a) => {
           if (a.st.dead) return;
-          const r = healPc(a, rollN(dice, 8) + s.m.wis + 2 + lv);
+          const r = healPc(a, rollN(dice, 8) + s.m.wis + 2 + lv + (s.px.heal || 0));
           parts.push(`${a.name}+${r.n}${r.rev ? '（站起来了！）' : ''}`);
         });
         out.push(`✨${c.name} 施放【群体治疗术】：${parts.join(' ')}`);
       } else {
         const tg = mostHurt(allies);
-        const r = healPc(tg, rollN(1 + Math.floor(lv / 2), 8) + s.m.wis + 2 + lv);
+        const r = healPc(tg, rollN(1 + Math.floor(lv / 2), 8) + s.m.wis + 2 + lv + (s.px.heal || 0));
         out.push(`✨${c.name} 对 ${tg.name} 施放【治疗术】：+${r.n} HP${r.rev ? '，把 TA 从地上拉了起来！' : ''}（${tg.st.hp}/${tg.s.maxHp}）`);
       }
     } else if (d.cls === '吟游诗人') {
-      st.uses--;
-      const dice = lv >= 9 ? 3 : lv >= 5 ? 2 : 1;
-      const idie = lv >= 10 ? 10 : lv >= 5 ? 8 : 6;
-      const parts = [];
-      allies.forEach((a) => {
-        if (a.st.dead) return;
-        const r = healPc(a, rollN(dice, 8) + s.m.cha);
-        a.st.insp = { d: idie, r: 2 };
-        parts.push(`${a.name}+${r.n}${r.rev ? '（站起来了！）' : ''}`);
-      });
-      out.push(`🎶${c.name} 弹起【激励之歌】！${parts.join(' ')}；全队获得激励骰 d${idie}（两回合）`);
+      const r = playSong(c, foes, ti, allies, out, song);
+      if (!r.ok) return r;
     }
+    petHook(c, foes, out);
     if (!c.sim) dqEvent(d, 'skill', 1);
     return { ok: true };
   }
@@ -2164,8 +2198,19 @@
       }
       m.fx.burned = 0;
     }
+    if (m.fx.stun) {
+      m.fx.stun = 0;
+      const txt = m.fx.stunTxt || '晕头转向';
+      m.fx.stunTxt = '';
+      if (m.boss && Math.random() < 0.5) out.push(`${CIRCLE[mi]}${m.name} 晃了晃脑袋，硬是挣脱了控制！`);
+      else {
+        out.push(`💫${CIRCLE[mi]}${m.name} ${txt}，这回合动不了！`);
+        return;
+      }
+    }
     const alive = pcs.filter((c) => !c.st.down && !c.st.dead);
     if (!alive.length) return;
+    const aura = Math.max.apply(null, [0].concat(alive.map((c) => (c.s.px && c.s.px.aura) || 0)));
     if (m.breath) {
       if (m.fx.br === undefined) m.fx.br = m.boss ? 1 : 0;
       if (!m.fx.br && ri(1, 6) >= m.breath.rech) m.fx.br = 1;
@@ -2189,18 +2234,23 @@
     for (let i = 0; i < m.n; i++) {
       const tg = pcs.filter((c) => !c.st.down && !c.st.dead && !c.st.hidden);
       if (!tg.length) break;
-      const c = weightedPick(tg, (x) => CLASSES[x.d.cls].front);
+      const c = weightedPick(tg, (x) => CLASSES[x.d.cls].front + (x.s.front || 0));
       const mode = (c.st.rage ? 1 : 0) - (mocked ? 1 : 0);
       const r = d20(mode);
       const tot = r.nat + m.atk;
       const crit = r.nat === 20;
-      const hit = r.nat !== 1 && (crit || tot >= c.s.ac);
+      const hit = r.nat !== 1 && (crit || tot >= c.s.ac + aura);
       const head = `🗡️${CIRCLE[mi]}${m.name}→${c.name}：${r.txt}+${m.atk}=${tot}`;
       if (!hit) {
         out.push(`${head} 未命中`);
         continue;
       }
-      if (c.d.cls === '法师' && (c.st.fx.shield || 0) < (c.s.lv >= 9 ? 3 : c.s.lv >= 5 ? 2 : 1) && !crit && tot < c.s.ac + 5) {
+      const cpx = c.s.px || {};
+      if (cpx.dodge && Math.random() < cpx.dodge) {
+        out.push(`${head} 被${c.name}${c.d.frog && c.d.frog > now() ? '“呱”地一下跳' : ''}闪开了！【${c.s.job}】`);
+        continue;
+      }
+      if (c.d.cls === '法师' && (c.st.fx.shield || 0) < (c.s.lv >= 9 ? 3 : c.s.lv >= 5 ? 2 : 1) + (cpx.shield || 0) && !crit && tot < c.s.ac + 5) {
         c.st.fx.shield = (c.st.fx.shield || 0) + 1;
         out.push(`${head} 被【护盾术】挡下了！`);
         continue;
@@ -2218,6 +2268,10 @@
         const x = rollN(1, c.s.lv >= 10 ? 10 : c.s.lv >= 5 ? 8 : 6);
         raw = Math.max(0, raw - x);
         pre = `【刻薄回嘴-${x}】`;
+      }
+      if (cpx.dr) {
+        raw = Math.max(0, raw - cpx.dr);
+        pre += `【${c.s.job}-${cpx.dr}】`;
       }
       const res = hurtPc(c, raw, m.dt);
       let n = res.n;
@@ -2292,6 +2346,13 @@
       }
       if (c.s.aleg === '再生' && !st.down && !st.dead && st.hp < c.s.maxHp) st.hp = Math.min(c.s.maxHp, st.hp + 3);
       if (c.d.us === '巨魔之血' && !st.down && !st.dead && st.hp < c.s.maxHp) st.hp = Math.min(c.s.maxHp, st.hp + 1 + Math.floor(c.s.lv / 2));
+      const px = c.s.px || {};
+      if (px.regen && !st.down && !st.dead && st.hp < c.s.maxHp) st.hp = Math.min(c.s.maxHp, st.hp + px.regen + Math.floor(c.s.lv / 2));
+      if (st.march) st.march--;
+    });
+    const rh = Math.max.apply(null, [0].concat(pcs.filter((c) => !c.st.down && !c.st.dead).map((c) => (c.s.px && c.s.px.rheal) || 0)));
+    if (rh) pcs.forEach((c) => {
+      if (!c.st.down && !c.st.dead) c.st.hp = Math.min(c.s.maxHp, c.st.hp + rh);
     });
   }
   function summonCheck(mobs, out, opt, cf) {
@@ -2328,7 +2389,8 @@
       const strong = live.some((t) => (t.kind === 'mob' && t.boss) || tHp(t) >= 3 * avgDmg(c.s));
       const hurtAlly = allies.some((a) => !a.st.dead && (a.st.down || a.st.hp < a.s.maxHp * 0.4));
       let want = false;
-      if (d.cls === '牧师' || d.cls === '吟游诗人') want = hurtAlly;
+      if (d.cls === '牧师') want = hurtAlly;
+      else if (d.cls === '吟游诗人') want = hurtAlly || (live.length >= 3 && st.uses >= 2);
       else if (d.cls === '狂战士') want = !st.rage;
       else if (d.cls === '法师' || d.cls === '游侠') want = live.length >= 2 || strong;
       else if (d.cls === '圣骑士') want = strong || tHp(foes[ti]) > avgDmg(c.s);
@@ -2336,6 +2398,7 @@
       else if (d.cls === '盗贼') want = strong || st.hp < c.s.maxHp / 2;
       if (want && pcSkill(c, foes, ti, allies, out).ok) return;
     }
+    if (d.cls === '吟游诗人' && skills !== false && Math.random() < 0.4) return viciousMock(c, foes, ti, out);
     pcAttack(c, foes, ti, {}, out);
   }
   function squeeze(log, keep) {
@@ -2536,6 +2599,7 @@
     }
     if (res.frog) {
       d.frog = now() + res.frog * MIN;
+      d.cnt.frog++;
       gains.push(`🐸 变成青蛙 ${res.frog} 分钟（名字前会多一只青蛙）`);
     }
     if (res.al) addAlign(d, res.al);
@@ -2557,6 +2621,7 @@
         out.push('🎁 ' + giveItem(d, makeItem(d, 'x', rollRarity(o.tier))));
       } else {
         d.frog = now() + 30 * MIN;
+        d.cnt.frog++;
         out.push('戒指猛地收紧……你变成了一只青蛙！呱。（30 分钟后变回来，戒指也化成了灰）');
       }
     },
@@ -2588,6 +2653,7 @@
       } else if (x < 0.9) out.push('扑通。什么都没发生。');
       else {
         d.frog = now() + 20 * MIN;
+        d.cnt.frog++;
         out.push('井里伸出一只青蛙手把你拉了下去……你变成了一只青蛙。呱。（20 分钟）');
       }
     },
@@ -2829,7 +2895,7 @@
   }
   function combatStatus(run, pcs) {
     const cb = run.cb;
-    const foes = cb.mobs.map((m, i) => `${CIRCLE[i]}${m.name} ${m.hp > 0 ? m.hp + '/' + m.mhp : '☠️'}`).join('  ');
+    const foes = cb.mobs.map((m, i) => `${CIRCLE[i]}${m.name} ${m.hp > 0 ? m.hp + '/' + m.mhp + (m.fx && m.fx.stun ? '💫' : '') : '☠️'}`).join('  ');
     const party = pcs
       .map((c) => {
         const st = c.st;
@@ -2838,11 +2904,13 @@
         else if (st.down) s = st.stable ? '😵昏迷' : `💀倒地(✔${st.ds[0]}✖${st.ds[1]})`;
         else s = `${st.hp}/${c.s.maxHp}${cb.acted[c.uid] ? '✅' : '⏳'}`;
         if (st.rage) s += '😡';
+        if (st.march) s += '📯';
         if (!st.dead && !st.down) s += `✨${st.uses}`;
         return `${c.name} ${s}`;
       })
       .join(' · ');
-    return `【第 ${cb.round} 回合】${foes}\n队伍：${party}\n👉 .攻击 [编号] ｜ .技能 [编号] ｜ .喝药 [@队友]`;
+    const bard = pcs.some((c) => c.d.cls === '吟游诗人' && !c.st.dead);
+    return `【第 ${cb.round} 回合】${foes}\n队伍：${party}\n👉 .攻击 [编号] ｜ .技能 [编号] ｜ .喝药 [@队友]${bard ? '\n🎻 吟游诗人：.嘲讽 [编号] ｜ .演奏 弹/唱/吹/拉' : ''}`;
   }
   function checkEnd(run, pcs, out) {
     if (!run.cb) return true;
@@ -3357,7 +3425,10 @@
     if (!d.cls) return needChar();
     const out = [];
     const run = myRun(S.uid, out);
-    if (!run) return out.concat(['你现在不在战斗中。.探索 去野外，或者 .地城 找群友组队。']);
+    if (!run) {
+      if (kind === 'song' && d.cls === '吟游诗人') return out.concat(songList(null)).concat(['（现在不在战斗中。想在酒馆卖艺的话：.公会 演出）']);
+      return out.concat(['你现在不在战斗中。.探索 去野外，或者 .地城 找群友组队。']);
+    }
     if (run.state !== 'combat' || !run.cb) return out.concat(['现在没有在战斗。']).concat(runStatus(run));
     if (roundTimeout(run, out)) {
       if (run.done || !run.cb) return out;
@@ -3371,11 +3442,22 @@
       if (!run.done) saveRun(run);
       return out.concat([`你这回合已经行动过了。等待 ${waiting.map((c) => c.name).join('、')}（超过 ${getCfg().roundSec} 秒没动的人会自动普通攻击）`]);
     }
-    const n = parseInt(S.w[0], 10);
+    const n = parseInt(S.w.filter((w) => /^\d+$/.test(w))[0], 10);
+    const wd = S.w.filter((w) => !/^\d+$/.test(w) && w !== '演奏');
     const ti = n >= 1 && n <= run.cb.mobs.length ? n - 1 : -1;
+    const bard = me.d.cls === '吟游诗人';
+    if (kind === 'skill' && /^(嘲讽|嘲笑|恶毒嘲笑|骂|嘴炮)$/.test(wd[0] || '')) kind = 'mock';
+    if (kind === 'mock' && !bard) return out.concat([pick(NONBARD_MOCK)]);
+    if (kind === 'song' && !bard) return out.concat(['你翻遍背包也没找到乐器。（吹拉弹唱是吟游诗人的本事，你可以 .技能）']);
+    let song = '';
+    if (bard && (kind === 'skill' || kind === 'song') && wd[0]) {
+      song = songKey(wd[0]);
+      if (!song) return out.concat([`没有「${wd[0]}」这首曲子。`]).concat(songList(me));
+    }
     if (ti >= 0 && run.cb.mobs[ti].hp <= 0) out.push(`${CIRCLE[ti]}已经倒下了，改打别的。`);
-    if (kind === 'skill') {
-      const r = pcSkill(me, run.cb.mobs, ti, pcs, out);
+    if (kind === 'mock') viciousMock(me, run.cb.mobs, ti, out);
+    else if (kind === 'skill' || kind === 'song') {
+      const r = pcSkill(me, run.cb.mobs, ti, pcs, out, song);
       if (!r.ok) return out.concat([r.msg]);
     } else pcAttack(me, run.cb.mobs, ti, {}, out);
     run.cb.acted[S.uid] = 1;
@@ -3397,7 +3479,7 @@
         if (!run.done) saveRun(run);
         return out;
       }
-      if (run.state === 'combat') return out.concat(['战斗中请用 .攻击 / .技能 / .喝药。']);
+      if (run.state === 'combat') return out.concat(['战斗中请用 .攻击 / .技能 / .喝药（吟游诗人还有 .嘲讽 / .演奏）。']);
       return out.concat(runStatus(run));
     }
     if (d.ex) {
@@ -3442,6 +3524,449 @@
     d.hp = Math.min(s.maxHp, d.hp + rollDice(POTIONS[name].heal));
     const free = usePotion(d, name);
     return out.concat([`🧪 ${cname(d)} 喝下一瓶${name}：+${d.hp - before} HP（${d.hp}/${s.maxHp}）　还剩 ${d.inv[name] || 0} 瓶${free}`]);
+  }
+
+  // ======================= 转职 =======================
+  // b：属性加成 atk 命中 / dmg 伤害 / ac / hp(每级) / uses 技能次数 / init 先攻 / crit 暴击范围 / att 额外攻击 / dc 法术DC / front 仇恨
+  // px：战斗特效 hit 命中追加伤害 / pet 伙伴 / dr 减伤 / dodge 闪避 / vamp 吸血 / regen 回血 / rheal 全队回血 / heal 治疗加成
+  //     kill 击倒追击 / first 先手必暴 / stunCrit 暴击震慑 / undying 濒死保 1 HP / aura 全队 AC / shield 护盾次数 / mock 嘲讽加成 / song 曲子加成
+  const JOB_LV = 5;
+  const SP_LV = 8;
+  const JOB_FEE = 300;
+  const JOBS = {
+    剑豪: { base: '战士', ic: '🗡️', d: '居合一闪：命中 +1，伤害 +2，19~20 暴击；击倒敌人时顺势追击一次', b: { atk: 1, dmg: 2, crit: 1 }, px: { kill: 1 }, say: '「拔刀的瞬间，胜负已分。」' },
+    守护骑士: { base: '战士', ic: '🛡️', d: '不动如山：AC +2，HP +3/级，挨打减伤 3，更容易吸引火力；在场时全队 AC +1', b: { ac: 2, hp: 3, front: 3 }, px: { dr: 3, aura: 1 }, say: '「在我倒下之前，谁也别想碰我的同伴。」' },
+    魔剑士: { base: '战士', ic: '⚡', d: '剑与魔法：每次命中追加 1d6 雷电伤害；战意涌动次数 +1', b: { uses: 1 }, px: { hit: { n: '魔剑', dice: '1d6', dt: 'lightning' } }, say: '剑身上缠绕起噼啪作响的电光。' },
+    血怒战狂: { base: '狂战士', ic: '🩸', d: '越打越嗨：造成伤害的 1/4 转成自己的 HP', b: {}, px: { vamp: 0.25 }, say: '「血……更多的血！」' },
+    兽魂战士: { base: '狂战士', ic: '🐻', d: '熊之图腾：HP +2/级，每回合回 1+等级/2 HP', b: { hp: 2 }, px: { regen: 1 }, say: '你身后浮现出一头巨熊的虚影。' },
+    巨人杀手: { base: '狂战士', ic: '🪨', d: '块头越大越好砍：伤害 +2，打首领、巨人、龙每次命中再加 1d10', b: { dmg: 2 }, px: { hit: { n: '巨人杀手', dice: '1d10', dt: 'phys', vs: ['giant', 'dragon', 'boss'] } }, say: '「块头大？那就多砍几斧。」' },
+    圣殿骑士: { base: '圣骑士', ic: '⛪', d: '守护光环：伤害 +1，在场时全队 AC +1，每回合全队回 3 HP', b: { dmg: 1 }, px: { aura: 1, rheal: 3 }, say: '圣光从你身上扩散开来，笼罩了整支队伍。' },
+    复仇者: { base: '圣骑士', ic: '⚖️', d: '誓仇：伤害 +2，19~20 暴击，暴击时敌人被震慑一回合', b: { dmg: 2, crit: 1 }, px: { stunCrit: 1 }, say: '「以女神之名，罪人必将伏诛。」' },
+    曙光守望者: { base: '圣骑士', ic: '🌅', d: '永不倒下：命中 +1，HP +1/级，挨打减伤 2，每场战斗第一次 HP 归零时保留 1 HP', b: { atk: 1, hp: 1 }, px: { undying: 1, dr: 2 }, say: '晨曦为你镀上了一层金边。' },
+    神射手: { base: '游侠', ic: '🎯', d: '百步穿杨：命中 +2，伤害 +3，19~20 暴击', b: { atk: 2, dmg: 3, crit: 1 }, px: {}, say: '「我从不失手。……好吧，很少。」' },
+    驯兽师: { base: '游侠', ic: '🐺', d: '狼伙伴：每回合你行动后，你的狼会扑咬一个敌人（2d6+等级/2）', b: {}, px: { pet: { n: '狼伙伴', ic: '🐺', dice: '2d6', v: '扑咬' } }, say: '一头灰狼从林子里走出来，在你脚边坐下。' },
+    魔物猎人: { base: '游侠', ic: '🪝', d: '专业对口：打亡灵、魔物、野兽、巨人、恶魔、龙每次命中追加 2d6', b: {}, px: { hit: { n: '弱点打击', dice: '2d6', dt: 'phys', vs: ['undead', 'monster', 'fiend', 'dragon', 'beast', 'giant'] } }, say: '你的笔记本上写满了各种怪物的弱点。' },
+    刺客: { base: '盗贼', ic: '🔪', d: '一击必杀：每场战斗第一次攻击有优势，命中必定暴击；每次命中追加 1d6 毒素', b: {}, px: { first: 1, hit: { n: '毒刃', dice: '1d6', dt: 'poison' } }, say: '「你不会看到我的。」' },
+    怪盗: { base: '盗贼', ic: '🎩', d: '神出鬼没：25% 几率完全闪开攻击，先攻 +3，暗影步次数 +1', b: { init: 3, uses: 1 }, px: { dodge: 0.25 }, say: '「预告函已经送到了。今晚，我来取走你的心——还有你的钱包。」' },
+    奥术骗徒: { base: '盗贼', ic: '🃏', d: '魔法戏法：每次命中追加 1d8 心灵伤害，并让敌人下一轮攻击劣势', b: {}, px: { hit: { n: '幻术', dice: '1d8', dt: 'psychic' }, mockHit: 1 }, say: '你的影子朝敌人做了个鬼脸。' },
+    元素使: { base: '法师', ic: '🌋', d: '元素亲和：法术 DC +1，戏法伤害 +2，技能次数 +1', b: { dc: 1, dmg: 2, uses: 1 }, px: {}, say: '火、冰、雷在你的指尖轮流跳舞。' },
+    召唤师: { base: '法师', ic: '🔯', d: '使魔：每回合你行动后，石像使魔会攻击一个敌人（1d10+等级/2 力场伤害）', b: {}, px: { pet: { n: '石像使魔', ic: '🗿', dice: '1d10', dt: 'force', v: '一头撞向' } }, say: '魔法阵里爬出一只石头做的小怪物，冲你行了个礼。' },
+    结界师: { base: '法师', ic: '🔷', d: '绝对防御：AC +2，护盾术多挡一次；在场时全队 AC +1', b: { ac: 2 }, px: { shield: 1, aura: 1 }, say: '透明的六边形光幕在你周围展开。' },
+    大祭司: { base: '牧师', ic: '🕊️', d: '慈悲：治疗量 +5，治疗次数 +1，每回合全队回 3 HP', b: { uses: 1 }, px: { heal: 5, rheal: 3 }, say: '「女神从不放弃任何一个孩子。」' },
+    战斗神官: { base: '牧师', ic: '🔨', d: '战锤祷言：一次攻击两下', b: { att: 1 }, px: {}, say: '「女神说要爱你的敌人。所以我会温柔地送他们去见女神。」' },
+    驱魔师: { base: '牧师', ic: '📿', d: '净化：每次命中追加 2d6 光耀，打亡灵和恶魔翻倍', b: {}, px: { hit: { n: '净化', dice: '2d6', dt: 'radiant', dbl: ['undead', 'fiend'] } }, say: '你的圣徽在黑暗中发出刺眼的白光。' },
+    剑舞者: { base: '吟游诗人', ic: '💃', d: '剑之舞：伤害 +2，AC +2，边跳边砍边骂', b: { dmg: 2, ac: 2 }, px: {}, say: '你踩着节拍拔出细剑，披风转出一个漂亮的圆。' },
+    毒舌评论家: { base: '吟游诗人', ic: '🗯️', d: '恶毒嘲笑大师：.嘲讽 DC +2、伤害多一颗骰，骂到破防的几率大增', b: { dc: 2 }, px: { mock: 1 }, say: '「我不是针对谁，我是说在座的各位怪物，都是垃圾。」' },
+    传奇歌姬: { base: '吟游诗人', ic: '🎤', d: '天籁之音：所有曲子效果 +50%，演奏次数 +1', b: { uses: 1 }, px: { song: 0.5 }, say: '你开嗓的一瞬间，连风都停了下来。' },
+
+    // —— 特殊转职（隐藏职业）：Lv8 + 条件 ——
+    勇者: { sp: 1, ic: '☀️', h: '参与讨伐魔君真身（「光之勇者」）', req: (d) => (d.wbk || 0) >= 1, d: '光之加护：伤害 +2，每次命中追加 1d8 光耀（打恶魔翻倍），濒死保 1 HP，在场时全队 AC +1', b: { dmg: 2 }, px: { hit: { n: '勇者之光', dice: '1d8', dt: 'radiant', dbl: ['fiend'] }, undying: 1, aura: 1 }, say: '你手中的武器亮起了和三百年前那位勇者一样的光。' },
+    骑士王: { sp: 1, ic: '👑', cls: ['战士', '圣骑士'], h: '战士或圣骑士，守序善良（守序 ≥6、善良 ≥3），打倒过魔将', req: (d) => d.al[0] >= 6 && d.al[1] >= 3 && rankOf(d) >= 3, d: '王之剑：命中 +2、伤害 +2、AC +1，在场时全队 AC +1、每回合全队回 2 HP', b: { atk: 2, dmg: 2, ac: 1 }, px: { aura: 1, rheal: 2 }, say: '石中剑……不，是醉龙亭门口那把插了三百年的旧剑，被你一下拔了出来。' },
+    剑圣: { sp: 1, ic: '🌸', cls: ['战士'], h: '战士，大成功 15 次或拥有天赋〈剑圣之资〉', req: (d) => d.cnt.n20 >= 15 || d.us === '剑圣之资', d: '剑之极致：命中 +2，18~20 暴击，击倒敌人顺势追击', b: { atk: 2, crit: 2 }, px: { kill: 1 }, say: '「剑，已经不需要拔了。」' },
+    龙骑士: { sp: 1, ic: '🐉', cls: ['战士', '狂战士', '圣骑士', '游侠'], h: '龙裔的战士/狂战士/圣骑士/游侠，打倒过灰烬之王', req: (d) => d.race === '龙裔' && !!d.cleared['灰烬峰龙巢'], d: '龙血觉醒：AC +1，HP +2/级，飞龙伙伴每回合俯冲撕咬（2d6 龙脉伤害）', b: { ac: 1, hp: 2 }, px: { pet: { n: '飞龙', ic: '🐲', dice: '2d6', dt: 'drag', v: '俯冲撕咬' } }, say: '灰烬峰上空传来一声龙吟，一头幼龙落在了你的肩膀上。' },
+    魔王: { sp: 1, ic: '😈', h: '阵营邪恶（善恶值 ≤ -6）且击杀 200', req: (d) => d.al[1] <= -6 && d.cnt.kills >= 200, d: '（自称）魔王：伤害 +3，造成伤害的 30% 转成 HP，更容易被盯上', b: { dmg: 3, front: 2 }, px: { vamp: 0.3 }, say: '「呼哈哈哈！从今天起，我就是新的魔王！」……巴尔泽卡大概会很困扰。' },
+    死灵法师: { sp: 1, ic: '💀', cls: ['法师', '牧师'], h: '法师或牧师，阵营偏邪恶（善恶值 ≤ -3），打倒过死灵君主莫格斯', req: (d) => d.al[1] <= -3 && !!d.cleared['鸦冢古墓'], d: '亡者大军：骷髅仆从每回合攻击（2d6 黯蚀），造成伤害的 15% 转成 HP', b: {}, px: { pet: { n: '骷髅仆从', ic: '💀', dice: '2d6', dt: 'necrotic', v: '咔哒咔哒地砍向' }, vamp: 0.15 }, say: '莫格斯的骨杖在你手里轻轻震了一下。地底传来咔哒咔哒的声音。' },
+    大贤者: { sp: 1, ic: '📚', cls: ['法师'], h: '法师，天赋〈奥术泉涌〉〈洞察之眼〉〈天纵之才〉之一，或出身学者', req: (d) => ['奥术泉涌', '洞察之眼', '天纵之才'].indexOf(d.us) >= 0 || d.bg === '学者', d: '万法归一：法术 DC +2，技能次数 +2，戏法伤害 +3', b: { dc: 2, uses: 2, dmg: 3 }, px: {}, say: '阿斯特拉皇家学院连夜寄来了名誉教授的聘书——当年就是他们把你赶出来的。' },
+    圣女: { sp: 1, ic: '💫', cls: ['牧师'], h: '牧师，阵营善良（善恶值 ≥ 6）', req: (d) => d.al[1] >= 6, d: '女神代行者：治疗量 +8，治疗次数 +1，每回合全队回 4 HP，濒死保 1 HP', b: { uses: 1 }, px: { heal: 8, rheal: 4, undying: 1 }, say: '神殿的钟在没人敲的情况下自己响了。老祭司跪了下来。' },
+    偶像: { sp: 1, ic: '🌟', cls: ['吟游诗人'], h: '吟游诗人，在公会演出 10 次（.公会 演出）', req: (d) => d.cnt.show >= 10, d: '全大陆的偶像：曲子效果 +50%，演奏次数 +2，解锁专属曲目「应援·偶像演唱会」', b: { uses: 2 }, px: { song: 0.5, idol: 1 }, say: '醉龙亭门口排起了长队，有人举着写着你名字的木牌。' },
+    嘴炮之王: { sp: 1, ic: '👄', cls: ['吟游诗人'], h: '吟游诗人，恶毒嘲笑骂中 100 次', req: (d) => d.cnt.mock >= 100, d: '骂人不带脏字：.嘲讽 DC +3、伤害多两颗骰，骂中必定破防（首领有一半几率扛住）', b: { dc: 3 }, px: { mock: 2 }, say: '据说连魔君听到你的名字，都会下意识地捂住耳朵。' },
+    影王: { sp: 1, ic: '🌑', cls: ['盗贼'], h: '盗贼，击杀 300', req: (d) => d.cnt.kills >= 300, d: '影之王：每场战斗第一击必暴，25% 闪开攻击，暗影步次数 +2', b: { uses: 2 }, px: { first: 1, dodge: 0.25 }, say: '王都所有的影子，从今天起都听你的。' },
+    兽王: { sp: 1, ic: '🦁', h: '兽耳族，或驯兽师和任意群友羁绊达到「生死之交」', req: (d) => d.race === '兽耳族' || (d.job === '驯兽师' && !!bestBond(d) && bondLv(d.bond[bestBond(d)]) >= 4), d: '百兽之王：狼王和苍鹰每回合各攻击一次，先攻 +3', b: { init: 3 }, px: { pet: { n: '狼王', ic: '🐺', dice: '1d10', v: '扑咬' }, pet2: { n: '苍鹰', ic: '🦅', dice: '1d8', v: '俯冲啄向' } }, say: '黑木林里的野兽一齐抬起头，朝着你的方向发出长嚎。' },
+    厨神: { sp: 1, ic: '🍳', h: '天赋〈篝火厨艺〉，或请客 10 次', req: (d) => d.us === '篝火厨艺' || d.cnt.treat >= 10, d: '吃饱了才有力气：HP +3/级，每回合全队回 3 HP，自己再回 1+等级/2', b: { hp: 3 }, px: { rheal: 3, regen: 1 }, say: '醉龙亭的老板娘哭着求你留下来当主厨。' },
+    赌神: { sp: 1, ic: '🎰', h: '天赋〈命运眷顾〉，或大成功 25 次', req: (d) => d.us === '命运眷顾' || d.cnt.n20 >= 25, d: '梭哈：18~20 暴击，15% 闪开攻击，暴击时敌人被吓呆一回合', b: { crit: 2 }, px: { dodge: 0.15, stunCrit: 1 }, say: '「人生就是一场豪赌。而我，从来没输过。」' },
+    异世界勇者: { sp: 1, ic: '📱', h: '出身「异乡人」', req: (d) => d.bg === '异乡人', d: '现代知识无双：命中 +1、技能次数 +1，每次命中追加 1d6 力场（“这在我们那儿叫物理学”）', b: { atk: 1, uses: 1 }, px: { hit: { n: '现代知识', dice: '1d6', dt: 'force' } }, say: '转职水晶上浮现出一行谁也看不懂的文字：「Lv.MAX」。' },
+    青蛙骑士: { sp: 1, ic: '🐸', h: '变成青蛙 3 次', req: (d) => d.cnt.frog >= 3, d: '呱：HP +1/级，20% 几率跳开攻击，舌头每次命中追加 1d6 毒素', b: { hp: 1 }, px: { dodge: 0.2, hit: { n: '毒舌头', dice: '1d6', dt: 'poison' } }, say: '「呱。」（翻译：我已经回不去了。）' },
+    不死王: { sp: 1, ic: '⚰️', h: '阵亡 5 次', req: (d) => d.cnt.deaths >= 5, d: '死习惯了：濒死保 1 HP，每回合回 2+等级/2 HP，挨打减伤 2', b: {}, px: { undying: 1, regen: 2, dr: 2 }, say: '神殿给你办了张复活年卡。' },
+  };
+  const JOB_KEYS = Object.keys(JOBS);
+  const AMY_JOB = ['恭喜转职！新的公会卡要三天才能做好……先用旧的凑合一下吧！', '好帅！……啊，我是说，手续办好了！', '转职成功！今天的麦酒我请——就一杯哦。', '这、这个职业在灰岩镇可是第一位呢！'];
+  const AMY_SP = ['诶诶诶诶诶？！隐、隐藏职业？！这个我只在公会手册的最后一页见过……', '分会长！分会长！！转职水晶它——它在发光！', '我、我需要坐一下……请稍等，我去拿登记表……登记表上没有这一栏啊！', '……今天的事情，我会写进醉龙亭的历史里的。'];
+  function jobOf(d) {
+    const J = d && d.job && JOBS[d.job];
+    if (!J) return null;
+    if (!J.sp && J.base !== d.cls) return null;
+    if (J.sp && J.cls && J.cls.indexOf(d.cls) < 0) return null;
+    return J;
+  }
+  function jobApply(d, s) {
+    const J = jobOf(d);
+    s.px = (J && J.px) || {};
+    s.job = J ? d.job : '';
+    s.front = 0;
+    if (!J) return s;
+    const b = J.b || {};
+    s.atk += b.atk || 0;
+    s.dmgBonus += b.dmg || 0;
+    s.ac += b.ac || 0;
+    s.maxHp += (b.hp || 0) * s.lv;
+    s.uses += b.uses || 0;
+    s.init += b.init || 0;
+    s.crit -= b.crit || 0;
+    s.attacks += b.att || 0;
+    s.dc += b.dc || 0;
+    s.front = b.front || 0;
+    return s;
+  }
+  function spClsOk(d, k) {
+    const J = JOBS[k];
+    return !J.cls || J.cls.indexOf(d.cls) >= 0;
+  }
+  function spOk(d, k) {
+    const J = JOBS[k];
+    if (!J || !J.sp || d.lv < SP_LV || !spClsOk(d, k)) return false;
+    try {
+      return !!J.req(d);
+    } catch (e) {
+      return false;
+    }
+  }
+  function spAll(d) {
+    return JOB_KEYS.filter((k) => JOBS[k].sp && spOk(d, k));
+  }
+  function spReady(d) {
+    return spAll(d).filter((k) => k !== d.job);
+  }
+  function jobLabel(d) {
+    const J = jobOf(d);
+    return J ? `${d.cls}→${J.ic}${d.job}` : d.cls;
+  }
+  function jobFind(w) {
+    if (!w) return '';
+    if (JOBS[w]) return w;
+    return JOB_KEYS.filter((k) => k.indexOf(w) >= 0)[0] || '';
+  }
+  function jobListText(d) {
+    const J = jobOf(d);
+    const lines = [`🔰 转职水晶 · ${cname(d)}（Lv${d.lv} ${jobLabel(d)}）`];
+    if (J) lines.push(`当前职业：${J.ic}${d.job} —— ${J.d}`);
+    lines.push(`【${d.cls}的进阶职业】Lv${JOB_LV} 解锁${d.lv < JOB_LV ? `（还差 ${JOB_LV - d.lv} 级）` : ''}`);
+    JOB_KEYS.filter((k) => !JOBS[k].sp && JOBS[k].base === d.cls).forEach((k) => lines.push(`${k === d.job ? '▶' : ''}${JOBS[k].ic}${k}：${JOBS[k].d}`));
+    lines.push(`【特殊转职 · 隐藏职业】Lv${SP_LV} + 隐藏条件${d.lv < SP_LV ? `（还差 ${SP_LV - d.lv} 级）` : ''}`);
+    const other = [];
+    JOB_KEYS.filter((k) => JOBS[k].sp).forEach((k) => {
+      const S = JOBS[k];
+      if (!spClsOk(d, k)) return other.push(`${k}（${S.cls.join('/')}）`);
+      if (k === d.job) lines.push(`▶${S.ic}${k}：${S.d}`);
+      else if (spOk(d, k)) lines.push(`✅${S.ic}${k}：${S.d}`);
+      else lines.push(`🔒${k}：${S.h}`);
+    });
+    if (other.length) lines.push(`其他职业专属：${other.join('、')}`);
+    lines.push(`.转职 职业名 —— 转职（第一次免费，之后每次改换收 ${JOB_FEE} 金币手续费）`);
+    return lines;
+  }
+  function cmdJob(S) {
+    const d = S.d;
+    if (!d.cls) return needChar();
+    const w = S.w[0] || '';
+    if (!w || w === '列表' || w === '帮助') return jobListText(d);
+    const k = jobFind(w);
+    if (!k) return `没有叫「${w}」的职业。发送 .转职 看看你能转什么。`;
+    if (k === d.job && jobOf(d)) return `你已经是${k}了。`;
+    const J = JOBS[k];
+    if (!J.sp) {
+      if (J.base !== d.cls) return `「${k}」是${J.base}的进阶职业，你是${d.cls}。发送 .转职 看看你的选项。`;
+      if (d.lv < JOB_LV) return `要 Lv${JOB_LV} 才能转职（你现在 Lv${d.lv}）。先去 .探索 和 .地城 攒经验吧！`;
+    } else if (!spOk(d, k)) {
+      if (!spClsOk(d, k)) return `「${k}」是${J.cls.join('/')}专属的隐藏职业。`;
+      return `🔒「${k}」的转职条件还没满足：${J.h}${d.lv < SP_LV ? `，并且要 Lv${SP_LV}` : ''}。`;
+    }
+    if (d.runId) return '地城里没有转职水晶，先回醉龙亭吧。';
+    const old = jobOf(d) ? d.job : '';
+    const cost = old ? JOB_FEE : 0;
+    if (d.gold < cost) return `改换职业要交 ${cost} 金币手续费（你只有 ${d.gold}）。`;
+    d.gold -= cost;
+    const before = sheet(d);
+    d.job = k;
+    const after = sheet(d);
+    d.hp = clamp((d.hp || 0) + Math.max(0, after.maxHp - before.maxHp), 1, after.maxHp);
+    const say = J.say ? (J.say.charAt(0) === '「' ? `${cname(d)}：${J.say}` : J.say) : '';
+    let lines;
+    if (J.sp) {
+      const nth = (parseInt(ext.storageGet('spc_' + k), 10) || 0) + 1;
+      ext.storageSet('spc_' + k, String(nth));
+      lines = [
+        '🌌 转职水晶突然剧烈震动，醉龙亭里所有的灯同时熄灭了——',
+        `🔔《世界之声》……确认到隐藏条件。个体名「${cname(d)}」，解放隐藏职业「${k}」${J.ic}。`,
+        `🔔《世界之声》这是艾瑟兰大陆第 ${nth} 位「${k}」。`,
+        `📖 ${J.d}`,
+        say,
+        `柜台小姐艾米：「${pick(AMY_SP)}」`,
+      ];
+    } else {
+      lines = [
+        '📜 醉龙亭 · 转职柜台',
+        `艾米接过你的公会卡，把它放在转职水晶上。水晶亮起了${J.ic}的光——`,
+        `🔔《世界之声》个体名「${cname(d)}」职业变更：${d.cls} → ${k}${J.ic}。`,
+        `📖 ${J.d}`,
+        say,
+        `柜台小姐艾米：「${pick(AMY_JOB)}」`,
+      ];
+    }
+    if (cost) lines.push(`（交了 ${cost} 金币手续费。以前当「${old}」的日子，就当是人生经验吧）`);
+    lines.push(`❤️ ${d.hp}/${after.maxHp}　🛡️ AC ${after.ac}　⚔️ 命中 ${sgn(after.atk)}　✨ ${skillName(d)} ×${after.uses}`);
+    return lines.filter((x) => x);
+  }
+
+  // ======================= 吟游诗人：吹拉弹唱 & 恶毒嘲笑 =======================
+  const SONGS = {
+    激励之歌: { k: '弹', ic: '🎸', al: ['弹', '激励', '鲁特琴', '琴', '激励之歌'], d: '全队回血、救起倒地的人，获得激励骰（两回合内攻击和伤害 +1dX）' },
+    安眠曲: { k: '唱', ic: '🎙️', al: ['唱', '安眠', '催眠', '摇篮曲', '安眠曲'], d: '血少的敌人一个个睡着，下回合动不了（首领有一半几率扛住）' },
+    战斗进行曲: { k: '吹', ic: '📯', al: ['吹', '进行曲', '号角', '笛子', '冲锋号', '战斗进行曲'], d: '全队两回合内所有攻击都有优势' },
+    悲怆小调: { k: '拉', ic: '🎻', al: ['拉', '小调', '悲怆', '提琴', '二胡', '悲怆小调'], d: '所有敌人感知豁免，失败的受到心灵伤害并且下一轮攻击劣势' },
+    偶像演唱会: { k: '应援', ic: '🌟', idol: 1, al: ['应援', '演唱会', 'live', 'LIVE', '偶像演唱会'], d: '（偶像专属）全队回血 + 激励骰 + 两回合攻击优势' },
+  };
+  const SONG_LINE = {
+    激励之歌: ['扫出一串激昂的和弦', '弹起了家乡的小调，旋律暖得像壁炉', '一脚踩上石头，来了段鲁特琴独奏'],
+    安眠曲: ['轻轻哼起了摇篮曲', '用最温柔的嗓音唱起「睡吧，睡吧」', '唱了一首据说能让巨龙打瞌睡的老歌'],
+    战斗进行曲: ['吹响了冲锋号', '吹起王国骑士团的进行曲', '鼓起腮帮子吹了一段激昂的笛子'],
+    悲怆小调: ['拉起了一段让人心碎的小调', '拉了一首听了就想哭的曲子', '用提琴拉了一首……光是听着就觉得人生没有意义的曲子'],
+    偶像演唱会: ['站上最高的石头大喊「大家——跟我一起！」', '不知道从哪掏出了一根荧光棒，开始了今晚的演唱会'],
+  };
+  const SONG_CROWD = ['{m}不自觉地跟着打起了拍子。', '{m}的脚尖在偷偷点地。', '{m}愣住了：“……还挺好听的。”', '{m}捂住了耳朵，但是没用。', '{m}下意识地掏出一枚铜币扔了过来。', '远处传来一声狼嚎，好像是在和声。'];
+  const INSULT = {
+    any: ['“你长得像哥布林的远房亲戚。”', '“这就是你最强的一击？我奶奶挠痒痒都比这用力。”', '“我见过的石头都比你聪明。”', '“你的口臭比你的武器还危险。”', '“你妈妈是一只史莱姆！”', '“别紧张，输给我不丢人——丢人的是你的长相。”', '“你是来打架的，还是来搞笑的？”', '“我要是你，我就躲回洞里一辈子不出来。”', '“有人告诉过你吗？你的存在本身就是一个大失败。”'],
+    humanoid: ['“你的盔甲是租来的吧？”', '“你妈喊你回家吃饭。”', '“就你这身手，还是回去种地吧。”', '“你的武器是从垃圾堆里捡的吧——哦，你本人也是。”'],
+    undead: ['“你身上的味道，隔三条街都闻得到。”', '“死了还要出来上班，你是有多穷？”', '“你的骨头是批发的吧，怎么少了两根？”', '“连坟墓都不要你，所以你才跑出来的吧？”'],
+    dragon: ['“这么大一只，原来就是条会喷火的蜥蜴。”', '“你那堆金币是假的，我咬过了。”', '“刷牙了吗？你喷出来的不是火，是口臭。”', '“你妈下了一窝蛋，就你这颗没孵好。”'],
+    beast: ['“坐下！握手！……连这都不会？”', '“你身上有跳蚤，我看见了。”', '“好狗狗……哦不对，你连狗都不如。”'],
+    giant: ['“长这么大个子，脑子是一点都没长啊。”', '“你每天都撞门框吧？看得出来。”', '“你的影子都比你聪明。”'],
+    fiend: ['“地狱招人的门槛这么低吗？”', '“你那对角是拿面团捏的吧？”', '“魔君派你来？看来他手下是真没人了。”'],
+    monster: ['“你到底是什么东西？被踩扁的布丁吗？”', '“你妈当年一定很后悔。”', '“丑成这样，你是自己长的还是被诅咒的？”'],
+    elemental: ['“一团火也敢叫元素？我家壁炉都比你旺。”', '“你就是传说中的……室温？”'],
+    pc: ['“你的人物卡是借来的吧？”', '“你上次大成功是什么时候？去年？”', '“你的天赋是〈存在感稀薄〉吗？”', '“公会卡还是铜牌吧？哦，不好意思。”'],
+  };
+  const INSULT_NAME = [
+    ['格鲁克', '“大王？你们那个村一共几个人？”'],
+    ['莫格斯', '“四魔将里最弱的那个，说的就是你吧？”'],
+    ['薇瑞迪丝', '“你的毒雾是在掩盖体味吧？”'],
+    ['伊格罗', '“打了三百年铁，打出来的兵器还没我的琴弦结实。”'],
+    ['伊格尼斯', '“守着一堆金子不花，你就是条守财奴蜥蜴。”'],
+    ['巴尔泽卡', '“三百年前输过一次了，还好意思出来？”'],
+    ['魔君', '“封印里睡得舒服吗？要不要回去再睡三百年？”'],
+    ['史莱姆', '“果冻成精了？”'],
+    ['宝箱怪', '“打开一看，里面只有口臭。”'],
+    ['哥布林', '“你站起来还没我的靴子高。”'],
+  ];
+  const MOCK_RESIST = ['面不改色：“就这？”', '冷笑一声：“我妈骂得比你狠。”', '根本没听懂你在说什么。', '翻了个白眼。', '假装没听见，但耳朵红了。'];
+  const MOCK_BREAK = ['气得原地跳脚', '蹲在角落里画圈圈', '哭着说“我回去就告诉我妈”', '气得忘了自己要干什么', '陷入了深深的自我怀疑', '捂着胸口说不出话'];
+  const NONBARD_MOCK = ['你张了张嘴，憋出一句：“你……你坏！”敌人愣了一下，然后笑了。（恶毒嘲笑是吟游诗人的看家本领）', '你想骂两句，结果咬到了舌头。（这种事还是交给吟游诗人吧）', '你骂了一句“笨蛋”。全场沉默。（恶毒嘲笑要吟游诗人才行）'];
+  function insultFor(t) {
+    for (let i = 0; i < INSULT_NAME.length; i++) if (t.name.indexOf(INSULT_NAME[i][0]) >= 0 && Math.random() < 0.6) return INSULT_NAME[i][1];
+    if (t.kind === 'pc') return pick(INSULT.pc.concat(INSULT.any));
+    const pool = INSULT.any.slice();
+    (t.tags || []).forEach((g) => {
+      if (INSULT[g]) INSULT[g].forEach((x) => pool.push(x, x));
+    });
+    return pick(pool);
+  }
+  function songKey(w) {
+    if (!w) return '';
+    if (SONGS[w]) return w;
+    return Object.keys(SONGS).filter((k) => SONGS[k].al.indexOf(w) >= 0)[0] || '';
+  }
+  function songList(c) {
+    const px = (c && c.s.px) || {};
+    const lines = [`🎵 吹拉弹唱 · 曲目单${c ? `（还能演奏 ${c.st.uses} 次）` : ''}`];
+    Object.keys(SONGS).forEach((k) => {
+      const S = SONGS[k];
+      if (S.idol && !px.idol) return;
+      lines.push(`${S.ic}${S.k}·${k}：${S.d}`);
+    });
+    lines.push('.演奏 曲名（例如 .演奏 安眠曲、.演奏 吹）；不指定会自动挑最合适的');
+    lines.push('.嘲讽 [敌人编号] —— 恶毒嘲笑，不耗次数');
+    return lines;
+  }
+  function liveIdx(foes) {
+    const r = [];
+    foes.forEach((t, i) => {
+      if (!tDown(t)) r.push(i);
+    });
+    return r;
+  }
+  // 返回 { ok, msg }
+  function playSong(c, foes, ti, allies, out, key) {
+    const s = c.s;
+    const st = c.st;
+    const lv = s.lv;
+    const px = s.px || {};
+    const live = liveIdx(foes);
+    let k = key || '';
+    if (k && SONGS[k].idol && !px.idol) return { ok: false, msg: '「偶像演唱会」是偶像的专属曲目——在公会多演几场出名吧（.公会 演出）' };
+    if (!k) {
+      const hurtAlly = allies.some((a) => !a.st.dead && (a.st.down || a.st.hp < a.s.maxHp * 0.5));
+      if (hurtAlly) k = px.idol ? '偶像演唱会' : '激励之歌';
+      else if (live.length >= 3) k = Math.random() < 0.5 ? '安眠曲' : '悲怆小调';
+      else if (live.length >= 2) k = '悲怆小调';
+      else k = '战斗进行曲';
+    }
+    const mul = 1 + (px.song || 0);
+    st.uses--;
+    const S = SONGS[k];
+    out.push(`${S.ic}${c.name} ${pick(SONG_LINE[k])}——【${S.k}·${k}】！`);
+    if (k === '激励之歌' || k === '偶像演唱会') {
+      const dice = lv >= 9 ? 3 : lv >= 5 ? 2 : 1;
+      const idie = lv >= 10 ? 10 : lv >= 5 ? 8 : 6;
+      const parts = [];
+      allies.forEach((a) => {
+        if (a.st.dead) return;
+        const r = healPc(a, Math.round((rollN(dice, 8) + s.m.cha) * mul));
+        a.st.insp = { d: idie, r: 2 };
+        if (k === '偶像演唱会') a.st.march = 2;
+        parts.push(`${a.name}+${r.n}${r.rev ? '（站起来了！）' : ''}`);
+      });
+      out.push(`   ${parts.join(' ')}；全队获得激励骰 d${idie}（两回合）${k === '偶像演唱会' ? '，并且两回合内攻击全部优势！台下（？）响起了应援声' : ''}`);
+    } else if (k === '安眠曲') {
+      let pool = Math.round(rollN(3 + lv, 8) * mul);
+      const slept = [];
+      const awake = [];
+      live
+        .slice()
+        .sort((a, b) => foes[a].hp - foes[b].hp)
+        .forEach((i) => {
+          const t = foes[i];
+          if (t.kind === 'pc') return;
+          if (t.boss) {
+            if (Math.random() < 0.5) {
+              t.fx.stun = 1;
+              t.fx.stunTxt = '打着呼噜睡着了（💤）';
+              slept.push(tLabel(t, i));
+            } else awake.push(`${tLabel(t, i)}打了个哈欠，硬撑着没睡`);
+            return;
+          }
+          if (t.hp <= pool) {
+            pool -= t.hp;
+            t.fx.stun = 1;
+            t.fx.stunTxt = '睡得正香（💤）';
+            slept.push(tLabel(t, i));
+          }
+        });
+      out.push(`   ${slept.length ? `💤 ${slept.join('、')} 睡着了！下回合动不了` : '可惜敌人太精神了，谁都没睡着'}${awake.length ? '；' + awake.join('；') : ''}`);
+    } else if (k === '战斗进行曲') {
+      const parts = [];
+      allies.forEach((a) => {
+        if (a.st.dead || a.st.down) return;
+        a.st.march = 2;
+        if (mul > 1) a.st.insp = { d: lv >= 5 ? 8 : 6, r: 2 };
+        parts.push(a.name);
+      });
+      out.push(`   ${parts.join('、')} 热血沸腾！两回合内所有攻击都有优势${mul > 1 ? '，还获得了激励骰' : ''}`);
+    } else if (k === '悲怆小调') {
+      const dmg = Math.round(rollN(2 + Math.floor(lv / 2), 6) * mul);
+      const parts = [];
+      live.forEach((i) => {
+        const t = foes[i];
+        const sv = ri(1, 20) + (t.kind === 'pc' ? pcSave(t, 'wis') : t.sv);
+        const ok = sv >= s.dc;
+        const r = hurt(t, ok ? Math.floor(dmg / 2) : dmg, 'psychic');
+        if (!ok) tFx(t).mock = 1;
+        addKill(c, t);
+        parts.push(`${tLabel(t, i)}${ok ? '(忍住了，减半)' : '(哭了)'}-${r.n}${r.note}${t.kind !== 'pc' && t.hp <= 0 ? '☠️' : ''}`);
+      });
+      out.push(`   心灵 ${dmg}（DC${s.dc} 感知豁免减半，失败的下一轮攻击劣势）：${parts.join(' ')}`);
+    }
+    const alive = liveIdx(foes);
+    if (alive.length && Math.random() < 0.5) out.push('   ' + pick(SONG_CROWD).replace('{m}', foes[alive[0]].name));
+    return { ok: true };
+  }
+  function viciousMock(c, foes, ti, out) {
+    const s = c.s;
+    const px = s.px || {};
+    breathHook(c, foes, out);
+    if (ti < 0 || ti >= foes.length || tDown(foes[ti])) ti = firstAlive(foes);
+    if (ti < 0) return;
+    const t = foes[ti];
+    const sb = t.kind === 'pc' ? pcSave(t, 'wis') : t.sv;
+    const sv = ri(1, 20);
+    const tot = sv + sb;
+    const head = `🗯️${c.name} 对${tLabel(t, ti)}发动【恶毒嘲笑】：${insultFor(t)}`;
+    const svTxt = `${t.name} 感知豁免 🎲${sv}${sgn(sb)}=${tot}`;
+    if (sv !== 1 && tot >= s.dc) {
+      out.push(`${head}\n   ${svTxt} ≥ DC${s.dc}，${pick(MOCK_RESIST)}`);
+    } else {
+      const pd = parseDice(s.die);
+      const dmg = Math.max(1, rollN(pd.n * Math.min(2, s.attacks) + (px.mock || 0), pd.s) + s.dmgBonus);
+      const r = hurt(t, dmg, 'psychic');
+      tFx(t).mock = 1;
+      let brk = '';
+      const need = px.mock >= 2 ? 0 : px.mock ? 3 : 5;
+      if (t.kind !== 'pc' && !tDown(t) && (sv === 1 || s.dc - tot >= need)) {
+        const b = pick(MOCK_BREAK);
+        t.fx.stun = 1;
+        t.fx.stunTxt = b;
+        brk = `\n   💢${t.name} 破防了！${b}（下回合动不了）`;
+      }
+      addKill(c, t);
+      if (!c.sim) c.d.cnt.mock++;
+      const after = t.kind === 'pc' ? `${t.st.hp}/${t.s.maxHp}` : t.hp <= 0 ? '☠️被骂死了' : `${t.hp}/${t.mhp}`;
+      out.push(`${head}\n   ${svTxt} < DC${s.dc}，💥骂中了！${r.n} 心灵伤害${r.note}（${after}），下一轮攻击劣势${brk}`);
+    }
+    petHook(c, foes, out);
+  }
+  // 伙伴（驯兽师/召唤师/死灵法师/龙骑士/兽王）：每回合主人行动后攻击一次
+  function petHook(c, foes, out) {
+    const px = c.s.px || {};
+    if (!px.pet || c.st.down || c.st.dead) return;
+    if (!c.st.rf) c.st.rf = {};
+    if (c.st.rf.pet) return;
+    c.st.rf.pet = 1;
+    [px.pet, px.pet2].forEach((p) => {
+      if (!p) return;
+      let ti = -1;
+      foes.forEach((t, i) => {
+        if (tDown(t)) return;
+        if (ti < 0 || tHp(t) < tHp(foes[ti])) ti = i;
+      });
+      if (ti < 0) return;
+      const t = foes[ti];
+      const r = ri(1, 20);
+      const b = c.s.prof + 3;
+      const tot = r + b;
+      const crit = r === 20;
+      const hit = r !== 1 && (crit || tot >= tAc(t));
+      const head = `   ${p.ic}${p.n}${p.v}${tLabel(t, ti)}：🎲${r}+${b}=${tot}`;
+      if (!hit) return out.push(`${head} 未命中`);
+      const pd = parseDice(p.dice);
+      const dt = p.dt === 'drag' ? DRAGON_LINE[c.d.drag || 0].t : p.dt || 'phys';
+      const res = hurt(t, rollN(pd.n * (crit ? 2 : 1), pd.s) + Math.floor(c.s.lv / 2), dt);
+      addKill(c, t);
+      const after = t.kind === 'pc' ? `${t.st.hp}/${t.s.maxHp}` : t.hp <= 0 ? '☠️击倒' : `${t.hp}/${t.mhp}`;
+      out.push(`${head} ${crit ? '💥暴击！' : '命中'} ${res.n} 伤害${res.note}（${after}）`);
+    });
+  }
+  // 公会演出：每天一次的表演检定
+  const SHOW_BARD = ['抱着鲁特琴跳上了醉龙亭的小舞台', '清了清嗓子，开始了今晚的独唱会', '拉起提琴，又吹了段笛子，最后一个人唱完了整部歌剧'];
+  const SHOW_OTHER = { 战士: '表演了胸口碎大石', 狂战士: '表演了徒手劈桌子（老板的脸黑了）', 圣骑士: '朗诵了一整篇骑士誓言', 游侠: '蒙着眼睛射中了老板头顶的苹果', 盗贼: '表演了一套纸牌魔术（顺便摸走了三个钱包，又还回去了）', 法师: '变了个魔术——把火球变没了，连同半张桌子', 牧师: '带着全场一起祷告，有人感动哭了' };
+  const SHOW_RES = [
+    ['台下一片寂静。角落里有人咳嗽了一声。', '一个醉汉朝你扔了半块面包。'],
+    ['台下响起稀稀拉拉的掌声。', '几个冒险者礼貌地点了点头。'],
+    ['全场叫好！铜币像下雨一样扔上了台。', '酒馆老板偷偷给你加了一杯麦酒。'],
+    ['全场起立欢呼：「安可！安可！」连柜台后的艾米都在跟着拍手！', '整个醉龙亭都疯了，有人当场为你写起了歌。'],
+  ];
+  function showCmd(S) {
+    const d = S.d;
+    if (d.runId) return '你还在地城里，没有舞台。';
+    if (d.showDay === today()) return '你今天已经演过一场了，嗓子要休息。明天再来！';
+    d.showDay = today();
+    const bard = d.cls === '吟游诗人';
+    const r = doCheck(d, { sk: '表演', dc: 12 });
+    const tier = r.crit || r.total >= 22 ? 3 : r.total >= 17 ? 2 : r.ok ? 1 : 0;
+    const gold = Math.round([3, 15, 35, 70][tier] * (1 + Math.floor(d.lv / 3)) * (bard ? 1.5 : 1));
+    d.gold += gold;
+    d.cnt.show++;
+    const lines = [`🎤 ${cname(d)} ${bard ? pick(SHOW_BARD) : SHOW_OTHER[d.cls] || '上台表演了一段'}`, r.line, pick(SHOW_RES[tier]) + `（+${gold} 金币）`];
+    if (tier >= 1) gainXp(d, 5 * d.lv * tier);
+    if (tier === 3) {
+      let n = 0;
+      rosterUids().forEach((u) => {
+        const o = U(u);
+        if (!o.cls || o.insp) return;
+        o.insp = 1;
+        n++;
+      });
+      if (n) lines.push(`✨ 今天在醉龙亭的冒险者都被感染了，${n} 人获得💡灵感！`);
+    }
+    if (bard && d.job !== '偶像' && d.cnt.show < 10) lines.push(`（演出 ${d.cnt.show}/10 场——听说演满十场，会被王都的星探发掘……）`);
+    return lines;
   }
 
   // ======================= 建卡 =======================
@@ -3517,6 +4042,8 @@
     d.us = rollUnique();
     d.rk = 0;
     d.title = '';
+    delete d.job;
+    delete d.spseen;
     if (race === '龙裔') d.drag = ri(0, DRAGON_LINE.length - 1);
     else delete d.drag;
     d.hp = sheet(d).maxHp;
@@ -3598,7 +4125,7 @@
     const C = CLASSES[d.cls];
     const lines = [`📜 公会卡·状态栏【${cname(d)}】`];
     lines.push(`Lv${d.lv}　EXP ${d.lv >= MAX_LV ? 'MAX' : d.xp + '/' + xpNeed(d.lv)}　🏅公会 ${rankName(d)}　💰 ${d.gold} 金币${d.insp ? '　💡灵感' : ''}`);
-    lines.push(`称号「${titleOf(d)}」　${d.race}·${d.cls}（出身：${d.bg} · ${alignName(d.al)}）`);
+    lines.push(`称号「${titleOf(d)}」　${d.race}·${jobLabel(d)}（出身：${d.bg} · ${alignName(d.al)}）`);
     const bb = bestBond(d);
     if (bb && U(bb).cls) lines.push(`🤝 最佳搭档：${cname(U(bb))}（${BOND_LV[bondLv(d.bond[bb])].n}）`);
     lines.push(`❤️ ${d.hp}/${s.maxHp}　🛡️ AC ${s.ac}　先攻 ${sgn(s.init)}　熟练 +${s.prof}`);
@@ -3611,6 +4138,7 @@
       lines.push(`📚 擅长：${s.skills.filter((x, i, a) => a.indexOf(x) === i).join(' ')}${s.expert.length ? `（专精 ${s.expert.join(' ')}）` : ''}`);
       lines.push(`🧬 ${RACES[d.race].desc}`);
       lines.push(`📖 ${C.passive}`);
+      if (jobOf(d)) lines.push(`🔰 ${d.job}：${JOBS[d.job].d}`);
       lines.push(`🎲 大成功 ${d.cnt.n20} · 大失败 ${d.cnt.n1} · 击杀 ${d.cnt.kills} · 倒地 ${d.cnt.downs} · 阵亡 ${d.cnt.deaths} · 通关 ${d.cnt.clears} · 比武 ${d.cnt.duelW}胜${d.cnt.duelL}负`);
     }
     return lines;
@@ -3630,6 +4158,8 @@
     if (d.gold >= 300 && (!d.gear.w || d.gear.w.b < 1)) tips.push('钱够了：.公会 升级 武器');
     const wb = wbLoad();
     if (wb && !wb.dead && !d.runId && wbLeft(d) <= 0) tips.unshift(`.讨伐 —— 魔君真身正在肆虐（${wb.hp}/${wb.mhp}），快去支援群友！`);
+    if (d.lv >= JOB_LV && !jobOf(d)) tips.unshift('.转职 —— 你已经可以转职了！去醉龙亭的转职水晶看看');
+    else if (spReady(d).length) tips.unshift(`.转职 ${spReady(d)[0]} —— 你满足了隐藏职业的条件！`);
     return tips.slice(0, 3);
   }
   function hubText(S) {
@@ -3819,6 +4349,7 @@
       lines.push('💍 优秀饰品（随机一种）　250 金币');
       lines.push(`🛏️ 休息：HP 回满，${restCost ? restCost + ' 金币' : '今天第一次免费'}`);
       lines.push(`🎁 送礼：.公会 送 @人 金币数 / 药水 [数量] / 饰品名（加深羁绊）`);
+      lines.push(`🎤 演出：.公会 演出（每天一次，表演检定赚赏钱；吟游诗人更拿手，演出大成功全场获得灵感）`);
       lines.push(`🍺 请客：.公会 请客（${20 + 10 * rosterUids().length} 金币左右，全群回血 30% + 💡灵感，每天一次）`);
       lines.push(`你有 ${d.gold} 金币。指令：.公会 买 治疗药水 [数量] ｜ .公会 升级 武器/护甲 ｜ .公会 买 饰品 ｜ .公会 休息 ｜ .公会 卖 饰品名`);
       return lines;
@@ -3865,6 +4396,7 @@
     }
     if (sub === '送' || sub === '赠送' || sub === '送礼') return giftCmd(S);
     if (sub === '请客' || sub === '请喝酒' || sub === '请酒') return treatCmd(S);
+    if (sub === '演出' || sub === '卖艺' || sub === '表演' || sub === '唱歌') return showCmd(S);
     if (sub === '卖' || sub === '出售') return sellBag(d, S.w[1]);
     return '酒馆老板没听懂。发送 .公会 看看有什么。';
   }
@@ -3888,7 +4420,8 @@
         autoAct(me, [foe], [me], log);
       }
       if (tDown(A) || tDown(B)) break;
-      endRound([A, B]);
+      endRound([A]);
+      endRound([B]);
     }
     let win;
     if (tDown(A) !== tDown(B)) win = tDown(A) ? B : A;
@@ -4003,7 +4536,9 @@
       '.公会 —— 公会等级、买药水、升级装备、休息回血',
       '.比武 @人 —— 和群友切磋（不掉血）',
       '.讨伐 —— 打倒四魔将后，全群合力讨伐魔君真身',
-      '.冒险 羁绊 —— 和群友的羁绊；.公会 送 @人 礼物 / .公会 请客',
+      '.冒险 羁绊 —— 和群友的羁绊；.公会 送 @人 礼物 / .公会 请客 / .公会 演出',
+      '.转职 —— Lv5 进阶职业（每个职业 3 选 1），Lv8 解锁隐藏职业',
+      '🎻 吟游诗人：.嘲讽 [编号] 恶毒嘲笑 ｜ .演奏 [曲名] 吹拉弹唱',
       '发送 .冒险帮助 全部 看全部玩法',
     ];
     if (!all) return core;
@@ -4023,6 +4558,9 @@
       '  HP 归零会倒地，每回合死亡豁免：三次成功稳住，三次失败阵亡（出地城后由神殿复活，收获减半）',
       '  队友超过 2 分钟不动，再有人发指令就替 TA 自动攻击；.地城 撤退 带着战利品离开，全灭会丢一半',
       '  永夜黑塔可以选层数：.地城 黑塔 3，越高越难、奖励越好',
+      '【转职】Lv5 在醉龙亭的转职水晶转职，每个职业有 3 种进阶职业（剑豪/守护骑士/魔剑士、驯兽师、刺客、召唤师、战斗神官、毒舌评论家……），第一次免费，之后改换收 300 金币',
+      '【隐藏职业】Lv8 起满足特殊条件才能转：勇者、骑士王、剑圣、龙骑士、魔王、死灵法师、大贤者、圣女、偶像、嘴炮之王、影王、兽王、厨神、赌神、异世界勇者、青蛙骑士、不死王……条件满足时《世界之声》会提醒，.转职 查看',
+      '【吟游诗人】.嘲讽 [编号]：恶毒嘲笑，不耗次数，骂中了造成心灵伤害+敌人下一轮劣势，骂太狠会让敌人破防一回合动不了 ｜ .演奏 弹/唱/吹/拉：激励之歌/安眠曲/战斗进行曲/悲怆小调 ｜ .公会 演出：每天卖艺一次',
       '【成长】经验升级（最高 10 级），4/8 级加属性，5 级起近战职业攻击两次、法术变强；装备有 优秀/稀有/史诗/传说，传说装备带特效',
       '【公会】.公会 / .公会 买 治疗药水 3 / .公会 升级 武器 / .公会 买 饰品 / .公会 休息（每天第一次免费）',
       '【委托】公会每天发 3 个委托，做到就自动领奖，全部完成额外送药水和灵感',
@@ -4152,6 +4690,10 @@
           const ts = titlesOf(x);
           if (Array.isArray(x.tseen)) ts.filter((t) => x.tseen.indexOf(t) < 0).forEach((t) => NOTES.push(`🔔《世界之声》个体名「${cname(x)}」获得称号「${t}」。（.冒险 称号 ${t} 可以换上）`));
           x.tseen = ts;
+          const sp = spAll(x);
+          const prev = x.spseen || [];
+          sp.filter((k) => prev.indexOf(k) < 0).forEach((k) => NOTES.push(`🔔《世界之声》……检测到个体名「${cname(x)}」满足隐藏职业「${k}」${JOBS[k].ic}的转职条件。（.转职 ${k}）`));
+          x.spseen = sp;
         });
         if (UC[uid] && UC[uid].cls && UC[uid].usNew) {
           delete UC[uid].usNew;
@@ -4289,6 +4831,7 @@
     if (d.gold < cost) return `请全酒馆喝一轮要 ${cost} 金币，你只有 ${d.gold}。`;
     d.gold -= cost;
     d.treatDay = today();
+    d.cnt.treat++;
     const out = [`🍺 ${cname(d)} 拍下 ${cost} 金币：「今晚的酒我请了！」醉龙亭里一片欢呼。`];
     const names = [];
     list.forEach((u) => {
@@ -4401,7 +4944,7 @@
       mobTurn(m, 0, [c], log);
       endRound([c]);
     }
-    out.push(`⚔️ ${cname(d)}（Lv${d.lv} ${d.cls}）冲向了黑暗魔君！`);
+    out.push(`⚔️ ${cname(d)}（Lv${d.lv} ${jobOf(d) ? d.job : d.cls}）冲向了黑暗魔君！`);
     squeeze(log, 8).forEach((l) => out.push(l));
     const base = b.hp - Math.max(0, m.hp);
     let bonus = 0;
@@ -4573,12 +5116,15 @@
   defCmd(['技能'], '地城战斗：.技能 [敌人编号]，使用职业技能', (S) => cmdCombat(S, 'skill'));
   defCmd(['喝药', '药水'], '喝治疗药水：.喝药 [药名] [@队友]', cmdPotion);
   defCmd(['公会', '酒馆'], '冒险者公会：.公会 [买/升级/休息/卖/送/请客]', cmdTavern);
+  defCmd(['转职'], '转职：.转职 查看进阶/隐藏职业，.转职 职业名', cmdJob);
+  defCmd(['嘲讽', '恶毒嘲笑'], '吟游诗人·恶毒嘲笑：.嘲讽 [敌人编号]', (S) => cmdCombat(S, 'mock'));
+  defCmd(['演奏', '吹拉弹唱'], '吟游诗人·吹拉弹唱：.演奏 [曲名]（弹/唱/吹/拉）', (S) => cmdCombat(S, 'song'));
   defCmd(['讨伐', '讨伐魔君'], '全群讨伐魔君真身：.讨伐（出击）/ .讨伐 鼓舞 / .讨伐 状态', cmdRaid);
   defCmd(['比武'], '和群友切磋：.比武 @人 [赌注]，.比武 接受/拒绝', cmdDuel);
   defCmd(['冒险榜', '冒险排行'], '本群冒险者排行：.冒险榜 [类别]', (S) => boardText(S, S.w[0]));
 
   // 本地测试用（海豹里不会触发）
   if (typeof globalThis !== 'undefined' && globalThis.__FA_TEST__) {
-    globalThis.__FA_TEST__ = { sheet: sheet, loadUser: loadUser, DUNGEONS: DUNGEONS, MON: MON, CLASSES: CLASSES, RACES: RACES, EVENTS: EVENTS, CHOICES: CHOICES, xpNeed: xpNeed, rollStats: rollStats };
+    globalThis.__FA_TEST__ = { sheet: sheet, loadUser: loadUser, DUNGEONS: DUNGEONS, MON: MON, CLASSES: CLASSES, RACES: RACES, EVENTS: EVENTS, CHOICES: CHOICES, xpNeed: xpNeed, rollStats: rollStats, JOBS: JOBS, mkPc: mkPc, newState: newState, mkMob: mkMob, autoAct: autoAct, mobTurn: mobTurn, endRound: endRound, firstAlive: firstAlive, tDown: tDown };
   }
 })();
