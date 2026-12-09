@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         西幻冒险
 // @author       Inuuuuu2
-// @version      3.3.0
-// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、演出卖艺、公会等级 F→S，.转职 Lv5 进阶职业 / Lv8 隐藏职业，吟游诗人 .嘲讽 恶毒嘲笑 .演奏 吹拉弹唱，.比武 切磋。发送 .冒险帮助 查看玩法。
+// @version      3.4.0
+// @description  剑与魔法的西幻冒险，带一点轻小说味（DnD 规则 + 天赋觉醒 / 公会状态栏 / 世界之声）：.建卡 在神殿觉醒天赋，.冒险 人物卡，.探索 野外遭遇，.地城 和群友组队讨伐黑暗魔君麾下的四魔将、攀登永夜黑塔，.讨伐 全群合力讨伐魔君真身，.公会 买药升级、送礼请客、演出卖艺、公会等级 F→S，.转职 Lv5 进阶职业 / Lv8 隐藏职业，吟游诗人 .嘲讽 恶毒嘲笑 .演奏 吹拉弹唱，.剧情 主线故事，.事件 全群动态事件，.游乐园 刮刮乐/赛跑/卡牌/彩票换坐骑跟班，.比武 切磋。发送 .冒险帮助 查看玩法。
 // @timestamp    2026-12-09
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'fantasy_adventure';
-  const VERSION = '3.3.0';
+  const VERSION = '3.4.0';
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const MAX_LV = 10;
@@ -96,6 +96,7 @@
   const TITLES = [
     { n: '弑君者', h: '对魔君真身打出最后一击', f: (d) => (d.wbl || 0) >= 1 },
     { n: '光之勇者', h: '和群友一起讨伐魔君真身', f: (d) => (d.wbk || 0) >= 1 },
+    { n: '艾瑟兰的英雄', h: '完成主线剧情（.剧情）', f: (d) => !!d.msqDone },
     { n: '王国英雄', h: '打倒魔君的投影（永夜黑塔）', f: (d) => d.cleared['永夜黑塔'] },
     { n: '屠龙者', h: '打倒灰烬之王', f: (d) => d.cleared['灰烬峰龙巢'] },
     { n: '魔将杀手', h: '打倒两名魔将', f: (d) => ['鸦冢古墓', '银月森林', '深炉矿坑', '灰烬峰龙巢'].filter((k) => d.cleared[k]).length >= 2 },
@@ -110,6 +111,12 @@
     { n: '神殿的常客', h: '阵亡 3 次', f: (d) => d.cnt.deaths >= 3 },
     { n: '富甲一方', h: '持有 5000 金币', f: (d) => d.gold >= 5000 },
     { n: '比武冠军', h: '比武赢 10 次', f: (d) => d.cnt.duelW >= 10 },
+    { n: '一夜暴富', h: '星辉彩票中头奖', f: (d) => !!d.lottoWin },
+    { n: '卡牌大师', h: '收集 20 种卡牌', f: (d) => Object.keys(d.cards || {}).length >= 20 },
+    { n: '赛跑之王', h: '魔物赛跑押中 10 次', f: (d) => (d.cnt.raceW || 0) >= 10 },
+    { n: '动态事件达人', h: '完成 10 场动态事件', f: (d) => (d.cnt.fate || 0) >= 10 },
+    { n: '星辉贵宾', h: '在星辉游乐园兑换', f: (d) => (d.own || []).indexOf('星辉贵宾') >= 0 },
+    { n: '游乐园常客', h: '在星辉游乐园兑换', f: (d) => (d.own || []).indexOf('游乐园常客') >= 0 },
     { n: '初出茅庐', h: '', f: () => true },
   ];
   const DRAGON_LINE = [
@@ -1252,6 +1259,8 @@
     seal.ext.registerIntConfig(ext, 'duelStakePerLv', 50, '比武赌注上限 = 等级 × 这个数', '比武');
     seal.ext.registerIntConfig(ext, 'raidCdMin', 180, '讨伐魔君：每人两次行动至少间隔几分钟', '讨伐魔君');
     seal.ext.registerIntConfig(ext, 'raidReviveH', 72, '讨伐魔君：魔君被打倒后几小时复活（会变强）', '讨伐魔君');
+    seal.ext.registerIntConfig(ext, 'fateCdMin', 120, '动态事件：两场之间至少间隔几分钟（之后群里有人玩就有概率触发）', '动态事件');
+    seal.ext.registerIntConfig(ext, 'fateMin', 30, '动态事件：每场限时几分钟', '动态事件');
   }
   function cfgInt(k, fb) {
     try {
@@ -1272,6 +1281,8 @@
       duelStakePerLv: Math.max(0, cfgInt('duelStakePerLv', 50)),
       raidCdMin: Math.max(1, cfgInt('raidCdMin', 180)),
       raidReviveH: Math.max(1, cfgInt('raidReviveH', 72)),
+      fateCdMin: Math.max(10, cfgInt('fateCdMin', 120)),
+      fateMin: Math.max(5, cfgInt('fateMin', 30)),
     };
   }
 
@@ -1290,7 +1301,7 @@
   function saveJSON(key, v) {
     ext.storageSet(key, v === null || v === undefined ? '' : JSON.stringify(v));
   }
-  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold', 'mock', 'show', 'frog', 'treat'];
+  const CNT_KEYS = ['n20', 'n1', 'kills', 'deaths', 'downs', 'runs', 'clears', 'explore', 'duelW', 'duelL', 'boss', 'checks', 'gold', 'mock', 'show', 'frog', 'treat', 'fate', 'raceW', 'cardW'];
   function loadUser(uid) {
     let d = loadJSON('u_' + uid, null);
     if (!d || typeof d !== 'object') d = {};
@@ -2413,9 +2424,15 @@
     const lv = d.lv;
     const s = sheet(d);
     const c = mkPc(d, newState(s, Math.max(1, d.hp)));
-    const opt = exploreScale(lv);
+    const opt = exploreScale(f.lv ? Math.min(lv, f.lv) : lv);
+    if (f.hp) opt.hp *= f.hp;
     const foes = [];
-    for (let i = 0; i < (f.n || 1); i++) foes.push(mkMob(f.m, opt));
+    for (let i = 0; i < (f.n || 1); i++) {
+      const m = mkMob(f.m, opt);
+      if (f.name) m.name = f.name;
+      foes.push(m);
+    }
+    if (d.minion && Math.random() < 0.4) out.push('🐾 ' + pick(MINION_LINE).replace('{m}', d.minion));
     out.push(`⚔️ 遭遇：${foes.map((m, i) => `${CIRCLE[i]}${m.name}(HP${m.hp} AC${m.ac})`).join(' ')}`);
     const log = [];
     const first = f.first || ri(1, 20) + s.init >= ri(1, 20) + foes[0].sv;
@@ -3063,8 +3080,22 @@
       xm = 0.5;
       tags.push('等级比地城高太多，经验减半');
     }
-    const xp = Math.round(L.xp * mult * xm);
-    const gold = Math.round(L.gold * mult);
+    let xp = Math.round(L.xp * mult * xm);
+    let gold = Math.round(L.gold * mult);
+    if (reason === 'clear') {
+      if (dg.key === luckyDg() && d.luckDay !== today()) {
+        d.luckDay = today();
+        xp = Math.round(xp * 1.5);
+        gold = Math.round(gold * 1.5);
+        d.coin = (d.coin || 0) + 20;
+        tags.push('🎲今日随机任务：经验金币 ×1.5，+20🌟');
+      }
+      if (run.members.length > 1 && !L.first && d.mentorDay !== today() && run.members.some((u) => u !== uid && run.loot[u] && run.loot[u].first)) {
+        d.mentorDay = today();
+        d.coin = (d.coin || 0) + 15;
+        tags.push('🤝老带新 +15🌟');
+      }
+    }
     d.runId = '';
     d.hp = st.dead || st.down ? 1 : clamp(st.hp, 1, sheet(d).maxHp);
     d.hpAt = now();
@@ -3313,7 +3344,8 @@
       const extra = dg.abyss ? (d.abyss ? `，最深第 ${d.abyss} 层` : '') : cl ? `，通关 ${cl} 次` : '';
       out.push(`${lock ? '🔒' : dg.icon} ${dg.key}　Lv${dg.minLv}+${extra}${lock ? '' : cl ? '' : ' ✨首通有奖励'}`);
     });
-    out.push('推荐 2~4 人组队；人数越多怪越多，但奖励每人都拿全额。');
+    out.push(`🎲 今日随机任务：【${luckyDg()}】——今天第一次通关经验金币 ×1.5，再送 20🌟星币`);
+    out.push('推荐 2~4 人组队；人数越多怪越多，但奖励每人都拿全额。带第一次通关的新人还有老带新奖励。');
     return out;
   }
   function cmdDungeon(S) {
@@ -3969,6 +4001,778 @@
     return lines;
   }
 
+  // ======================= 动态事件（全群限时） =======================
+  const FATE_TRIES = 3;
+  const FATE_HIT_CD = 5 * MIN;
+  const FATES = [
+    { n: '暴走的枭熊', m: '枭熊', hp: 1, t: '灰岩镇外的麦田里，一头发狂的枭熊正在撕扯稻草人！农夫们缩在谷仓顶上大喊救命。', win: '枭熊轰然倒地。农夫们从谷仓顶上爬下来，抱着你们又哭又笑，硬塞了一筐土豆。', lose: '枭熊叼着最后一个稻草人跑回了林子。农夫叹气：“……至少人没事。”' },
+    { n: '商队遭袭', m: '强盗', hp: 4, name: '强盗团头目「独眼」巴克', t: '通往王都的大路上，一支商队被强盗团围住了！货车翻了，满地都是乱跑的鸡。', win: '「独眼」巴克被捆成了粽子。商队老板激动地说：“下次来王都，酒钱我包了！”', lose: '强盗们抢了两箱货跑了。不过鸡都被你们抓回来了。' },
+    { n: '巨魔下山', m: '巨魔', hp: 0.8, t: '一头巨魔晃晃悠悠地走进了集市，正抱着一桶腌鱼大吃特吃！', win: '巨魔打着饱嗝倒下了。腌鱼铺老板含泪统计损失：二十三桶。', lose: '巨魔吃饱了，自己晃回了山里。腌鱼铺老板坐在空桶上发呆。' },
+    { n: '幼龙闯进了麦田', m: '幼龙', hp: 2.5, name: '迷路的幼龙', t: '一头迷路的幼龙落在镇外的麦田里，一边哭一边喷火，麦子都快烤熟了！', win: '幼龙终于累了，缩成一团睡着了。镇长连夜写信给龙骑士团：“请把你们的孩子领回去。”', lose: '幼龙哭着飞走了，留下一片烤得香喷喷的麦田。' },
+    { n: '宝箱怪大游行', m: '宝箱怪', hp: 2.5, name: '宝箱怪首领', t: '有人在镇广场上摆了一排宝箱。第一个去开的小孩差点被吞掉——全是宝箱怪！', win: '宝箱怪们被一个个撬开了。最大的那只肚子里，有半年前失踪的镇长帽子。', lose: '宝箱怪们排着队蹦蹦跳跳地离开了小镇，像一支奇怪的游行队伍。' },
+    { n: '墓园闹鬼', m: '幽灵', hp: 3, name: '哭泣的怨灵', t: '入夜后，灰岩镇的墓园里传来了哭声。守墓老头吓得把铲子都扔了。', win: '怨灵终于安息了，临走前留下一句：“谢谢……我只是想有人陪我说说话。”', lose: '天亮了，哭声停了。不过守墓老头说，今晚它还会来。' },
+    { n: '采集月光草', ck: '求生', t: '神殿的药草用完了！老祭司拜托大家去黑木林采月光草——它只在今晚开花。', win: '一篮又一篮的月光草送进了神殿。老祭司笑得胡子都翘起来了。', lose: '天亮了，月光草都合上了花瓣。老祭司摆摆手：“没关系，明年还有。”' },
+    { n: '寻找走失的小仙子', ck: '察觉', t: '仙子女王的女儿在灰岩镇附近走丢了！仙子们急得满天乱飞，把路人的头发都扯乱了。', win: '小仙子被找到了——她躲在面包房的烤箱里偷吃蜂蜜面包。仙子女王撒下了一场亮晶晶的祝福。', lose: '最后是小仙子自己飞回去的。仙子女王瞪了你们一眼。' },
+    { n: '修补城墙', ck: '运动', t: '昨晚的暴风雨冲垮了一段城墙！守卫队长在城门口扯着嗓子招人：“有力气的都来搬石头！”', win: '城墙修好了，比原来还结实。守卫队长请大家喝了一整桶麦酒。', lose: '城墙只修好了一半。守卫队长：“剩下的……用木板先挡挡吧。”' },
+    { n: '安抚受惊的羊群', ck: '驯兽', t: '一声雷响，牧场的三百只羊全跑散了，有一只跑进了神殿，正在啃圣典！', win: '三百只羊一只不少地回到了牧场。啃圣典的那只被老祭司收养了。', lose: '还有七只羊没找到。牧场主说它们大概是去冒险了。' },
+    { n: '丰收祭的舞台', ck: '表演', t: '丰收祭的乐队迟到了！镇长急得团团转：“谁能上台撑撑场子？”', win: '这是灰岩镇有史以来最热闹的一场丰收祭！镇长当场宣布明年还请你们。', lose: '台下的观众陆陆续续回家了。乐队终于赶到的时候，只剩镇长一个人在鼓掌。' },
+  ];
+  const FATE_RANK = [
+    { n: '🥇金', x: 1.5, g: 1.5, c: 30 },
+    { n: '🥈银', x: 1.2, g: 1.2, c: 20 },
+    { n: '🥉铜', x: 1, g: 1, c: 10 },
+  ];
+  function dayNum() {
+    return Math.floor((now() + 8 * HOUR) / (24 * HOUR));
+  }
+  function rosterChars() {
+    return rosterUids()
+      .map((u) => U(u))
+      .filter((x) => x.cls);
+  }
+  function fateLoad() {
+    return CUR_GID ? loadJSON('fate_' + CUR_GID, null) : null;
+  }
+  function fateSave(f) {
+    if (CUR_GID) saveJSON('fate_' + CUR_GID, f);
+  }
+  function fateSpawn(force) {
+    const list = rosterChars();
+    const n = Math.max(1, list.length);
+    const avg = list.length ? Math.round(list.reduce((a, x) => a + x.lv, 0) / list.length) : 1;
+    const k = clamp(n * 0.5, 1.5, 4);
+    const i = ri(0, FATES.length - 1);
+    const F = FATES[i];
+    const f = { i: i, lv: avg, start: now(), end: now() + getCfg().fateMin * MIN, p: {}, done: 0 };
+    if (F.ck) {
+      f.need = Math.round(4 * k);
+      f.prog = 0;
+      f.dc = 12 + Math.floor(avg / 3);
+    } else {
+      f.mhp = Math.round(35 * avg * k);
+      f.hp = f.mhp;
+    }
+    fateSave(f);
+    return [
+      `📢【动态事件】${F.n}${force ? '' : '　——突然发生！'}`,
+      F.t,
+      F.ck ? `🎯 目标：大家一起完成 ${f.need} 点进度（${F.ck}检定 DC${f.dc}）` : `🎯 目标：讨伐${F.name || MON[F.m].name || F.m}（全群共享 HP ${f.mhp}）`,
+      `⏳ 限时 ${getCfg().fateMin} 分钟，每人最多出手 ${FATE_TRIES} 次。发送 .事件 参加！按贡献评 金/银/铜，有金币、经验和🌟星币。`,
+    ];
+  }
+  function fateTick() {
+    if (!CUR_GID) return;
+    let f = fateLoad();
+    if (f && !f.done && now() > f.end) {
+      fateFinish(f, false, NOTES);
+      fateSave(f);
+    }
+    if (f && !f.done) return;
+    const last = f ? f.end : 0;
+    if (now() - last < getCfg().fateCdMin * MIN) return;
+    if (Math.random() > 0.12) return;
+    if (!rosterChars().length) return;
+    fateSpawn(false).forEach((l) => NOTES.push(l));
+  }
+  function fateStatus(f) {
+    const F = FATES[f.i];
+    const who = Object.keys(f.p)
+      .map((u) => `${cname(U(u))}(${f.p[u].c})`)
+      .join('、');
+    return [`📢【动态事件】${F.n}　还剩 ${fmtMin(f.end - now())}`, F.ck ? `进度 ${hpBar(f.prog, f.need)} ${f.prog}/${f.need}` : `${F.name || MON[F.m].name || F.m} ${hpBar(f.hp, f.mhp)} ${f.hp}/${f.mhp}`, who ? `参战：${who}` : '还没有人参加！发送 .事件 出手'];
+  }
+  function fateFinish(f, won, out) {
+    f.done = 1;
+    f.won = won ? 1 : 0;
+    f.end = now();
+    const F = FATES[f.i];
+    const uids = Object.keys(f.p);
+    out.push(won ? `🎉【动态事件】${F.n}　完成！` : `⌛【动态事件】${F.n}　时间到，失败了……`);
+    out.push(won ? F.win : F.lose);
+    if (!uids.length) return;
+    const total = uids.reduce((a, u) => a + f.p[u].c, 0) || 1;
+    const sorted = uids.slice().sort((a, b) => f.p[b].c - f.p[a].c);
+    sorted.forEach((u, idx) => {
+      const d = U(u);
+      if (!d.cls) return;
+      const share = f.p[u].c / total;
+      const rk = !won ? 2 : idx === 0 || share >= 0.4 ? 0 : share >= 0.15 ? 1 : 2;
+      const R = FATE_RANK[rk];
+      const base = won ? 1 : 0.3;
+      const xp = Math.round(40 * d.lv * R.x * base);
+      const gold = Math.round(20 * d.lv * R.g * base);
+      const coin = won ? R.c : 5;
+      d.gold += gold;
+      d.cnt.gold += gold;
+      d.coin = (d.coin || 0) + coin;
+      if (won) d.cnt.fate++;
+      let extra = '';
+      if (won && rk === 0) extra = '　🎁 ' + giveItem(d, rollItem(d, clamp(Math.ceil(d.lv / 2), 1, 6)));
+      out.push(`· ${cname(d)}${won ? ' ' + R.n : ''}：+${xp} 经验 +${gold} 金币 +${coin}🌟星币${extra}`);
+      gainXp(d, xp);
+    });
+  }
+  function cmdFate(S) {
+    const d = S.d;
+    if (!d.cls) return needChar();
+    if (!CUR_GID) return '动态事件只在群里发生。';
+    const sub = S.w[0] || '';
+    let f = fateLoad();
+    if (f && !f.done && now() > f.end) {
+      const out = [];
+      fateFinish(f, false, out);
+      fateSave(f);
+      return out;
+    }
+    if (!f || f.done) {
+      if (sub === '开启' && S.master) return fateSpawn(true);
+      const left = f ? f.end + getCfg().fateCdMin * MIN - now() : 0;
+      return ['🌙 现在附近很平静，没有动态事件。', '动态事件会在大家玩的时候随机发生（群里任何人发冒险指令都可能触发），出现时全群会收到通知。', left > 0 ? `（上一场刚结束，至少 ${fmtMin(left)} 内不会再发生）` : '（随时可能发生……）', S.master ? '骰主可以 .事件 开启 立刻触发一场。' : ''].filter((x) => x);
+    }
+    if (sub === '状态' || sub === '查看') return fateStatus(f);
+    const F = FATES[f.i];
+    const me = f.p[S.uid] || { n: 0, c: 0, at: 0 };
+    if (me.n >= FATE_TRIES) return [`你已经出手 ${FATE_TRIES} 次了，交给其他人吧！`].concat(fateStatus(f));
+    if (me.at && now() - me.at < FATE_HIT_CD) return [`喘口气！${fmtMin(FATE_HIT_CD - (now() - me.at))}后才能再出手。`].concat(fateStatus(f));
+    if (d.runId) return '你还在地城里。';
+    const out = [];
+    let gain = 0;
+    if (F.ck) {
+      const r = doCheck(d, { sk: F.ck, dc: f.dc });
+      gain = r.crit ? 4 : r.ok ? 1 + Math.floor((r.total - f.dc) / 4) + 1 : 0;
+      gain = Math.min(gain, f.need - f.prog);
+      f.prog += gain;
+      out.push(`🎯 ${cname(d)} 加入了「${F.n}」！`, r.line, gain ? `进度 +${gain}（${f.prog}/${f.need}）` : '这次没帮上忙……');
+    } else {
+      const s = sheet(d);
+      if (d.hp < s.maxHp * 0.3) return `❤️ 你伤得太重了（${d.hp}/${s.maxHp}），先 .喝药 或 .公会 休息。`;
+      const m = mkMob(F.m, exploreScale(d.lv));
+      if (F.name) m.name = F.name;
+      m.mhp = f.mhp;
+      m.hp = f.hp;
+      const c = mkPc(d, newState(s, d.hp));
+      const log = [];
+      for (let r = 0; r < 3 && !tDown(c) && m.hp > 0; r++) {
+        autoAct(c, [m], [c], log);
+        if (m.hp <= 0) break;
+        mobTurn(m, 0, [c], log);
+        endRound([c]);
+      }
+      gain = Math.max(0, f.hp - Math.max(0, m.hp));
+      f.hp = Math.max(0, m.hp);
+      d.hp = Math.max(1, c.st.hp);
+      d.hpAt = now();
+      out.push(`⚔️ ${cname(d)} 加入了「${F.n}」！`);
+      squeeze(log, 7).forEach((l) => out.push(l));
+      out.push(`造成 ${gain} 伤害（${m.name} ${hpBar(f.hp, f.mhp)} ${f.hp}/${f.mhp}）`);
+    }
+    me.n++;
+    me.c += gain;
+    me.at = now();
+    f.p[S.uid] = me;
+    const done = F.ck ? f.prog >= f.need : f.hp <= 0;
+    if (done) fateFinish(f, true, out);
+    else out.push(`（你还能出手 ${FATE_TRIES - me.n} 次，还剩 ${fmtMin(f.end - now())}）`);
+    fateSave(f);
+    return out;
+  }
+  // 今日随机任务：每天一个地城有额外奖励
+  function luckyDg() {
+    const list = DUNGEONS.filter((x) => !x.abyss);
+    return list[dayHash('lucky') % list.length].key;
+  }
+
+  // ======================= 星辉游乐园 =======================
+  const PARK = '星辉游乐园';
+  const SCR_PAY = { 6: 500, 7: 300, 8: 150, 9: 80, 10: 50, 11: 40, 12: 30, 13: 25, 14: 20, 15: 20, 16: 25, 17: 30, 18: 40, 19: 60, 20: 80, 21: 120, 22: 200, 23: 350, 24: 600 };
+  const SCR_LINES = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8],
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8],
+    [0, 4, 8],
+    [2, 4, 6],
+  ];
+  const SCR_LN = ['第一横排', '第二横排', '第三横排', '第一竖列', '第二竖列', '第三竖列', '左上↘右下', '右上↙左下'];
+  const RACERS = [
+    { n: '跑蜥「闪电」', sp: 5 },
+    { n: '银鬃狼「月影」', sp: 4 },
+    { n: '狮鹫幼崽「疾风」', sp: 4 },
+    { n: '小飞龙「火花」', sp: 3 },
+    { n: '鹿角兔「跳跳」', sp: 3 },
+    { n: '野猪「冲冲」', sp: 2 },
+    { n: '毛驴「老实人」', sp: 2 },
+    { n: '陆龟「慢慢来」', sp: 1 },
+  ];
+  const ODDS = { 5: 1.6, 4: 2.2, 3: 3, 2: 4.5, 1: 8 };
+  const RACE_EV = ['{r} 一马当先！', '{r} 在弯道被绊了一下！', '{r} 停下来闻了闻路边的花。', '{r} 突然发力，连超两名！', '{r} 被观众扔的爆米花吸引了注意力。', '{r} 稳稳地跟在后面，看起来在等待时机。', '{r} 朝看台挥了挥爪子。', '{r} 在思考人生。'];
+  const CARDS = [
+    ['哥布林', '力', 2, 1], ['史莱姆', '魔', 2, 1], ['鹿角兔', '敏', 2, 1], ['骷髅', '力', 3, 1], ['强盗', '敏', 3, 1], ['恶狼', '敏', 3, 1], ['木头人偶', '力', 1, 1],
+    ['哥布林萨满', '魔', 4, 2], ['僵尸', '力', 4, 2], ['巨型蜘蛛', '敏', 4, 2], ['幽灵', '魔', 5, 2], ['宝箱怪', '力', 5, 2], ['迷路的仙子', '魔', 4, 2],
+    ['枭熊', '力', 6, 3], ['狼人', '敏', 6, 3], ['石像鬼', '力', 6, 3], ['荆棘树妖', '魔', 6, 3], ['柜台小姐艾米', '魔', 6, 3], ['醉龙亭老板娘', '力', 6, 3],
+    ['食人魔', '力', 7, 4], ['巨魔', '力', 8, 4], ['火元素', '魔', 7, 4], ['地狱犬', '敏', 7, 4], ['死亡骑士', '力', 8, 4], ['梦魇', '魔', 8, 4], ['格鲁克大王', '敏', 7, 4],
+    ['死灵君主莫格斯', '魔', 9, 5], ['翠毒龙薇瑞迪丝', '敏', 9, 5], ['炎狱巨人伊格罗', '力', 9, 5], ['灰烬之王伊格尼斯', '魔', 10, 5], ['黑暗魔君巴尔泽卡', '力', 10, 5], ['银发少女莉瑟', '敏', 10, 5],
+  ].map((x) => ({ n: x[0], t: x[1], p: x[2], r: x[3] }));
+  const CARD_MAP = {};
+  CARDS.forEach((c) => {
+    CARD_MAP[c.n] = c;
+  });
+  const TYPE_IC = { 力: '💪', 敏: '🏹', 魔: '🔮' };
+  const BEATS = { 力: '敏', 敏: '魔', 魔: '力' };
+  const CARD_NPC = [
+    { n: '酒馆老汤姆', al: ['老汤姆', '汤姆', '1', '简单'], min: 1, max: 2, win: 10, drop: 0.4, say: '「嘿嘿，年轻人，陪老头子玩两把？」' },
+    { n: '卡牌师露露', al: ['露露', '2', '普通'], min: 2, max: 4, win: 20, drop: 0.3, say: '「我的牌组可是精心调教过的哦～」' },
+    { n: '卡牌女王「黛安娜」', al: ['黛安娜', '女王', '3', '困难'], min: 3, max: 5, win: 40, drop: 0.2, say: '「跪下，或者赢我。」' },
+  ];
+  const SHOP = [
+    { n: '灰岩毛驴', k: 'mount', c: 150, d: '坐骑：慢，但是很可靠' },
+    { n: '草原跑蜥', k: 'mount', c: 500, d: '坐骑：跑起来尾巴会甩来甩去' },
+    { n: '银鬃狼', k: 'mount', c: 1200, d: '坐骑：月夜下的银色身影' },
+    { n: '云纹天马', k: 'mount', c: 3000, d: '坐骑：翅膀上有云的花纹' },
+    { n: '小飞龙', k: 'mount', c: 6000, d: '坐骑：会喷小火苗，冬天很暖和' },
+    { n: '迷你史莱姆', k: 'minion', c: 80, d: '跟班：会跟着你蹦蹦跳跳' },
+    { n: '鹿角兔宝宝', k: 'minion', c: 150, d: '跟班：角还没长硬' },
+    { n: '宝箱怪宝宝', k: 'minion', c: 300, d: '跟班：偶尔会咬你的鞋' },
+    { n: '骨头莫格斯玩偶', k: 'minion', c: 600, d: '跟班：按一下会说“吾乃四魔将中最弱的”' },
+    { n: '迷你艾米人偶', k: 'minion', c: 1000, d: '跟班：会说“诶诶诶诶？！”' },
+    { n: '游乐园常客', k: 'title', c: 300, d: '称号' },
+    { n: '星辉贵宾', k: 'title', c: 2000, d: '称号' },
+    { n: '卡包', k: 'pack', c: 100, d: '随机一张卡牌（★~★★★★）' },
+    { n: '幸运饼干', k: 'insp', c: 30, d: '吃了获得💡灵感' },
+    { n: '治疗药水', k: 'potion', c: 40, d: '一瓶治疗药水' },
+  ];
+  const MINION_LINE = ['{m}在旁边蹦来蹦去给你加油。', '{m}躲到了你身后。', '{m}朝敌人发出了威胁的声音（一点也不可怕）。', '{m}趁乱捡了一枚铜币。'];
+  function coinOf(d) {
+    return d.coin || 0;
+  }
+  function weekNum() {
+    return Math.floor(dayNum() / 7);
+  }
+  function lottoDraw(wk) {
+    return String(Math.abs(hashStr('lotto' + wk)) % 10000).padStart(4, '0');
+  }
+  function hashStr(s) {
+    let h = 7;
+    for (let i = 0; i < s.length; i++) h = (h * 131 + s.charCodeAt(i)) | 0;
+    return h;
+  }
+  function lottoSettle(d, out) {
+    const L = d.lotto;
+    if (!L || L.wk >= weekNum()) return;
+    const num = lottoDraw(L.wk);
+    const lines = [`🎫 上周（第 ${L.wk} 周）星辉彩票开奖号码：【${num}】`];
+    let tot = 0;
+    L.nums.forEach((x) => {
+      let m = 0;
+      for (let k = 4; k >= 1; k--)
+        if (x.slice(4 - k) === num.slice(4 - k)) {
+          m = k;
+          break;
+        }
+      const pay = [0, 25, 100, 1000, 10000][m];
+      tot += pay;
+      lines.push(`  ${x}：${m ? `后 ${m} 位中奖！+${pay}🌟` : '没中'}`);
+      if (m === 4) d.lottoWin = 1;
+    });
+    d.coin = coinOf(d) + tot;
+    if (tot >= 10000) lines.push('🎆 头奖！！整个游乐园的灯都为你亮了起来！');
+    d.lotto = null;
+    lines.forEach((l) => out.push(l));
+  }
+  function parkHub(d) {
+    const out = [`🎡 ${PARK}（王都阿斯特拉）　你有 ${coinOf(d)}🌟星币`];
+    if (d.parkDay !== today()) {
+      d.parkDay = today();
+      d.coin = coinOf(d) + 10;
+      out.push('🎟️ 今日入园礼：+10🌟');
+    }
+    lottoSettle(d, out);
+    out.push(
+      '🎰 .游乐园 刮刮乐 —— 星彩刮刮乐，每天 3 张免费',
+      '🏁 .游乐园 赛跑 —— 魔物赛跑，押注星币',
+      '🃏 .游乐园 卡牌 [对手] —— 魔物卡牌对决，赢了有机会拿到对手的卡',
+      '🎫 .游乐园 彩票 四位数 —— 每周开奖，每人每周 3 张（20🌟一张）',
+      '🛍️ .游乐园 商店 —— 用星币换坐骑、跟班、称号、卡包',
+      '星币来源：动态事件（.事件）、今日随机任务、小游戏、入园礼',
+    );
+    const own = [];
+    if (d.mount) own.push('🐎' + d.mount);
+    if (d.minion) own.push('🐾' + d.minion);
+    if (own.length) out.push('你的伙伴：' + own.join('　'));
+    return out;
+  }
+  function scratchCmd(d, w) {
+    if (!d.scr || d.scr.day !== today()) d.scr = { day: today(), used: 0, g: null };
+    const S = d.scr;
+    const lineNo = parseInt(w, 10);
+    if (!S.g) {
+      if (S.used >= 3) return '今天的 3 张刮刮乐已经用完了，明天再来！';
+      const g = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      const rv = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 2);
+      S.g = g;
+      S.rv = rv;
+      S.used++;
+      const cell = (i) => (rv.indexOf(i) >= 0 ? ` ${g[i]} ` : '[?]');
+      return [
+        `🎰 星彩刮刮乐（今天第 ${S.used}/3 张）`,
+        '九个格子里藏着 1~9 各一个，已经帮你刮开了两格：',
+        `${cell(0)}${cell(1)}${cell(2)}`,
+        `${cell(3)}${cell(4)}${cell(5)}`,
+        `${cell(6)}${cell(7)}${cell(8)}`,
+        '选一条线，三个数加起来越小或越大，奖励越多（6 → 500🌟，24 → 600🌟，15 左右最少）：',
+        SCR_LN.map((n, i) => `${i + 1}.${n}`).join('  '),
+        '发送 .游乐园 刮刮乐 线路编号',
+      ];
+    }
+    if (!(lineNo >= 1 && lineNo <= 8)) return '选一条线：.游乐园 刮刮乐 1~8（' + SCR_LN.map((n, i) => `${i + 1}.${n}`).join(' ') + '）';
+    const g = S.g;
+    const L = SCR_LINES[lineNo - 1];
+    const sum = L.reduce((a, i) => a + g[i], 0);
+    const pay = SCR_PAY[sum];
+    d.coin = coinOf(d) + pay;
+    S.g = null;
+    return [`🎰 刮开 ${SCR_LN[lineNo - 1]}：${L.map((i) => g[i]).join(' + ')} = ${sum}`, `${g.slice(0, 3).join(' ')} / ${g.slice(3, 6).join(' ')} / ${g.slice(6).join(' ')}`, `${pay >= 200 ? '🎉 大奖！' : pay >= 60 ? '不错！' : ''}+${pay}🌟（现在 ${coinOf(d)}🌟）`];
+  }
+  function raceLineup() {
+    const h = dayHash('race');
+    const pool = RACERS.slice();
+    const out = [];
+    let x = h;
+    for (let i = 0; i < 4; i++) {
+      out.push(pool.splice(x % pool.length, 1)[0]);
+      x = Math.floor(x / 7) + 13;
+    }
+    return out;
+  }
+  function raceCmd(d, w) {
+    const lu = raceLineup();
+    if (d.raceDay !== today()) {
+      d.raceDay = today();
+      d.raceN = 0;
+    }
+    const no = parseInt(w[0], 10);
+    const bet = parseInt(w[1], 10) || 20;
+    if (!(no >= 1 && no <= 4))
+      return [`🏁 今日魔物赛跑（今天还能押 ${5 - d.raceN} 次）`].concat(lu.map((r, i) => `${i + 1}. ${r.n}　${'⭐'.repeat(r.sp)}　赔率 ×${ODDS[r.sp]}`)).concat(['发送 .游乐园 赛跑 编号 星币数（10~200，默认 20）']);
+    if (d.raceN >= 5) return '今天已经押了 5 次了，赛场管理员把你请了出去。';
+    if (bet < 10 || bet > 200) return '押注要在 10~200🌟 之间。';
+    if (coinOf(d) < bet) return `星币不够（你有 ${coinOf(d)}🌟）。`;
+    d.coin -= bet;
+    d.raceN++;
+    const score = lu.map((r) => ({ r: r, s: 0 }));
+    const lines = [`🏁 押了 ${bet}🌟 在 ${no} 号 ${lu[no - 1].n} 身上……比赛开始！`];
+    for (let lap = 1; lap <= 3; lap++) {
+      score.forEach((x) => {
+        x.s += x.r.sp * 2 + ri(0, 10);
+      });
+      const lead = score.slice().sort((a, b) => b.s - a.s)[0];
+      const ev = pick(RACE_EV).replace('{r}', pick(score).r.n);
+      lines.push(`第 ${lap} 圈：${lead.r.n} 领先。${ev}`);
+    }
+    const rank = score.slice().sort((a, b) => b.s - a.s);
+    lines.push('🏆 终点：' + rank.map((x, i) => `${i + 1}.${x.r.n}`).join(' '));
+    if (rank[0].r === lu[no - 1]) {
+      const win = Math.round(bet * ODDS[lu[no - 1].sp]);
+      d.coin += win;
+      d.cnt.raceW++;
+      lines.push(`🎉 押中了！+${win}🌟（现在 ${coinOf(d)}🌟）`);
+    } else lines.push(`没押中……（现在 ${coinOf(d)}🌟）`);
+    return lines;
+  }
+  function cardLabel(n) {
+    const c = CARD_MAP[n];
+    return c ? `${TYPE_IC[c.t]}${n}(${c.p})` : n;
+  }
+  function cardStarter(d) {
+    if (d.cardInit) return '';
+    d.cardInit = 1;
+    if (!d.cards) d.cards = {};
+    const base = CARDS.filter((c) => c.r === 1 && c.n !== '木头人偶');
+    for (let i = 0; i < 5; i++) {
+      const c = pick(base);
+      d.cards[c.n] = (d.cards[c.n] || 0) + 1;
+    }
+    return `🎁 卡牌师送了你一套新手卡组：${Object.keys(d.cards).map(cardLabel).join(' ')}`;
+  }
+  function randCard(maxR, minR) {
+    const w = { 1: 50, 2: 30, 3: 15, 4: 5, 5: 1 };
+    const pool = CARDS.filter((c) => c.r <= maxR && c.r >= (minR || 1) && c.n !== '银发少女莉瑟' && c.n !== '木头人偶');
+    return weightedPick(pool, (c) => w[c.r]);
+  }
+  function addCard(d, n) {
+    if (!d.cards) d.cards = {};
+    const isNew = !d.cards[n];
+    d.cards[n] = (d.cards[n] || 0) + 1;
+    return isNew;
+  }
+  function cardCmd(d, w) {
+    const out = [];
+    const st = cardStarter(d);
+    if (st) out.push(st);
+    if (w[0] === '收藏' || w[0] === '图鉴') {
+      const ks = Object.keys(d.cards).sort((a, b) => CARD_MAP[b].p - CARD_MAP[a].p);
+      return out.concat([`🃏 ${cname(d)} 的卡牌收藏（${ks.length}/${CARDS.length - 1} 种）`, ks.map((n) => `${cardLabel(n)}×${d.cards[n]}`).join(' '), '属性克制：💪力 > 🏹敏 > 🔮魔 > 💪力（克制 +3）']);
+    }
+    if (w[0] === '出') {
+      const C = d.card;
+      if (!C) return out.concat(['还没开局。发送 .游乐园 卡牌 [对手] 开一局。']);
+      const idx = w
+        .slice(1)
+        .join('')
+        .replace(/[^1-5]/g, '')
+        .split('')
+        .map((x) => parseInt(x, 10) - 1);
+      const uniq = idx.filter((x, i) => idx.indexOf(x) === i).slice(0, 3);
+      if (uniq.length < 3) return out.concat(['从手牌里选 3 张、按出牌顺序写编号，例如 .游乐园 卡牌 出 3 1 5']);
+      const npc = CARD_NPC[C.o];
+      const mine = uniq.map((i) => C.h[i]);
+      const theirs = shuffle(C.n.slice());
+      let mw = 0;
+      let tw = 0;
+      const lines = [`🃏 对决开始！VS ${npc.n}`];
+      for (let r = 0; r < 3; r++) {
+        const a = CARD_MAP[mine[r]];
+        const b = CARD_MAP[theirs[r]];
+        const sa = a.p + (BEATS[a.t] === b.t ? 3 : 0);
+        const sb = b.p + (BEATS[b.t] === a.t ? 3 : 0);
+        const res = sa > sb ? '✅' : sa < sb ? '❌' : '➖';
+        if (sa > sb) mw++;
+        if (sa < sb) tw++;
+        lines.push(`第 ${r + 1} 轮：${cardLabel(a.n)} ${sa} vs ${sb} ${cardLabel(b.n)} ${res}`);
+      }
+      d.card = null;
+      if (mw > tw) {
+        d.coin = coinOf(d) + npc.win;
+        d.cnt.cardW++;
+        lines.push(`🎉 你赢了！+${npc.win}🌟`);
+        if (Math.random() < npc.drop) {
+          const got = pick(C.n);
+          lines.push(`${npc.n}：「……这张给你吧。」获得卡牌 ${cardLabel(got)}${addCard(d, got) ? '（新卡！）' : ''}`);
+        }
+      } else if (mw < tw) lines.push(`你输了。${npc.n}：「${pick(['再练练吧。', '还早一百年呢。', '下次再来哦～'])}」`);
+      else lines.push('平局！双方握手言和。');
+      return out.concat(lines);
+    }
+    let o = 0;
+    if (w[0]) {
+      o = CARD_NPC.findIndex((x) => x.al.indexOf(w[0]) >= 0 || x.n.indexOf(w[0]) >= 0);
+      if (o < 0) return out.concat(['对手有：' + CARD_NPC.map((x, i) => `${i + 1}.${x.n}`).join(' ')]);
+    }
+    const npc = CARD_NPC[o];
+    const pool = [];
+    Object.keys(d.cards).forEach((n) => {
+      for (let i = 0; i < d.cards[n]; i++) pool.push(n);
+    });
+    while (pool.length < 5) pool.push('木头人偶');
+    const hand = shuffle(pool).slice(0, 5);
+    const nh = [];
+    for (let i = 0; i < 5; i++) nh.push(randCard(npc.max, npc.min).n);
+    const play = nh.sort((a, b) => CARD_MAP[b].p - CARD_MAP[a].p).slice(0, 3);
+    d.card = { o: o, h: hand, n: play };
+    return out.concat([
+      `🃏 ${npc.n}：${npc.say}`,
+      `对手亮出了要出的三张牌（顺序保密）：${play.map(cardLabel).join(' ')}`,
+      '你的手牌：' + hand.map((n, i) => `${i + 1}.${cardLabel(n)}`).join(' '),
+      '规则：每轮比点数，💪力 克 🏹敏 克 🔮魔 克 💪力，克制的一方 +3；三轮两胜',
+      '发送 .游乐园 卡牌 出 编号×3（按出牌顺序，例如 出 3 1 5）',
+    ]);
+  }
+  function lottoCmd(d, w) {
+    const out = [];
+    lottoSettle(d, out);
+    const wk = weekNum();
+    if (!d.lotto) d.lotto = { wk: wk, nums: [] };
+    const x = String(w[0] || '').replace(/\D/g, '');
+    if (!x) return out.concat([`🎫 星辉彩票（第 ${wk} 周）：你买了 ${d.lotto.nums.length}/3 张 ${d.lotto.nums.join(' ')}`, '每周一开奖，对上号码后 1/2/3/4 位分别得 25/100/1000/10000🌟。', '发送 .游乐园 彩票 四位数（20🌟 一张）']);
+    if (x.length !== 4) return '号码要 4 位数，例如 .游乐园 彩票 0721';
+    if (d.lotto.nums.length >= 3) return '这周已经买满 3 张了。';
+    if (d.lotto.nums.indexOf(x) >= 0) return '这个号码你已经买过了。';
+    if (coinOf(d) < 20) return `星币不够（你有 ${coinOf(d)}🌟）。`;
+    d.coin -= 20;
+    d.lotto.nums.push(x);
+    return out.concat([`🎫 买下彩票【${x}】！这周 ${d.lotto.nums.length}/3 张，下周一开奖（再来 .游乐园 时自动兑奖）`]);
+  }
+  function shopCmd(d, w) {
+    const name = w.join('');
+    if (!name)
+      return [`🛍️ ${PARK}·兑换处（你有 ${coinOf(d)}🌟）`]
+        .concat(SHOP.map((x) => `${(d.own || []).indexOf(x.n) >= 0 ? '✅' : '·'}${x.n}　${x.c}🌟　${x.d}`))
+        .concat(['发送 .游乐园 兑换 名字；坐骑和跟班可以 .游乐园 换 名字']);
+    const it = SHOP.filter((x) => x.n === name)[0] || SHOP.filter((x) => x.n.indexOf(name) >= 0)[0];
+    if (!it) return `没有「${name}」这件商品。发送 .游乐园 商店 看看。`;
+    if (!d.own) d.own = [];
+    if (['mount', 'minion', 'title'].indexOf(it.k) >= 0 && d.own.indexOf(it.n) >= 0) return `你已经有「${it.n}」了。`;
+    if (coinOf(d) < it.c) return `「${it.n}」要 ${it.c}🌟，你只有 ${coinOf(d)}🌟。`;
+    d.coin -= it.c;
+    if (it.k === 'mount' || it.k === 'minion' || it.k === 'title') d.own.push(it.n);
+    if (it.k === 'mount') {
+      d.mount = it.n;
+      return `🐎 获得坐骑「${it.n}」！已经骑上了。（${coinOf(d)}🌟）`;
+    }
+    if (it.k === 'minion') {
+      d.minion = it.n;
+      return `🐾 获得跟班「${it.n}」！它现在跟着你了。（${coinOf(d)}🌟）`;
+    }
+    if (it.k === 'title') return `🎖️ 获得称号「${it.n}」！（.冒险 称号 ${it.n} 换上）`;
+    if (it.k === 'pack') {
+      const c = randCard(4);
+      return `🃏 拆开卡包……${'★'.repeat(c.r)} ${cardLabel(c.n)}${addCard(d, c.n) ? '（新卡！）' : ''}`;
+    }
+    if (it.k === 'insp') {
+      d.insp = 1;
+      return '🥠 饼干里的纸条写着：“今天的你，掷骰运很好。”获得💡灵感！';
+    }
+    addInv(d, '治疗药水', 1);
+    return `🧪 换了一瓶治疗药水。（${coinOf(d)}🌟）`;
+  }
+  function cmdPark(S) {
+    const d = S.d;
+    if (!d.cls) return needChar();
+    const sub = S.w[0] || '';
+    const w = S.w.slice(1);
+    if (!sub) return parkHub(d);
+    const out = [];
+    lottoSettle(d, out);
+    let r;
+    if (sub === '刮刮乐' || sub === '刮') r = scratchCmd(d, w[0]);
+    else if (sub === '赛跑' || sub === '赛马' || sub === '比赛') r = raceCmd(d, w);
+    else if (sub === '卡牌' || sub === '幻卡' || sub === '打牌') r = cardCmd(d, w);
+    else if (sub === '出') r = cardCmd(d, S.w);
+    else if (sub === '彩票') r = lottoCmd(d, w);
+    else if (sub === '商店' || sub === '兑换' || sub === '买') r = shopCmd(d, w);
+    else if (sub === '换' || sub === '骑' || sub === '带') {
+      const n = w.join('');
+      if (!n) return '格式：.游乐园 换 坐骑或跟班名字';
+      const it = SHOP.filter((x) => (d.own || []).indexOf(x.n) >= 0 && x.n.indexOf(n) >= 0)[0];
+      if (!it || (it.k !== 'mount' && it.k !== 'minion')) return '你没有这个坐骑或跟班。';
+      if (it.k === 'mount') d.mount = it.n;
+      else d.minion = it.n;
+      r = `换好了：${it.k === 'mount' ? '🐎' : '🐾'}${it.n}`;
+    } else r = parkHub(d);
+    return out.concat(Array.isArray(r) ? r : [r]);
+  }
+
+  // ======================= 主线剧情 =======================
+  // 每章：req 条件 / hint 提示 / sc 场景。场景：t 文本、ck 检定、fight 战斗、o 选项、rw 奖励、if 条件
+  const STORY = [
+    {
+      n: '序章 · 醉龙亭的新人', lv: 1,
+      req: (d) => d.lv >= 1,
+      hint: '',
+      sc: [
+        { t: ['🍺 你推开醉龙亭沉重的木门。麦酒、烤肉和汗水的味道扑面而来。', '柜台后面，一个扎着马尾的女孩冲你挥手：「新人？我是柜台的艾米！先做个简单的委托熟悉一下吧——地窖里闹老鼠。」', '她停顿了一下，补充道：「……那只老鼠有狗那么大。」'] },
+        { t: ['地窖里黑漆漆的。角落里有什么东西在蠕动……', '那根本不是老鼠——是一只吃了三年剩菜、长得圆滚滚的史莱姆！'], fight: { m: '史莱姆', n: 1, name: '吃剩菜的史莱姆' } },
+        {
+          t: ['你满身黏液地爬出地窖。艾米捂着鼻子给你盖了「委托完成」的章。', '回座位时，你发现桌上多了一根银色的羽毛。角落里，一个披着斗篷的身影正好推门离开。'],
+          o: [
+            { t: '追出去', r: ['你冲到街上，只看到斗篷下飘出的一缕银发，转眼就消失在人群里。'], f: 'chase' },
+            { t: '收起羽毛', r: ['羽毛摸起来温温的，像是有体温。你把它小心地夹进了公会卡里。'], f: 'feather' },
+            { t: '交给艾米', r: ['艾米对着光看了半天：「好漂亮……不过我不认识。你留着吧，说不定是幸运物呢！」她把羽毛还给了你。'], f: 'feather' },
+          ],
+        },
+        { t: ['🔔《世界之声》个体名「{name}」，作为冒险者的第一步，确认。', '📖 序章完。'], rw: { x: 60, g: 30, c: 20 } },
+      ],
+    },
+    {
+      n: '第一章 · 黑木林的银发少女', lv: 2,
+      req: (d) => d.lv >= 2,
+      hint: 'Lv2',
+      sc: [
+        { t: ['公会委托板上贴着一张新告示：「黑木林的猎人三天没回来了。」', '你在林子边缘蹲下，仔细查看泥地上的痕迹……'], ck: { sk: '求生', dc: 12, ok: ['小小的赤脚脚印，乱七八糟的——是哥布林，而且不止一只。你循着脚印找了过去。'], no: ['你看了半天，只认出一串兔子脚印。好在林子深处很快传来了尖叫声。'] } },
+        { t: ['林间空地上，三只哥布林正围着一个披斗篷的少女怪叫。斗篷滑落，露出一头银色的长发。'], fight: { m: '哥布林', n: 2 } },
+        {
+          t: ['少女拍了拍斗篷上的土，冲你行了个礼：「谢谢。我叫莉瑟。」', '她盯着你看了很久，轻声说：「你身上……有女神的气息。」'],
+          o: [
+            { t: '「你是谁？」', r: ['莉瑟歪了歪头：「我在找东西。女神的东西。」说了等于没说。'] },
+            { t: '「需要帮忙吗？」', r: ['莉瑟愣了一下，然后笑了：「……你是第一个这么问我的人。」'], al: [0, 1] },
+            { t: '「醉龙亭那根羽毛，是你留下的？」', r: ['莉瑟的耳朵一下红了：「那、那是……我只是想看看你会不会收下。」'], need: 'feather' },
+          ],
+        },
+        { t: ['莉瑟说，失踪的猎人被抓去了哥布林洞窟。哥布林大王格鲁克还抢走了「一样很重要的东西」。', '「等你准备好了，就去哥布林洞窟吧。」她把斗篷重新拉上，「我会在那里等你。」', '👉 去打倒格鲁克：.地城 哥布林洞窟（可以叫上群友）', '📖 第一章完。'], rw: { x: 80, g: 40, c: 20 } },
+      ],
+    },
+    {
+      n: '第二章 · 沉睡的骑士', lv: 3,
+      req: (d) => d.lv >= 3 && !!d.cleared['哥布林洞窟'],
+      hint: 'Lv3，并打倒哥布林大王格鲁克（.地城 哥布林洞窟）',
+      sc: [
+        { t: ['格鲁克的宝物堆里，有一块刻满古精灵文的石板碎片。莉瑟捧着它，手在发抖。', '「封印石板……三百年前，勇者就是用它封住了黑暗魔君。」'] },
+        { t: ['你们把碎片带回醉龙亭，借着烛光辨认上面的文字。'], ck: { sk: '历史', dc: 13, ok: ['你认出了几个词：「四」「守护」「碎片」……四魔将，各自守着一块碎片！莉瑟惊讶地看着你：「你看得懂古精灵文？」'], no: ['你看了半天，只看懂了一个词——“禁止吐痰”。莉瑟叹了口气，自己读了出来：四魔将，各自守着一块碎片。'] } },
+        { t: ['当天夜里，鸦冢村的方向亮起了求救的狼烟。你们赶到时，骷髅兵正在敲村民的门。'], fight: { m: '骷髅', n: 2 } },
+        { t: ['莉瑟望着古墓的方向，脸色苍白：「死灵君主莫格斯……它想毁掉碎片。」', '{other}正好路过，听说了这件事，把剑往肩上一扛：「算我一个。」', '👉 去鸦冢古墓：.地城 鸦冢古墓', '📖 第二章完。'], rw: { x: 100, g: 60, c: 30 } },
+      ],
+    },
+    {
+      n: '第三章 · 银月之森的王女', lv: 5,
+      req: (d) => d.lv >= 5 && !!d.cleared['鸦冢古墓'],
+      hint: 'Lv5，并打倒死灵君主莫格斯（.地城 鸦冢古墓）',
+      sc: [
+        { t: ['一位精灵王女亲自来到了醉龙亭。她叫菲奥娜，银月森林正被毒雾吞噬。', '菲奥娜看到莉瑟时愣住了：「你……为什么会有女神的气息？三百年前，我在勇者身上感觉到过同样的东西。」', '莉瑟低下头，什么也没说。'] },
+        {
+          t: ['森林边缘，毒雾翻滚。左边是被困的精灵村落，右边是毒龙留下的痕迹。'],
+          o: [
+            { t: '先救精灵村落', r: ['你们花了整整一天把村民带出毒雾。一个精灵小孩把编好的花环戴在了你头上。菲奥娜深深鞠了一躬。'], al: [0, 2] },
+            { t: '直接追踪薇瑞迪丝', r: ['你们抄近路深入森林，找到了毒龙巢穴的入口。菲奥娜咬着嘴唇：「……你是对的。打倒它，大家才能得救。」'], al: [1, -1] },
+          ],
+        },
+        { t: ['毒雾里，几只被毒素侵蚀的巨型蜘蛛挡住了去路。'], fight: { m: '巨型蜘蛛', n: 2, hp: 0.6 } },
+        { t: ['夜里，你发现莉瑟一个人坐在树上看星星。', '「如果四块碎片都找回来……」她小声说，「我大概就会消失吧。」', '你还没来得及问，她就跳下树跑开了。', '👉 去银月森林：.地城 银月森林', '📖 第三章完。'], rw: { x: 120, g: 80, c: 30 } },
+      ],
+    },
+    {
+      n: '第四章 · 熔炉之心', lv: 7,
+      req: (d) => d.lv >= 7 && !!d.cleared['银月森林'],
+      hint: 'Lv7，并打倒翠毒龙薇瑞迪丝（.地城 银月森林）',
+      sc: [
+        { t: ['深炉矿坑外的矮人营地里，老铁匠布隆把胡子打了七个结——矮人的悲伤礼节。', '「伊格罗那个混蛋，霸占了我们的熔炉，正在给魔君打一把剑。」他吐了口唾沫，「叫什么『终焉之剑』。」'] },
+        { t: ['你们决定先潜进去，看看那把剑到底是什么。'], ck: { sk: '隐匿', dc: 15, ok: ['你贴着岩壁的阴影溜了进去。巨大的铁砧上，一把漆黑的长剑正在吸收熔岩的光。'], no: ['你一脚踢翻了一个铁桶，声音在矿坑里回荡了足足十秒。……算了，直接打进去吧。'] } },
+        { t: ['看守熔炉的石像鬼睁开了眼睛。'], fight: { m: '石像鬼', n: 1, hp: 1.3 } },
+        { t: ['回到营地，布隆从箱底翻出一幅褪色的画像：「三百年前的勇者，我爷爷的爷爷给她打过剑。」', '画上的少女，银发，蓝眼——和莉瑟一模一样。', '画像下面写着她的名字：莉瑟莉娅。', '👉 去深炉矿坑：.地城 深炉矿坑', '📖 第四章完。'], rw: { x: 150, g: 100, c: 40 } },
+      ],
+    },
+    {
+      n: '第五章 · 钥匙', lv: 9,
+      req: (d) => d.lv >= 9 && !!d.cleared['深炉矿坑'],
+      hint: 'Lv9，并打倒炎狱巨人伊格罗（.地城 深炉矿坑）',
+      sc: [
+        {
+          t: ['莉瑟终于开口了。', '「我是女神用勇者莉瑟莉娅最后的一缕魂魄捏出来的。」她看着自己的手，「我是封印的钥匙。碎片集齐、封印重铸的时候，我就会回到女神身边。」', '「本来就是这样安排的。所以……别对我太好。」'],
+          o: [
+            { t: '「一定有别的办法。」', r: ['莉瑟摇摇头，但眼睛里有什么东西亮了一下。'] },
+            { t: '「……这是你自己想要的吗？」', r: ['莉瑟沉默了很久。「我不知道。」她说，「从来没有人问过我。」'] },
+            { t: '什么也不说，揉了揉她的头', r: ['莉瑟僵住了，然后把脸埋进了你的袖子里。袖子湿了一小块。'], al: [0, 1] },
+          ],
+        },
+        { t: ['灰烬峰山脚，龙卫们举着长矛列成一排。'], fight: { m: '狗头人龙卫', n: 2, hp: 1.2 } },
+        { t: ['山顶传来一个低沉的声音，岩石都在震动：「小姑娘，你又来了。还想再死一次吗？」', '龙威如潮水般压下来——'], ck: { save: 'wis', dc: 15, ok: ['你咬紧牙关站稳了脚跟，把莉瑟护在身后。山顶的声音笑了：「有意思。」'], no: ['你双腿一软跪倒在地。莉瑟扶住了你：「别怕。这次，我们是一起的。」'] } },
+        { t: ['👉 去灰烬峰龙巢：.地城 灰烬峰龙巢', '📖 第五章完。'], rw: { x: 200, g: 150, c: 50 } },
+      ],
+    },
+    {
+      n: '第六章 · 永夜', lv: 10,
+      req: (d) => d.lv >= 10 && !!d.cleared['灰烬峰龙巢'],
+      hint: 'Lv10，并打倒灰烬之王伊格尼斯（.地城 灰烬峰龙巢）',
+      sc: [
+        { t: ['四块碎片拼在一起，却怎么也合不上——中间还缺了一块。', '莉瑟抬头望向北方：「最后一块……在魔君的投影手里。永夜黑塔。」'] },
+        { t: ['黑塔脚下，空气冷得像冰。黑暗中有东西在窃笑。'], fight: { m: '小恶魔', n: 3 } },
+        {
+          t: ['黑塔的阴影里，一个声音直接在你们脑海里响起：「露米娜又把你送来了？可怜的人偶。」', '莉瑟浑身一颤。'],
+          o: [
+            { t: '拔出武器', r: ['「她不是人偶。」你说。黑暗安静了一瞬，然后发出了刺耳的笑声。'] },
+            { t: '嘲讽回去', r: ['「被封印了三百年的家伙，就别装深沉了。」黑暗里的笑声卡住了。莉瑟“噗”地笑出了声。'] },
+            { t: '「三百年前到底发生了什么？」', r: ['「问你的女神去吧。」声音带着一丝苦涩，「问她为什么，总是让小孩子去送死。」'] },
+          ],
+        },
+        { t: ['莉瑟握紧了你的手：「去吧。塔顶有最后一块碎片——还有魔君真正的封印。」', '👉 永夜黑塔：.地城 永夜黑塔；四魔将全部倒下后，本群可以一起 .讨伐 魔君真身', '📖 第六章完。'], rw: { x: 250, g: 200, c: 60 } },
+      ],
+    },
+    {
+      n: '终章 · 光之勇者',
+      req: (d) => (d.wbk || 0) >= 1 || !!d.cleared['永夜黑塔'],
+      hint: '登上永夜黑塔（.地城 永夜黑塔），或者和群友一起讨伐魔君真身（.讨伐）',
+      sc: [
+        { t: ['最后一块碎片落入石板，五道光柱冲天而起。', '封印重铸了。', '莉瑟站在光的中心，身体正在一点点变得透明。「看，」她笑着说，「我就说会这样吧。」'] },
+        {
+          t: ['光越来越亮，莉瑟的声音越来越远。'],
+          o: [
+            { t: '抓住她的手', r: ['你抓住了。手是冰的，但你没有松开。'] },
+            { t: '大声喊她的名字', r: ['「莉瑟！」你的声音在光里回荡。'] },
+            { t: '把那根银色的羽毛还给她', r: ['你从公会卡里取出那根羽毛——它一直都是温的。莉瑟睁大了眼睛：「你……一直留着？」'], need: 'feather' },
+          ],
+        },
+        { t: ['你的身后，{other}和醉龙亭的伙伴们都来了。一只只手搭在你的肩上。', '🔔《世界之声》……检测到超出预期的羁绊值。重新计算中……', '🔔《世界之声》计算结果：个体名「莉瑟」，保留。', '光散去了。莉瑟跌坐在地上，眨了眨眼睛——她的银发里，多了一缕和你一样的颜色。'] },
+        { t: ['一个月后。', '醉龙亭的柜台后面多了一个手忙脚乱的见习柜台小姐，银发，蓝眼，总是把麦酒倒到溢出来。', '艾米叉着腰：「莉瑟！那是第三杯了！」', '莉瑟冲你吐了吐舌头：「欢迎回来，勇者大人。」', '🔔《世界之声》个体名「{name}」，获得称号「艾瑟兰的英雄」。', '📖 主线完。谢谢你陪莉瑟走到最后。'], rw: { x: 400, g: 500, c: 300, item: 6, done: 1 } },
+      ],
+    },
+  ];
+  const STORY_AFTER = ['莉瑟今天又把麦酒倒到溢出来了。艾米已经放弃纠正她了。', '莉瑟在醉龙亭的后院种了一排月光草，说是要送给老祭司。', '菲奥娜王女寄来了一封信，信封里夹着一片银月森林的新叶。', '布隆用伊格罗留下的熔炉打了一口锅，送给了醉龙亭的老板娘。', '莉瑟问你：「下一次冒险，可以带上我吗？」', '据说魔君在封印里偶尔会打喷嚏。每次打喷嚏，永夜黑塔就会抖一下。'];
+  function msqOf(d) {
+    if (!d.msq) d.msq = { c: 0, s: 0, f: {} };
+    if (!d.msq.f) d.msq.f = {};
+    return d.msq;
+  }
+  function storyReady(d) {
+    const q = msqOf(d);
+    const ch = STORY[q.c];
+    return !!ch && (q.s > 0 || ch.req(d));
+  }
+  function storyVars(d) {
+    const o = otherPlayer(d);
+    return { name: cname(d), other: o ? o.name : '一个路过的冒险者' };
+  }
+  function cmdStory(S) {
+    const d = S.d;
+    if (!d.cls) return needChar();
+    if (d.runId) return '你还在地城里，先把眼前的仗打完吧。';
+    const q = msqOf(d);
+    if (q.c >= STORY.length) return ['📖 主线已完结。后日谈：', pick(STORY_AFTER)];
+    const ch = STORY[q.c];
+    if (q.s === 0 && !ch.req(d)) return [`📖 下一章：「${ch.n}」`, `需要：${ch.hint}`];
+    const sc = ch.sc[q.s];
+    const v = storyVars(d);
+    const out = [];
+    if (q.s === 0) out.push(`━━━ 📖 ${ch.n} ━━━`);
+    if (sc.o) {
+      const opts = sc.o.filter((o) => !o.need || q.f[o.need]);
+      const n = parseInt(S.w[0], 10);
+      if (!(n >= 1 && n <= opts.length)) {
+        sc.t.forEach((l) => out.push(fill(l, v)));
+        opts.forEach((o, i) => out.push(`${i + 1}. ${o.t}`));
+        out.push('发送 .剧情 编号 做出选择');
+        return out;
+      }
+      const o = opts[n - 1];
+      out.push(`▶ ${o.t}`);
+      o.r.forEach((l) => out.push(fill(l, v)));
+      if (o.f) q.f[o.f] = 1;
+      if (o.al) addAlign(d, o.al);
+    } else {
+      sc.t.forEach((l) => out.push(fill(l, v)));
+      if (sc.fight) {
+        const s = sheet(d);
+        if (d.hp < s.maxHp * 0.4) return out.concat([`❤️ 你现在 ${d.hp}/${s.maxHp}，状态不太好……先 .喝药 或 .公会 休息，再来 .剧情。`]);
+        const fr = exploreFight(d, Object.assign({ lv: 1, hp: 0.85 }, sc.fight), out);
+        if (fr.xp) gainXp(d, fr.xp);
+        if (!fr.won) {
+          out.push('（剧情没有推进。养好伤再发 .剧情 挑战一次）');
+          return out;
+        }
+      }
+      if (sc.ck) {
+        const r = doCheck(d, sc.ck);
+        out.push(r.line);
+        (r.ok ? sc.ck.ok : sc.ck.no).forEach((l) => out.push(fill(l, v)));
+        if (r.ok) gainXp(d, 10 * d.lv);
+      }
+      if (sc.rw) {
+        const R = sc.rw;
+        const xp = R.x * d.lv;
+        const g = R.g * d.lv;
+        d.gold += g;
+        d.cnt.gold += g;
+        d.coin = coinOf(d) + R.c;
+        out.push(`🎁 主线奖励：+${xp} 经验 +${g} 金币 +${R.c}🌟星币`);
+        if (R.item) out.push('🎁 ' + giveItem(d, rollItem(d, R.item)));
+        if (R.done) {
+          d.msqDone = 1;
+          addCard(d, '银发少女莉瑟');
+          out.push('🃏 获得卡牌「银发少女莉瑟」★★★★★');
+        }
+        gainXp(d, xp);
+      }
+    }
+    q.s++;
+    if (q.s >= ch.sc.length) {
+      q.c++;
+      q.s = 0;
+      const nx = STORY[q.c];
+      if (nx) out.push(nx.req(d) ? `👉 下一章「${nx.n}」已经可以开始了：.剧情` : `（下一章「${nx.n}」需要：${nx.hint}）`);
+    } else out.push('👉 .剧情 继续');
+    return out;
+  }
+
   // ======================= 建卡 =======================
   function needChar() {
     return '你还没有冒险者角色！发送 .建卡 看看有哪些种族和职业。';
@@ -4134,6 +4938,7 @@
     lines.push(`✨ 天赋 ${usLabel(d)}${full ? '：' + UNIQUE[d.us].d : ''}`);
     lines.push(gearLine(d));
     lines.push(`🎒 ${invText(d)}${d.bag.length ? `；背包饰品 ${d.bag.length} 件` : ''}`);
+    if (d.mount || d.minion || d.coin) lines.push(`${d.mount ? '🐎' + d.mount + '　' : ''}${d.minion ? '🐾' + d.minion + '　' : ''}🌟 ${d.coin || 0} 星币`);
     if (full) {
       lines.push(`📚 擅长：${s.skills.filter((x, i, a) => a.indexOf(x) === i).join(' ')}${s.expert.length ? `（专精 ${s.expert.join(' ')}）` : ''}`);
       lines.push(`🧬 ${RACES[d.race].desc}`);
@@ -4158,6 +4963,9 @@
     if (d.gold >= 300 && (!d.gear.w || d.gear.w.b < 1)) tips.push('钱够了：.公会 升级 武器');
     const wb = wbLoad();
     if (wb && !wb.dead && !d.runId && wbLeft(d) <= 0) tips.unshift(`.讨伐 —— 魔君真身正在肆虐（${wb.hp}/${wb.mhp}），快去支援群友！`);
+    if (storyReady(d)) tips.unshift(`.剧情 —— 主线「${STORY[msqOf(d).c].n}」可以继续了`);
+    const fa = CUR_GID ? fateLoad() : null;
+    if (fa && !fa.done && now() < fa.end) tips.unshift(`.事件 —— 动态事件「${FATES[fa.i].n}」进行中！还剩 ${fmtMin(fa.end - now())}`);
     if (d.lv >= JOB_LV && !jobOf(d)) tips.unshift('.转职 —— 你已经可以转职了！去醉龙亭的转职水晶看看');
     else if (spReady(d).length) tips.unshift(`.转职 ${spReady(d)[0]} —— 你满足了隐藏职业的条件！`);
     return tips.slice(0, 3);
@@ -4538,6 +5346,9 @@
       '.讨伐 —— 打倒四魔将后，全群合力讨伐魔君真身',
       '.冒险 羁绊 —— 和群友的羁绊；.公会 送 @人 礼物 / .公会 请客 / .公会 演出',
       '.转职 —— Lv5 进阶职业（每个职业 3 选 1），Lv8 解锁隐藏职业',
+      '.剧情 —— 主线故事：银发少女莉瑟与封印的秘密（8 章）',
+      '.事件 —— 群里随机出现的动态事件，大家限时合力完成',
+      '.游乐园 —— 星辉游乐园：刮刮乐、魔物赛跑、卡牌对决、彩票，星币换坐骑跟班',
       '🎻 吟游诗人：.嘲讽 [编号] 恶毒嘲笑 ｜ .演奏 [曲名] 吹拉弹唱',
       '发送 .冒险帮助 全部 看全部玩法',
     ];
@@ -4561,6 +5372,10 @@
       '【转职】Lv5 在醉龙亭的转职水晶转职，每个职业有 3 种进阶职业（剑豪/守护骑士/魔剑士、驯兽师、刺客、召唤师、战斗神官、毒舌评论家……），第一次免费，之后改换收 300 金币',
       '【隐藏职业】Lv8 起满足特殊条件才能转：勇者、骑士王、剑圣、龙骑士、魔王、死灵法师、大贤者、圣女、偶像、嘴炮之王、影王、兽王、厨神、赌神、异世界勇者、青蛙骑士、不死王……条件满足时《世界之声》会提醒，.转职 查看',
       '【吟游诗人】.嘲讽 [编号]：恶毒嘲笑，不耗次数，骂中了造成心灵伤害+敌人下一轮劣势，骂太狠会让敌人破防一回合动不了 ｜ .演奏 弹/唱/吹/拉：激励之歌/安眠曲/战斗进行曲/悲怆小调 ｜ .公会 演出：每天卖艺一次',
+      '【主线】.剧情 一步一步推进，遇到选项发 .剧情 编号；有战斗和检定，每章结尾有奖励。章节跟着地城进度解锁：打倒格鲁克 → 莫格斯 → 薇瑞迪丝 → 伊格罗 → 伊格尼斯 → 永夜黑塔/魔君，全部完成获得称号「艾瑟兰的英雄」和五星卡「银发少女莉瑟」',
+      '【动态事件】群里有人玩的时候随机触发（两场至少隔 2 小时），全群限时 30 分钟：讨伐型共享血量，收集型靠检定攒进度。.事件 出手（每人 3 次，间隔 5 分钟），.事件 状态 看进度。按贡献评金/银/铜，金牌送装备',
+      '【今日随机任务】每天随机一个地城，当天第一次通关经验金币 ×1.5 + 20 星币；带着首通的新人通关，老手每天还有 15 星币',
+      '【星辉游乐园】.游乐园（每天入园送 10 星币）｜ 刮刮乐（每天 3 张，九宫格选一条线）｜ 赛跑 编号 星币 ｜ 卡牌 [老汤姆/露露/女王] → 卡牌 出 3 1 5（力克敏克魔克力，三轮两胜，赢了可能拿到对手的卡）｜ 卡牌 收藏 ｜ 彩票 四位数（每周开奖）｜ 商店 / 兑换 名字（坐骑、跟班、称号、卡包、幸运饼干）｜ 换 名字',
       '【成长】经验升级（最高 10 级），4/8 级加属性，5 级起近战职业攻击两次、法术变强；装备有 优秀/稀有/史诗/传说，传说装备带特效',
       '【公会】.公会 / .公会 买 治疗药水 3 / .公会 升级 武器 / .公会 买 饰品 / .公会 休息（每天第一次免费）',
       '【委托】公会每天发 3 个委托，做到就自动领奖，全部完成额外送药水和灵感',
@@ -4579,11 +5394,15 @@
     const t = S.tgt ? U(S.tgt.userId) : S.d;
     const op = w[0] || '';
     const n = parseInt(w[1], 10) || 0;
-    if (!op) return '.冒险 GM 经验/金币/等级 数值 [@人] ｜ .冒险 GM 回满 [@人] ｜ .冒险 GM 结束地城 [@人] ｜ .冒险 GM 冷却 [@人]';
+    if (!op) return '.冒险 GM 经验/金币/星币/等级 数值 [@人] ｜ .冒险 GM 回满 [@人] ｜ .冒险 GM 结束地城 [@人] ｜ .冒险 GM 冷却 [@人]';
     if (!t.cls) return '对方还没有角色。';
     if (op === '经验') {
       gainXp(t, n);
       return `给 ${cname(t)} +${n} 经验。`;
+    }
+    if (op === '星币') {
+      t.coin = Math.max(0, (t.coin || 0) + n);
+      return `${cname(t)} 现在有 ${t.coin} 星币。`;
     }
     if (op === '金币') {
       t.gold = Math.max(0, t.gold + n);
@@ -4674,6 +5493,7 @@
           if (!td.name) td.name = S.tgt.name;
         }
         const res = solve(S);
+        if (d.cls || UC[uid]) fateTick();
         Object.keys(UC).forEach((u) => {
           const x = UC[u];
           if (!x || !x.cls) return;
@@ -5119,6 +5939,9 @@
   defCmd(['转职'], '转职：.转职 查看进阶/隐藏职业，.转职 职业名', cmdJob);
   defCmd(['嘲讽', '恶毒嘲笑'], '吟游诗人·恶毒嘲笑：.嘲讽 [敌人编号]', (S) => cmdCombat(S, 'mock'));
   defCmd(['演奏', '吹拉弹唱'], '吟游诗人·吹拉弹唱：.演奏 [曲名]（弹/唱/吹/拉）', (S) => cmdCombat(S, 'song'));
+  defCmd(['剧情', '主线'], '主线剧情：.剧情（继续）/ .剧情 编号（做选择）', cmdStory);
+  defCmd(['事件', '动态事件'], '动态事件：.事件（出手）/ .事件 状态', cmdFate);
+  defCmd(['游乐园', '游乐场'], '星辉游乐园：.游乐园 [刮刮乐/赛跑/卡牌/彩票/商店]', cmdPark);
   defCmd(['讨伐', '讨伐魔君'], '全群讨伐魔君真身：.讨伐（出击）/ .讨伐 鼓舞 / .讨伐 状态', cmdRaid);
   defCmd(['比武'], '和群友切磋：.比武 @人 [赌注]，.比武 接受/拒绝', cmdDuel);
   defCmd(['冒险榜', '冒险排行'], '本群冒险者排行：.冒险榜 [类别]', (S) => boardText(S, S.w[0]));
