@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.32.1
-// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱·讲道·诸天来犯）/魔道祖师（鬼道·阴兵）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
+// @version      2.33.0
+// @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱·讲道·诸天来犯）/魔道祖师（鬼道·阴兵）/转世轮回（轮回点·轮回天赋·前世记忆）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
 // @sealVersion  1.4.6
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.32.1';
+  const VERSION = '2.33.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖', '天道', '鸿蒙', '混沌', '太初', '无极', '超脱'];
@@ -1955,7 +1955,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (1 + xianSpd(d)) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (1 + xianSpd(d)) * (1 + 0.1 * lhTal(d, 'hui')) * (lhMemory(d) ? 2 : 1) * (getConfig().speed / 100);
   }
   // ---- 灵根天赋：灵根里的每种属性各带一个被动，灵根越纯越强 ----
   const ROOT_TALENT = {
@@ -2075,6 +2075,7 @@
     p *= 1 + 0.01 * tokenLv(d);
     p *= 1 + rootTal(d, 'power') / 100;
     if (d.yin && d.path === 'evil') p *= 1 + Math.min(YIN_MAX, d.yin) / 100; // 魔道祖师的阴兵
+    p *= 1 + 0.06 * lhTal(d, 'jiao');
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -2237,6 +2238,11 @@
     if (rb) {
       rate += rb;
       notes.push(`雷灵根 +${rb}%`);
+    }
+    const lp = 3 * lhTal(d, 'po');
+    if (lp) {
+      rate += lp;
+      notes.push(`轮回天赋「破境」 +${lp}%`);
     }
     if (d.breakBuff) {
       rate += d.breakBuff;
@@ -2658,6 +2664,7 @@
     }
     const PL = pathLine(d);
     if (PL) lines.push(PL);
+    if (d.rebirth) lines.push(`轮回：第 ${d.rebirth + 1} 世 · 前世最高【${REALMS[lhPeak(d)]}】${d.lh ? ` · 轮回点 ${d.lh.pts}` : ''}${lhMemory(d) ? ' · 🧠 前世记忆：修炼 ×2' : ''}（.转世 天赋）`);
     const AP = activePet(d);
     if (AP) lines.push(`仙宠：${petLabel(AP)} Lv.${AP.lv}（${petAbilityText(AP)}）`);
     const SM = mySect(d, uid);
@@ -3068,37 +3075,133 @@
     return `🛡️ ${me.name} 盘坐在 ${td.name} 身旁，为其护法！突破成功率 +${v}%（护法 ${guards.length}/${GUARD_MAX}，30 分钟内有效）\n${td.name} 现在突破的成功率约 ${breakInfo(td).rate}%，发送 .突破 吧！${blG ? '\n' + blG : ''}`;
   }, { delegate: true });
 
-  defCmd(['转世'], '真仙可以转世重修：境界清零，灵石、物品、道侣保留；永久获得修炼速度 +20%、战力 +15，并重新测灵根（更容易出好灵根）。\n.转世 确认', (ctx, msg, cmdArgs) => {
+  defCmd(['转世', '轮回'], '真仙之后可以转世重修：境界清零，灵石、物品、法宝、道侣保留；按前世境界拿轮回点和转世礼包，修回前世境界之前修炼 ×2。\n.转世 —— 看看这一世转了能拿什么\n.转世 确认 —— 转世\n.转世 天赋 [名字] —— 用轮回点学轮回天赋\n.转世 前世 —— 看看自己的前世', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     const me = P.me;
     if (!me.joined) return NOT_JOINED;
-    if (me.realm < XIAN) return `只有飞升成仙之后才能转世。${me.name} 当前境界：${realmName(me)}。`;
-    if (cmdArgs.getArgN(1) !== '确认') {
+    const L = lhOf(me);
+    const sub = cmdArgs.getArgN(1);
+    if (sub === '天赋') {
+      const name = cmdArgs.getArgN(2);
+      if (!name) {
+        saveUser(P.uid, me);
+        return lhTalLines(me);
+      }
+      const t = LH_TAL.filter((x) => x.name === name)[0];
+      if (!t) return `没有「${name}」这个轮回天赋。可以学的：${LH_TAL.map((x) => x.name).join('、')}`;
+      const lv = lhTal(me, t.id);
+      if (lv >= t.max) return `「${t.name}」已经满级了（${lv}/${t.max}）。`;
+      const cost = lhCost(t, lv);
+      if (L.pts < cost) return `轮回点不够：「${t.name}」升到 ${lv + 1} 级要 ${cost} 点，你只有 ${L.pts} 点。（转世一次就有）`;
+      L.pts -= cost;
+      L.tal[t.id] = lv + 1;
+      saveUser(P.uid, me);
+      return [`🔄 ${me.name} 在轮回中参悟，轮回天赋「${t.name}」升到 ${lv + 1}/${t.max}：${t.desc}${t.max > 1 ? '（每级）' : ''}`, `剩余轮回点：${L.pts}`];
+    }
+    if (sub === '前世') {
+      saveUser(P.uid, me);
+      if (!L.lives.length) return me.rebirth ? `${me.name} 已经转世 ${me.rebirth} 次，可惜早年的前世记不清了。从下一次转世开始会记下来。` : `${me.name} 还是第一世，没有前世。`;
+      return [`📜 ${me.name} 的前世（共 ${me.rebirth} 次转世）`].concat(
+        L.lives.map((v) => `· 第 ${v.n} 世：止步【${REALMS[v.realm]}】${v.evil ? '😈 魔道' : ''}${v.title ? ` · 称号「${v.title}」` : ''}（${v.day} 转世）`),
+        [`前世最高：【${REALMS[lhPeak(me)]}】${lhMemory(me) ? '　🧠 前世记忆还在：修回去之前修炼 ×2' : ''}`],
+      );
+    }
+    const pts = lhGain(me.realm);
+    const gift = { stones: 500 * pts, jade: 2 * pts };
+    const tai = lhTal(me, 'tai');
+    if (me.realm < XIAN) {
+      saveUser(P.uid, me);
+      return [`只有飞升成仙之后才能转世。${me.name} 当前境界：${realmName(me)}。`, me.rebirth ? `轮回点 ${L.pts}，.转世 天赋 看看轮回天赋` : ''];
+    }
+    if (sub !== '确认') {
+      saveUser(P.uid, me);
       return [
-        `🔄 转世重修`,
-        '境界、修为清零，从练气初期重新开始；灵石、物品、道侣都会保留。',
-        `永久获得：修炼速度 +20%、战力 +15（可叠加，当前已转世 ${me.rebirth} 次），并重新测灵根，更容易出好灵根。`,
+        `🔄 转世重修（现在是第 ${me.rebirth + 1} 世 · ${realmName(me)}）`,
+        `境界、修为清零，从${tai ? REALMS[tai] : '练气'}初期重新开始；灵石、物品、法宝、道侣都会保留。`,
+        `这一世转了能拿到：`,
+        `· 轮回点 +${pts}（越高的境界转世给得越多：真仙 1 点 … ${REALMS[MAX_REALM]} ${lhGain(MAX_REALM)} 点）——.转世 天赋 学永久天赋`,
+        `· 转世礼包：灵石 +${gift.stones}、仙玉 +${gift.jade}、破境丹 ×2、大还丹 ×2`,
+        `· 🧠 前世记忆：修回【${REALMS[Math.max(lhPeak(me), me.realm)]}】之前，修炼速度 ×2`,
+        `· 永久：修炼速度 +20%、战力 +15（可叠加，已转世 ${me.rebirth} 次），重新测灵根（更容易出好灵根）`,
+        '· 前世还没修回去时，历练偶尔会碰上认出你前世的人和事',
         '确定的话，发送 .转世 确认',
       ];
     }
     const old = rootName(me.root);
+    const oldRealm = me.realm;
+    L.lives.unshift({ n: me.rebirth + 1, realm: oldRealm, evil: isEvil(me), title: titleOf(me), day: todayStr() });
+    L.lives = L.lives.slice(0, 12);
+    L.peak = Math.max(L.peak || 0, oldRealm);
+    L.pts += pts;
     me.rebirth++;
-    me.realm = 0;
+    me.realm = tai;
     me.stage = 0;
     me.exp = 0;
     me.breakBuff = 0;
     me.guards = [];
-    me.root = rollRoot(me.rebirth);
+    me.root = rollRoot(me.rebirth + 2 * lhTal(me, 'gen'));
     me.trial = null;
     me.yin = 0;
+    me.stones += gift.stones;
+    me.jade = (me.jade || 0) + gift.jade;
+    addItem(me, '破境丹', 2);
+    addItem(me, '大还丹', 2);
+    cnt(me, 'rebirth');
     saveUser(P.uid, me);
     return [
-      `🔄 ${me.name} 散去一身仙力，投入轮回……`,
-      `第 ${me.rebirth + 1} 世，重新踏上仙途！`,
+      `🔄 ${me.name} 散去一身【${REALMS[oldRealm]}】的修为，投入轮回……`,
+      `第 ${me.rebirth + 1} 世，重新踏上仙途！${tai ? `（轮回天赋「仙胎」：一出生就是【${REALMS[tai]}】！）` : ''}`,
       `灵根：${old} → ${rootName(me.root)}（修炼 ×${ROOT_TYPES[me.root.type].mult}，转世加成 +${me.rebirth * 20}%）`,
       `🌱 灵根天赋：${talentText(me.root)}`,
+      `🎁 转世礼包：轮回点 +${pts}（共 ${L.pts}）　灵石 +${gift.stones}　仙玉 +${gift.jade}　破境丹 +2　大还丹 +2`,
+      `🧠 前世记忆：修回【${REALMS[L.peak]}】之前，修炼速度 ×2`,
+      '👉 .转世 天赋 —— 用轮回点学永久天赋（宿慧、天骄、破境、福泽、灵根、仙胎）',
     ];
   });
+
+  // ======================= 轮回（转世福利、轮回天赋、前世记忆） =======================
+  const LH_TAL = [
+    { id: 'hui', name: '宿慧', desc: '修炼速度 +10%', max: 5, cost: 1 },
+    { id: 'jiao', name: '天骄', desc: '战力 +6%', max: 5, cost: 1 },
+    { id: 'po', name: '破境', desc: '突破成功率 +3%', max: 5, cost: 1 },
+    { id: 'fu', name: '福泽', desc: '历练里好结果更容易出现 +15%', max: 3, cost: 1 },
+    { id: 'gen', name: '灵根', desc: '转世测灵根时好灵根的概率更高', max: 3, cost: 2 },
+    { id: 'tai', name: '仙胎', desc: '转世后直接从更高境界起步（筑基 → 金丹 → 元婴）', max: 3, cost: 2 },
+  ];
+  const RB_ENC_RATE = 15; // 前世记忆还没追回来时，历练碰上前世因果剧情的概率（%）
+  function lhOf(d) {
+    if (!d.lh) d.lh = { pts: (d.rebirth || 0) * 3, tal: {}, lives: [], peak: d.rebirth ? XIAN : 0 }; // 老玩家补发：每世 3 点
+    if (!d.lh.tal) d.lh.tal = {};
+    if (!d.lh.lives) d.lh.lives = [];
+    return d.lh;
+  }
+  function lhTal(d, id) {
+    return (d.lh && d.lh.tal && d.lh.tal[id]) || 0;
+  }
+  function lhPeak(d) {
+    return d.lh ? d.lh.peak || 0 : d.rebirth ? XIAN : 0;
+  }
+  // 前世记忆：转世后，修回前世最高境界之前修炼 ×2
+  function lhMemory(d) {
+    return !!(d.rebirth && d.realm < lhPeak(d));
+  }
+  function lhGain(realm) {
+    return Math.max(1, realm - XIAN + 1) + (realm >= MAX_REALM ? 3 : 0);
+  }
+  function lhCost(t, lv) {
+    return (lv + 1) * t.cost;
+  }
+  function lhTalLines(d) {
+    const L = lhOf(d);
+    const out = [`🔄 轮回天赋（永久，转世也不会丢）　轮回点：${L.pts}`];
+    LH_TAL.forEach((t) => {
+      const lv = lhTal(d, t.id);
+      out.push(`· ${t.name} ${lv}/${t.max}：${t.desc}${t.max > 1 ? '（每级）' : ''}　${lv >= t.max ? '已满级' : `升级要 ${lhCost(t, lv)} 点`}`);
+    });
+    out.push('升级：.转世 天赋 名字（比如 .转世 天赋 宿慧）');
+    out.push(`轮回点怎么来：每次转世按前世境界给（真仙 1 点，每高一个大境界 +1，${REALMS[MAX_REALM]}再额外 +3）`);
+    return out;
+  }
 
   // ---- 更多历练事件（紧凑写法）：[正文, [选项, [[权重, 结果, 奖励?], ...], 选项额外?], ...]
   // 偶遇攻略角色：[角色名, 正文, 选项...]，结果里的 aff = 好感变化，galOther = [别的角色, 好感变化]
@@ -3311,11 +3414,24 @@
     ]).map((e) => Object.assign(e, { high: true })),
   );
 
+  // ---- 前世因果（转世后、还没修回前世境界时）----
+  EVENTS.push(
+    ...evPack([
+      ['一位须发皆白的老祖拦住你，盯着你看了半天，忽然跪下：「这道韵……您是【{peak}】前辈转世？！」', ['「认错人了」', [[100, '老祖不信，硬塞给你一袋灵石：「前辈不认，晚辈也要孝敬！」', { stones: [30, 50], exp: 2 }]]], ['「起来吧」', [[100, '老祖激动得老泪纵横，把毕生心得都讲给了你。', { exp: 6 }]]], ['让他给你护道', [[100, '老祖从此在暗处护着你。谁敢欺负你，第二天就会莫名其妙鼻青脸肿。', { exp: 3, items: { 破境丹: 1 } }]]]],
+      ['宗门测灵大典上，一位长老冷笑：「转世重修的废物，也配来测灵？」', ['一指按上测灵石', [[100, '测灵石炸了，碎片里浮现出你前世【{peak}】的虚影。长老当场腿软。', { exp: 5, stones: [20, 40] }]]], ['「你会后悔的」', [[100, '三个月后，那位长老拉着一车厚礼在你洞府外跪了三天。', { stones: [50, 80] }]]]],
+      ['你路过一座古洞府，石门上的禁制见到你，自己就打开了——这是你前世留下的洞府。', ['进去看看', [[100, '洞府里堆满了你前世的收藏，还有一封信：「给下辈子的我：别再那么拼了。」', { items: { 大还丹: 1, 强化石: 4, 聚气丹: 3 }, exp: 2 }]]], ['在前世的蒲团上打坐', [[100, '前世的道韵还没散，你一坐下就涌进了经脉。', { exp: 8 }]]]],
+      ['一个少年天骄当众挑衅：「听说你是什么大能转世？我看也不过如此。」', ['用一招前世的剑式', [[100, '你随手用出前世的一式剑招，天地变色。少年跪地：「师、师父！」', { exp: 5 }]]], ['让他三招', [[100, '三招过后他连你的衣角都没碰到，脸都气红了。你拍拍他：「再练五百年。」', { exp: 4, stones: [20, 40] }]]]],
+      ['梦里，你见到了前世的自己。TA 站在【{peak}】之巅，冲你笑了笑。', ['问 TA 修炼的诀窍', [[100, '前世的你说：「别急，走过一遍的路，再走只会更快。」醒来时修为大涨。', { exp: 7 }]]], ['跟 TA 讨点东西', [[100, '前世的你翻了个白眼，扔给你一个储物袋：「败家子。」', { stones: [40, 70], items: { 破境丹: 1 } }]]]],
+      ['{other} 翻出一本古籍，惊叫：「这上面画的人怎么跟你长得一模一样？！」', ['「那是我上辈子」', [[100, '{other} 盯着你看了很久，默默把古籍塞进你手里：「……那这个应该还给你。」古籍里夹着前世的修炼笔记。', { exp: 6 }]]], ['「巧合吧」', [[100, '夜里你偷偷翻开古籍，发现前世的你在扉页写着：「此书归还时，附赠灵石若干。」', { stones: [40, 60], exp: 2 }]]]],
+    ]).map((e) => Object.assign(e, { rb: true })),
+  );
+
   const ADV_NORMAL = [];
   const ADV_GAL = [];
   const ADV_HIGH = [];
   const ADV_MO = [];
-  EVENTS.forEach((e, i) => (e.gal ? ADV_GAL : e.mo ? ADV_MO : e.high ? ADV_HIGH : ADV_NORMAL).push(i));
+  const ADV_RB = [];
+  EVENTS.forEach((e, i) => (e.gal ? ADV_GAL : e.mo ? ADV_MO : e.rb ? ADV_RB : e.high ? ADV_HIGH : ADV_NORMAL).push(i));
   const HIGH_ENC_RATE = 30; // 道祖以上历练遇到打脸剧情的概率（%）
   const GAL_ENC_RATE = 15; // 历练时偶遇攻略角色的概率（%）
 
@@ -3325,6 +3441,7 @@
     const costHint = ev.options.filter((o) => o.cost)[0];
     const gt = (t) => (ev.gal ? galText(t, me) : t);
     const lines = [`🗺️ ${me.name} 外出历练……`];
+    if (ev.rb) lines.push(`🔄 ${me.name} 的前世记忆隐隐作痛……`);
     if (ev.mo) lines.push(`🩸 魔道祖师 ${me.name} 的凶名传遍诸天，阴风所过之处，百鬼避让……`);
     else if (ev.high) lines.push(`⚡ ${me.name} 的名号早已响彻诸天，可总有不长眼的家伙找上门来……`);
     if (ev.gal) {
@@ -3332,9 +3449,10 @@
       const G = galOf(me);
       lines.push(`💘 偶遇【${c ? c.emoji + ' ' : ''}${ev.gal}】（${galStage(G, ev.gal)} · 好感 ${galAff(G, ev.gal)}）`);
     }
-    lines.push(gt(fill(ev.text, { name: me.name, other: adv.other, cost: costHint ? costHint.cost * (me.realm + 1) : '' })));
+    const peak = REALMS[lhPeak(me)];
+    lines.push(gt(fill(ev.text, { name: me.name, other: adv.other, peak: peak, cost: costHint ? costHint.cost * (me.realm + 1) : '' })));
     ev.options.forEach((o, i) => {
-      lines.push(`${i + 1}. ${gt(fill(o.label, { name: me.name, other: adv.other, cost: (o.cost || 0) * (me.realm + 1) }))}`);
+      lines.push(`${i + 1}. ${gt(fill(o.label, { name: me.name, other: adv.other, peak: peak, cost: (o.cost || 0) * (me.realm + 1) }))}`);
     });
     lines.push(`发送 .选 1～${ev.options.length} 做出选择（10 分钟内有效）`);
     return lines;
@@ -3366,7 +3484,8 @@
     me.lastAdv = t;
     const moPath = isEvil(me) && me.realm >= DAOZU;
     const high = me.realm >= DAOZU && Math.random() * 100 < (moPath ? MO_ENC_RATE : HIGH_ENC_RATE);
-    me.adv = { idx: high ? (moPath && Math.random() < 0.6 ? pick(ADV_MO) : pick(ADV_HIGH)) : Math.random() * 100 < GAL_ENC_RATE ? pick(ADV_GAL) : pick(ADV_NORMAL), other: randomOther(msg, P.uid), ts: t };
+    const rbEnc = lhMemory(me) && Math.random() * 100 < RB_ENC_RATE;
+    me.adv = { idx: rbEnc ? pick(ADV_RB) : high ? (moPath && Math.random() < 0.6 ? pick(ADV_MO) : pick(ADV_HIGH)) : Math.random() * 100 < GAL_ENC_RATE ? pick(ADV_GAL) : pick(ADV_NORMAL), other: randomOther(msg, P.uid), ts: t };
     saveUser(P.uid, me);
     return renderAdv(me, me.adv);
   });
@@ -3386,7 +3505,7 @@
     const n = parseInt(raw, 10);
     if (!(n >= 1 && n <= ev.options.length)) return `请发送 .选 1～${ev.options.length}`;
     const opt = ev.options[n - 1];
-    const vars = { name: me.name, other: me.adv.other, cost: (opt.cost || 0) * (me.realm + 1) };
+    const vars = { name: me.name, other: me.adv.other, peak: REALMS[lhPeak(me)], cost: (opt.cost || 0) * (me.realm + 1) };
     if (opt.needItems) {
       const lack = Object.keys(opt.needItems).filter((k) => itemCount(me, k) < opt.needItems[k]);
       if (lack.length) return `你的${lack.join('、')}不够，换个选项吧。`;
@@ -3403,6 +3522,7 @@
     luck *= 1 + petBonus(me, 'luck');
     luck *= 1 + rootTal(me, 'luck') / 100;
     luck *= 1 + relicVal(me, 'luck') / 100;
+    luck *= 1 + 0.15 * lhTal(me, 'fu');
     const isGood = (o) => !o.injure && !(o.stones < 0) && (o.exp > 0 || o.stones > 0 || (o.items && Object.keys(o.items).some((k) => o.items[k] > 0)));
     const out = weighted(opt.outs, (o) => o.w * (isGood(o) ? luck : 1));
     me.adv = null;
@@ -7090,8 +7210,13 @@
   function towerCap(T) {
     return TOWER_DAILY + (T.bonus === todayStr() ? 1 : 0);
   }
+  const TOWER_SOFT = 30; // 这一层以后难度涨得慢
   function towerS(f) {
-    return 35 * Math.pow(1.15, f - 1);
+    return 35 * Math.pow(1.15, Math.min(f, TOWER_SOFT) - 1) * Math.pow(1.06, Math.max(0, f - TOWER_SOFT));
+  }
+  // 老手直达：个人纪录的一半（取 5 的倍数），纪录 20 层以上才有
+  function towerSkip(T) {
+    return (T.rec || 0) >= 20 ? Math.floor((T.rec * 0.5) / 5) * 5 : 0;
   }
   function rootEls(d) {
     return (d.root && d.root.els && d.root.els.length ? d.root.els : [element(d)]).slice();
@@ -7570,6 +7695,21 @@
     T.cur = { f: 0, hp: 100, bl: {}, pend: null, ev: null, ts: now(), rec0: T.rec || 0, soul: 0, reroll: 0, risk: 0, loot: { exp: 0, stones: 0, items: {}, jade: 0, chest: 0 } };
     out.push(`🗼 ${me.name} 推开了镇妖塔沉重的大门……（今天第 ${T.n}/${towerCap(T)} 次 · 本周最高第 ${T.best} 层 · 战力 ${power(me)}）`);
     out.push(`📜 本周塔规：${rule.name} —— ${rule.desc}`);
+    const skip = towerSkip(T);
+    if (skip) {
+      const C0 = T.cur;
+      C0.f = skip;
+      // 直达跳过的层，本周第一次到达的奖励照发（塔魂只算一半）
+      for (let f = T.best + 1; f <= skip; f++) {
+        C0.loot.exp += baseGain(me.realm) * 0.5 * rootMult(me);
+        C0.loot.stones += 3 * f;
+        if (f % 5 === 0) C0.loot.items['强化石'] = (C0.loot.items['强化石'] || 0) + Math.min(5, f / 5);
+        if (f % 10 === 0) C0.loot.jade += 1;
+      }
+      C0.soul += Math.floor(skip / 2);
+      if (skip > T.best) T.best = skip;
+      out.push(`🚀 老手直达：塔灵认得你（个人纪录第 ${T.rec} 层），直接把你送到了第 ${skip} 层。跳过的层本周奖励照发。`);
+    }
     if (isInjured(me)) out.push('（带着伤登塔，战力只有七成，要不要先 .服用 回春丹？）');
     if (towerTal(T, 'qi')) out.push(`🎁 天赋「起手」：得到 ${towerCommonGift(T.cur)}`);
     out.push(...towerClimb(me, T));
@@ -11747,6 +11887,9 @@
     { id: 'rival5', name: '正魔之巅', desc: '正魔宿敌切磋赢 5 次', hidden: true, check: (d) => cntOf(d, 'rivalWin') >= 5 },
     { id: 'rb1', name: '再世为人', desc: '转世一次', check: (d) => d.rebirth >= 1 },
     { id: 'rb3', name: '三生三世', desc: '转世三次', check: (d) => d.rebirth >= 3 },
+    { id: 'rb5', name: '五世轮回', desc: '转世五次', check: (d) => d.rebirth >= 5 },
+    { id: 'rbTop', name: '超脱轮回', desc: '修到超脱之后选择转世', hidden: true, check: (d) => !!(d.lh && d.rebirth && d.lh.peak >= 20) },
+    { id: 'lhAll', name: '轮回圆满', desc: '学满全部轮回天赋', hidden: true, check: (d) => LH_TAL.every((t) => lhTal(d, t.id) >= t.max) },
     { id: 'xianOff', name: '天庭打工人', desc: '在天庭任职', check: (d) => !!(d.xian && d.xian.job) },
     { id: 'xianStar', name: '位列星君', desc: '仙阶升到星君', check: (d) => xianRank(d) >= 3 },
     { id: 'xianTop', name: '万仙之首', desc: '仙阶升到帝君', hidden: true, check: (d) => xianRank(d) >= 5 },
@@ -13077,7 +13220,7 @@
         lines: () => [
           '🗼 镇妖塔（肉鸽玩法）',
           `· 每天 ${TOWER_DAILY} 次，不花体力。气血 100% 往上爬，每 ${TOWER_SEG} 层停下来从三个祝福里挑一个，再接着爬；气血打空就出塔。被打出塔不会受伤，也不丢这次的奖励。30 分钟不选会自动出塔`,
-          '· 每层：普通妖物、精英、灵泉（回血）、储物袋（白捡灵石）；每 5 层是守关首领，越往上越强（每层强 15%）。受到的伤害看「你的战力 ÷ 这一层的强度」，护甲减伤、仙宠护主、土/冰灵根天赋都算',
+          `· 每层：普通妖物、精英、灵泉（回血）、储物袋（白捡灵石）；每 5 层是守关首领，越往上越强（前 ${TOWER_SOFT} 层每层强 15%，之后每层只强 6%）。个人纪录 20 层以上，进塔直接从纪录的一半起步（老手直达，跳过的层本周奖励照发）。受到的伤害看「你的战力 ÷ 这一层的强度」，护甲减伤、仙宠护主、土/冰灵根天赋都算`,
           '· 🌱 灵根克制：妖物带五行属性（首领有固定属性）。你灵根里任何一个属性克制它，战力就上升（单灵根 +35%、双 +25%、三 +20%、更杂 +15%）；它克制你的主属性则 -15%',
           '· 祝福：' + TOWER_BLESS.map((b) => `${b.name}（${b.desc}）`).join('；'),
           '· ✨ 稀有祝福（偶尔出现）：' + TOWER_RARE.map((b) => `${b.name}（${b.desc}）`).join('；'),
@@ -13375,6 +13518,10 @@
           '· 飞升成仙（真仙）之后，发送 .转世 确认',
           '· 境界和修为清零，从练气初期重新开始；灵石、物品、法宝、道侣全部保留',
           '· 每转一次永久获得：修炼速度 +20%、战力 +15，并重新测灵根（好灵根的概率更高）',
+          `· 🎁 转世礼包：按转世前的境界给轮回点（真仙 1 点，每高一个大境界 +1，${REALMS[MAX_REALM]}再额外 +3，也就是 ${lhGain(MAX_REALM)} 点），外加 灵石 500×点数、仙玉 2×点数、破境丹 ×2、大还丹 ×2`,
+          '· 🧠 前世记忆：修回前世最高境界之前，修炼速度 ×2；这段时间历练有 ' + RB_ENC_RATE + '% 碰上前世因果（认出你前世的老祖、前世的洞府……）',
+          '· 🔄 轮回天赋（.转世 天赋 名字，永久有效）：' + LH_TAL.map((t) => `${t.name}（${t.desc}${t.max > 1 ? '/级' : ''}，${t.max} 级）`).join('；'),
+          '· .转世 前世 —— 看看自己每一世修到了哪里；老玩家已经转过的世，每世补 3 个轮回点',
           `· 飞升后也可以不转世，继续在仙界修炼：${REALMS.slice(XIAN, DAOZU + 1).join(' → ')}，有新的仙界副本、材料和仙器；道祖之后还有 ${REALMS.slice(DAOZU + 1).join(' → ')}`,
           '· 仙榜排名时，转世次数比境界更优先',
         ],
@@ -13384,6 +13531,7 @@
   // 常见叫法 → 百科条目
   const WIKI_ALIAS = {
     魔道祖师: '正邪', 阴兵: '正邪', 鬼道: '正邪', 魔劫: '正邪', 讲道: '境界', 来犯: '境界', 诸天来犯: '境界', 宿敌: '境界', 正魔宿敌: '境界',
+    轮回: '转世', 轮回点: '转世', 轮回天赋: '转世', 前世: '转世', 前世记忆: '转世', 仙胎: '转世', 宿慧: '转世', 重生: '转世', 直达: '镇妖塔',
     道祖之上: '境界', 天道: '境界', 鸿蒙: '境界', 混沌: '境界', 太初: '境界', 无极: '境界', 超脱: '境界', 合道: '境界',
     资质: '灵根', 洗髓: '灵根', 五行: '斗法', 战力: '境界', 修为: '境界', 瓶颈: '境界',
     打坐: '修炼', 闭关: '修炼', 出关: '修炼', 受伤: '修炼',
