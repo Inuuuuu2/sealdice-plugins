@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.33.0
+// @version      2.34.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱·讲道·诸天来犯）/魔道祖师（鬼道·阴兵）/转世轮回（轮回点·轮回天赋·前世记忆）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.33.0';
+  const VERSION = '2.34.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖', '天道', '鸿蒙', '混沌', '太初', '无极', '超脱'];
@@ -2825,6 +2825,25 @@
     return lines;
   }
 
+  // ---- 闭关收益 ----
+  const RETREAT_RATE = 2; // 每小时约等于几次打坐（和每 30 分钟打一次坐持平）
+  const RETREAT_LOOT = [
+    [40, '灵草', 2, 3],
+    [25, '聚气丹', 1, 1],
+    [20, '强化石', 1, 2],
+    [10, '回元丹', 1, 1],
+    [5, '妖丹', 1, 1],
+  ];
+  const RETREAT_EVENTS = [
+    ['🦊 一只灵狐在你洞府门口守了好几天，出关时它叼来一颗灵果，放下就跑了。', { exp: 2 }],
+    ['🪨 闭关时你随手在石壁上刻下心得，出关一看，石壁上的字竟然在发光。', { exp: 3 }],
+    ['🐢 洞府角落里住进了一只老龟，它说它是来蹭灵气的，临走送了你几块灵石当房租。', { stones: [20, 40] }],
+    ['🌧️ 闭关期间外面下了一场灵雨，雨水顺着石缝流进洞府，在蒲团边积成了一小汪灵泉。', { items: { 灵泉水: 3 } }],
+    ['📜 你在洞府深处挖出一卷前人留下的手札，字迹潦草，但句句都是干货。', { exp: 4 }],
+    ['💤 闭关闭到一半睡着了，梦里有位白胡子老头敲了敲你的脑门：「醒醒，别浪费灵气。」醒来发现手里多了枚丹药。', { items: { 破境丹: 1 } }],
+    ['🍵 {other} 来洞府外喊了你好几次，见你不应，就在门口留了一壶热茶和一张字条：「出关了记得找我玩。」', { sta: 30, exp: 1 }],
+  ];
+
   defCmd(['闭关'], '开始闭关：期间持续获得修为，但不能打坐、历练、斗法，也不会被打劫。发送 .出关 结算。', (ctx, msg) => {
     const P = getMe(ctx, msg);
     const me = P.me;
@@ -2858,8 +2877,12 @@
       saveUser(P.uid, me);
       return `${me.name} 才闭关 ${fmtDur(ms)}就出来了？蒲团还没坐热呢，什么也没练成。`;
     }
-    let mult = rootMult(me) * meditateBuff(me) * 0.8 * (eff / 3600000);
+    const hrs = eff / 3600000;
+    // 闭关越久越沉得下心：满 4 小时 ×1.1，满 8 小时 ×1.25
+    const deep = hrs >= 8 ? 1.25 : hrs >= 4 ? 1.1 : 1;
+    let mult = rootMult(me) * meditateBuff(me) * RETREAT_RATE * hrs * deep;
     const lines = [`🚪 ${me.name} 推开石门出关了！闭关 ${fmtDur(ms)}${ms > maxMs ? `（超过 ${cfg.retreatMax} 小时的部分没有收益）` : ''}`];
+    if (deep > 1) lines.push(`🧘 闭关${hrs >= 8 ? '满 8 小时，心如止水' : '满 4 小时，渐入佳境'}——修为 ×${deep}`);
     const roll = Math.random() * 100;
     if (roll < 12) {
       mult *= 1.5;
@@ -2879,6 +2902,27 @@
     lines.push(...expNotes(res, me));
     const ra = giveSta(me, RETREAT_STA * Math.min(6, eff / 3600000));
     if (ra) lines.push(`⚡ 闭关养精蓄锐，体力额外 +${ra}（${me.stamina}/${STAMINA_MAX}）`);
+    // 洞府里的收获：灵石 + 每满一小时 40% 捡到一样东西
+    const got = {};
+    const st = Math.round(8 * (me.realm + 1) * hrs);
+    if (st > 0) me.stones += st;
+    for (let h = 1; h <= Math.floor(hrs); h++) {
+      if (Math.random() >= 0.4) continue;
+      const it = weighted(RETREAT_LOOT, (x) => x[0]);
+      const name = it[1] === '妖丹' && me.realm < 4 ? '灵草' : it[1];
+      const n = randInt(it[2], it[3]);
+      addItem(me, name, n);
+      got[name] = (got[name] || 0) + n;
+    }
+    const gotTxt = Object.keys(got).map((k) => `${k} +${got[k]}`);
+    if (st > 0 || gotTxt.length) lines.push(`🎒 洞府里的收获：${[`灵石 +${st}`].concat(gotTxt).join('　')}`);
+    // 闭关满 2 小时：小奇遇
+    if (hrs >= 2 && Math.random() < 0.5) {
+      const ev = pick(RETREAT_EVENTS);
+      const r = applyReward(me, ev[1]);
+      r.notes = [];
+      lines.push(fill(ev[0], { name: me.name, other: randomOther(msg, P.uid) }), rewardText(r));
+    }
     lines.push(sharePartner(P.uid, me, amount));
     lines.push(tutEvent(me, 'meditate'));
     saveUser(P.uid, me);
@@ -13143,7 +13187,8 @@
         lines: () => [
           '🧘 修炼',
           `· .打坐：冷却 ${cfg.cdMed} 分钟。5% 顿悟（×3）、5% 灵气潮汐（×2）、3% 走火入魔（没有收益还受伤 30 分钟）、3% 顺手捡到灵草`,
-          `· .闭关：每小时约等于 0.8 次打坐，最多算 ${cfg.retreatMax} 小时，不足 10 分钟没有收益。出关时 12% 顿悟（×1.5）、6% 心魔（×0.5）`,
+          `· .闭关：每小时约等于 ${RETREAT_RATE} 次打坐，满 4 小时 ×1.1、满 8 小时 ×1.25，最多算 ${cfg.retreatMax} 小时，不足 10 分钟没有收益。出关时 12% 顿悟（×1.5）、6% 心魔（×0.5）`,
+          '· 出关还有洞府里的收获：灵石 8×(境界+1)×小时，每满 1 小时 40% 捡到灵草/聚气丹/强化石/回元丹/妖丹；闭关满 2 小时一半概率碰上小奇遇（灵狐送果、老龟交房租、群友留茶……）',
           '· 闭关期间不能打坐、历练、斗法、进副本，但也不会被打劫；闭关满 30 分钟出关会顺便治好伤',
           '· 受伤时打坐收益减半、战力 ×0.7、不能突破。回春丹、闭关、双修、部分历练选项都能治伤',
           '· 修炼速度 = 灵根 ×（1 + 转世×20%）×（1 + 饰品加成）×（1 + 宗门等级×2%）× 全局速度；机缘「紫气东来」+30%，「水逆」-20%',
