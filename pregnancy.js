@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.6.1
+// @version      1.7.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.6.1';
+  const VERSION = '1.7.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -790,7 +790,8 @@
         '.怀孕 @某人 ／ .怀孕 随缘 —— 怀上宝宝（@人要对方同意）',
         '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
         '.生 —— 到了预产期就生！',
-        '.宝宝 —— 看孩子｜.宝宝 安排 上课/打工（养成）',
+        '.宝宝 —— 看孩子｜.宝宝 安排 上课/打工｜.宝宝 谈心 聊聊心事',
+        '.宝宝 逗 @某人 —— 逗逗别人家的宝宝',
         `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（现实时间）`,
         '更多玩法（养法/联姻/家谱/托付/奶妈/串门/陷害/保护/撞肚子/排行榜）：.怀孕帮助 全部',
       ].join('\n');
@@ -812,6 +813,8 @@
       '.宝宝 养法 [名字] 男孩/女孩 —— 把孩子当另一个性别来养（成年时孩子自己决定以后怎么活）',
       '.宝宝 联姻 [我家孩子] @某人 [TA家孩子] —— 成年孩子结婚，之后会有孙辈（对方 .宝宝 联姻 同意）',
       '.宝宝 家谱 [@某人] —— 看家族树',
+      '.宝宝 谈心 [名字] —— 孩子说心事，你 .宝宝 选 1/2/3 回应（每个孩子每天一次）',
+      '.宝宝 逗 @某人 [名字] —— 逗逗别人家的宝宝，孩子会记住最喜欢的群友（每天 3 次）',
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
@@ -1673,6 +1676,9 @@
       });
     Object.keys(groups).forEach((key) => push(careKids(uid, d, key, '', groups[key])));
     if (tired.length) push(doActs(uid, d, '休息', tired));
+    push(siblingScene(uid, d, day));
+    const untalked = kids.filter((k) => kidAge(k) >= 3 && kidAge(k) < ADULT_AGE && !(k.talkDay && k.talkDay[uid] === day));
+    if (untalked.length) out.push(`💭 ${untalked.map((k) => k.name).join('、')} 有心事想跟你说：.宝宝 谈心` + (untalked.length > 1 ? ' 名字' : ''));
     // 3. 成年的孩子
     kids
       .filter((k) => kidAge(k) >= ADULT_AGE)
@@ -2267,8 +2273,278 @@
     return out;
   }
 
+  // ======================= 宝宝互动：谈心 / 逗别人家宝宝 / 兄弟姐妹 =======================
+  // 谈心：孩子说一件心事，家长 .宝宝 选 1/2/3 回应。每个孩子每天能和每位家长谈一次
+  // 选项：[说法, 属性变化（c = 亲密）, 孩子的反应]
+  const TALKS = {
+    toddler: [
+      ['{kid} 拽着你的衣角：“{call}，为什么天是蓝的呀？”', [
+        ['认真讲光的散射', { smart: 3 }, '{kid} 听得似懂非懂，但记住了“散射”这个词，逢人就说。'],
+        ['因为天空最喜欢蓝色呀', { art: 2, charm: 1, c: 2 }, '{kid} 开心地说：“那我也最喜欢蓝色！”'],
+        ['你自己猜猜看？', { smart: 1, luck: 1 }, '{kid} 想了半天，郑重宣布：“因为天空在洗澡！”'],
+      ]],
+      ['{kid} 用蜡笔把客厅的墙画满了，一脸骄傲地看着你。', [
+        ['夸TA画得真好', { art: 3, moral: -1, c: 2 }, '{kid} 骄傲地挺起小胸脯：“明天我画卧室！”'],
+        ['一起擦掉，讲讲道理', { moral: 3, c: 1 }, '{kid} 一边擦一边小声说：“下次画在纸上……”'],
+        ['干脆给TA一面专门画画的墙', { art: 4, stress: -5 }, '{kid} 抱着你的腿：“{call}是世界上最好的{call}！”'],
+      ]],
+      ['{kid} 哭着跑过来：“小朋友都不跟我玩！”', [
+        ['抱抱安慰', { stress: -8, c: 3 }, '{kid} 在你怀里哭够了，抽抽搭搭地睡着了。'],
+        ['教TA怎么交朋友', { charm: 3 }, '第二天，{kid} 拿着两颗糖成功交到了新朋友。'],
+        ['“那我们自己玩！”', { luck: 1, c: 2, stress: -3 }, '{kid} 破涕为笑，拉着你玩了一下午过家家。'],
+      ]],
+      ['{kid} 不肯吃青菜，把它们一根根挑了出来。', [
+        ['把青菜摆成小兔子', { body: 3, art: 1 }, '{kid} 舍不得吃小兔子，最后还是从耳朵开始吃掉了。'],
+        ['讲大力水手的故事', { body: 2, smart: 1 }, '{kid} 吃完青菜，挥着小拳头说自己力气变大了。'],
+        ['不吃就算了', { stress: -5, body: -1 }, '{kid} 欢呼一声，把青菜全推到了盘子边上。'],
+      ]],
+      ['{kid} 半夜爬上床：“{call}，我做噩梦了……”', [
+        ['让TA一起睡', { stress: -10, c: 3 }, '{kid} 钻进被窝，一只手紧紧抓着你的衣服，很快就睡熟了。'],
+        ['讲个故事哄TA睡', { art: 2, smart: 1, stress: -5 }, '故事还没讲完，{kid} 就打起了小呼噜。'],
+        ['教TA勇敢面对怪兽', { fight: 2, moral: 1 }, '{kid} 举着枕头在房间里巡逻了一圈：“怪兽被我打跑了！”'],
+      ]],
+    ],
+    child: [
+      ['{kid} 把考了 58 分的卷子藏在书包最底层，被你发现了。', [
+        ['一起分析错题', { smart: 4, stress: 3 }, '{kid} 抹抹眼泪：“原来是这样……下次我一定能考好。”'],
+        ['批评TA不该藏卷子', { moral: 4, stress: 5, c: -1 }, '{kid} 低着头说了声“对不起”，晚饭吃得特别少。'],
+        ['先抱抱说没关系', { stress: -6, c: 3 }, '{kid} 愣了一下，然后哇地哭了出来：“{call}我下次会努力的！”'],
+      ]],
+      ['{kid} 抱回来一只小流浪猫：“{call}，我们可以养它吗？”', [
+        ['可以，但你要负责照顾', { moral: 3, luck: 2 }, '{kid} 每天准时喂猫铲屎，比写作业积极多了。'],
+        ['一起送去救助站', { moral: 2, smart: 1 }, '{kid} 在救助站当了一下午志愿者，回来说长大要当兽医。'],
+        ['不行', { stress: 5 }, '{kid} 抱着小猫哭了很久，最后把它送给了楼下的奶奶。'],
+      ]],
+      ['{kid} 和同学打架了，脸上挂了彩。', [
+        ['先问清楚原因', { moral: 2, smart: 1, c: 2 }, '原来对方欺负了一个小个子同学，{kid} 是去帮忙的。'],
+        ['偷偷教TA几招', { fight: 4, moral: -1 }, '{kid} 两眼放光：“{call}你以前是不是混过江湖？”'],
+        ['带TA去给人道歉', { moral: 4, grace: 1 }, '两个小孩互相鞠了个躬，第二天又勾肩搭背一起放学了。'],
+      ]],
+      ['{kid} 宣布：“{call}，我长大要当{dream}！”', [
+        ['支持你！', { luck: 2, charm: 2, stress: -3, c: 2 }, '{kid} 开心地在本子上写下：“{dream}计划·第一步”。'],
+        ['那就要好好学习哦', { smart: 3, stress: 2 }, '{kid} 认真地点点头，当晚多做了一页练习题。'],
+        ['先把作业写完再说', { moral: 1, stress: 2 }, '{kid} 噘着嘴回房间了，作业本上画满了{dream}的涂鸦。'],
+      ]],
+      ['{kid} 偷偷用你的手机在游戏里充了 648。', [
+        ['没收手机一周', { moral: 4, stress: 4 }, '{kid} 哭着写了一篇八百字的检讨书。'],
+        ['做家务把钱挣回来', { moral: 2, body: 2 }, '{kid} 洗了整整一个月的碗，从此对钱有了概念。'],
+        ['算了，下次注意', { luck: 2, moral: -2 }, '{kid} 松了口气，抽卡抽到了一个金色传说。'],
+      ]],
+      ['{kid} 被选上演学校话剧——演一棵树。', [
+        ['那就当最好的那棵树', { art: 3, grace: 1 }, '演出那天，{kid} 一动不动站了二十分钟，谢幕时掌声最响。'],
+        ['树也很重要的', { stress: -5, charm: 1, c: 1 }, '{kid} 在台上偷偷冲你挥了挥树枝。'],
+        ['我去找老师说说', { charm: 2, moral: -1 }, '{kid} 被改成了演“会说话的树”，多了一句台词，高兴坏了。'],
+      ]],
+    ],
+    teen: [
+      ['{kid} 把自己关在房间里一整天，晚饭也不吃。', [
+        ['端着饭敲门聊聊', { stress: -10, c: 3 }, '门开了一条缝。那天晚上，{kid} 说了很多很多话。'],
+        ['给TA一点空间', { stress: -5 }, '半夜，{kid} 自己溜出来吃光了你留在桌上的饭。'],
+        ['直接推门进去', { stress: 5, moral: 1, c: -1 }, '{kid} 大喊“你能不能敲门！”，然后把你推了出去。'],
+      ]],
+      ['{kid} 支支吾吾：“{call}……我好像喜欢上一个人了。”', [
+        ['真好呀，讲讲TA', { charm: 3, c: 3 }, '{kid} 红着脸讲了一个小时，全程在笑。'],
+        ['现在要以学业为重', { smart: 3, stress: 4 }, '{kid} 叹了口气，把情书夹进了练习册里。'],
+        ['传授你的追人秘诀', { charm: 4, luck: 1 }, '{kid} 听完沉默了：“{call}，你当年就是这么追到的？”'],
+      ]],
+      ['{kid} 想把头发染成紫色。', [
+        ['酷！我陪你去', { charm: 3, stress: -6, c: 2 }, '{kid} 顶着一头紫毛，在朋友圈收获了 99+ 个赞。'],
+        ['等考完试再说', { smart: 2, moral: 1 }, '{kid} 把“考完染紫毛”写在了日历上，学习动力大增。'],
+        ['不行', { stress: 6, moral: 1 }, '{kid} 摔门进了房间，第二天戴了一顶紫色的帽子。'],
+      ]],
+      ['{kid} 想退掉补习班，去学街舞。', [
+        ['支持你的爱好', { charm: 3, art: 3, stress: -5 }, '{kid} 在街舞比赛拿了个三等奖，奖杯摆在了最显眼的地方。'],
+        ['两个都坚持', { smart: 2, art: 2, stress: 6 }, '{kid} 累得在公交车上睡着了，坐过了五站。'],
+        ['先把成绩搞上去', { smart: 4, stress: 4 }, '{kid} 埋头刷题，偶尔在草稿纸上画小人跳舞。'],
+      ]],
+      ['{kid} 突然问：“{call}，你年轻时最后悔的事是什么？”', [
+        ['认真地讲给TA听', { moral: 3, grace: 1, c: 3 }, '{kid} 听完安静了很久，说：“谢谢你告诉我。”'],
+        ['开个玩笑糊弄过去', { charm: 2, luck: 1 }, '{kid} 翻了个白眼：“{call}你又来了。”但嘴角是笑着的。'],
+        ['反问TA', { smart: 2 }, '{kid} 想了想：“我最后悔的是……上次没跟你说生日快乐。”'],
+      ]],
+      ['{kid} 打游戏打到凌晨三点，被你抓了个正着。', [
+        ['没收设备', { moral: 2, stress: 5 }, '{kid} 第二天顶着黑眼圈上学，一整天都没跟你说话。'],
+        ['陪TA打完这局再睡', { stress: -8, c: 2, body: -1 }, '你们赢了。{kid} 小声说：“{call}，你还挺厉害的。”'],
+        ['约法三章', { moral: 3, smart: 1 }, '{kid} 签下了“每晚 11 点前睡觉”的协议，还按了手印。'],
+      ]],
+    ],
+  };
+  const DREAMS = ['宇航员', '大侠', '歌手', '科学家', '甜品师', '动物园园长', '超级英雄', '漫画家', '消防员', '魔法师'];
+  const BABY_TALK = [
+    '{kid}：“咿呀……啊不！”（好像在和你认真讨论什么国家大事）',
+    '{kid} 盯着你看了半天，突然咯咯笑了起来，口水流了一下巴。',
+    '{kid} 抓住你的手指不放，嘴里嘟囔着谁也听不懂的话。',
+    '{kid}：“噗——”（吐了一个泡泡，并为此感到非常骄傲）',
+  ];
+  // 逗别人家的宝宝：任何群友都能逗，每天 3 次
+  const TEASE_KID = [
+    { t: '{me} 给 {kid} 塞了一颗大白兔奶糖', g: { charm: 1 }, like: 2 },
+    { t: '{me} 把 {kid} 举高高，转了三个圈', g: { body: 1 }, like: 2 },
+    { t: '{me} 给 {kid} 讲了一个鬼故事', g: { fight: 1 }, like: -1 },
+    { t: '{me} 冲 {kid} 做了个超级丑的鬼脸', g: { luck: 1 }, like: 1 },
+    { t: '{me} 教 {kid} 说了一句群里的梗', g: { smart: 1 }, like: 1, after: '{kid} 回家对着{call}说了一遍，{call}沉默了。' },
+    { t: '{me} 偷偷捏了捏 {kid} 的脸蛋', g: { charm: 1 }, like: 1 },
+    { t: '{me} 陪 {kid} 玩了一下午捉迷藏', g: { body: 1, charm: 1 }, like: 3 },
+    { t: '{me} 送了 {kid} 一本画册', g: { art: 2 }, like: 2 },
+  ];
+  const TEASE_GOOD = ['{kid} 咯咯笑着抱住了 {me} 的腿。', '{kid} 开心得手舞足蹈，非要 {me} 再来一次。', '{kid} 认真地说：“{me}，你是我第二喜欢的人！”', '{kid} 把自己最宝贝的贴纸送给了 {me}。'];
+  const TEASE_BAD = ['{kid} 哇地一声哭了，躲到了{call}身后。', '{kid} 瞪着 {me}，一口咬在了 {me} 的手上。', '{kid} 扭头就走，留下 {me} 尴尬地站在原地。'];
+  const SIB_LINES = [
+    '{a} 和 {b} 为了最后一块蛋糕吵了起来，最后一人一半，还互相喂了一口。',
+    '{a} 偷偷帮 {b} 写完了作业（字迹被老师一眼认了出来）。',
+    '{a} 教 {b} 骑自行车，{b} 摔了七次，{a} 陪着摔了三次。',
+    '{a} 和 {b} 联手瞒着{call}在床底下养了一只仓鼠。',
+    '{a} 把 {b} 惹哭了，又掏出全部零花钱买糖把 {b} 哄好了。',
+    '{a} 和 {b} 用被子在客厅搭了一座城堡，宣布那里是“大人禁止入内”的王国。',
+    '{b} 被别的小孩欺负，{a} 冲上去挡在了前面。',
+  ];
+
+  function talkStage(k) {
+    const key = stageOf(kidAge(k)).key;
+    return TALKS[key] ? key : key === 'baby' ? 'baby' : '';
+  }
+  function talk(uid, d, w) {
+    const cfg = getCfg();
+    const day = today();
+    const young = kidsOf(d).filter((k) => kidAge(k) < ADULT_AGE);
+    let k = null;
+    if (w[1]) {
+      k = findKid(d, w[1]);
+      if (!k) return `没有找到叫「${w[1]}」的孩子。`;
+    } else {
+      if (!young.length) return kidsOf(d).length ? '孩子们都长大了，想聊天就等TA们回家吧（.怀孕 日常）。' : '你还没有孩子呢。';
+      if (!k) k = young.find((x) => !(x.talkDay && x.talkDay[uid] === day)) || young[0];
+    }
+    if (kidAge(k) >= ADULT_AGE) return `${k.name} 已经成年了，现在是TA回家陪你聊天（.怀孕 日常）。`;
+    if (!k.talkDay) k.talkDay = {};
+    if (k.talkDay[uid] === day) return `今天已经和 ${k.name} 谈过心了，明天再聊吧。` + (young.length > 1 ? '（换个孩子：.宝宝 谈心 名字）' : '');
+    const stg = talkStage(k);
+    const call = callOf(k, uid);
+    k.talkDay[uid] = day;
+    if (stg === 'baby') {
+      k.close[uid] = (k.close[uid] || 0) + 1;
+      k.st.charm = clamp(k.st.charm + 1, 1, STAT_CAP);
+      saveKid(k);
+      return `👶 ${fill(pick(BABY_TALK), { kid: k.name })}\n　📈 魅力 +1｜亲密 +1（等TA长大一点，就能真正谈心了）`;
+    }
+    saveKid(k);
+    const i = Math.floor(Math.random() * TALKS[stg].length);
+    const tk = TALKS[stg][i];
+    const dream = pick(DREAMS);
+    d.talk = { kid: k.id, stg: stg, i: i, dream: dream, ts: now() };
+    saveUser(uid, d);
+    const out = [`💭 ${fill(tk[0], { kid: k.name, call: call, dream: dream })}`];
+    tk[1].forEach((o, j) => out.push(`　${j + 1}. ${o[0]}`));
+    out.push(`👉 .宝宝 选 1/2/3（${cfg.inviteMin} 分钟内）`);
+    return out;
+  }
+  function answer(uid, d, w) {
+    const cfg = getCfg();
+    const tk = d.talk;
+    if (!tk || now() - tk.ts > cfg.inviteMin * MIN) return '孩子没有在等你回答。想聊聊：.宝宝 谈心 [名字]';
+    const n = parseInt(w[1], 10);
+    const opts = TALKS[tk.stg] && TALKS[tk.stg][tk.i] && TALKS[tk.stg][tk.i][1];
+    if (!opts) {
+      d.talk = null;
+      saveUser(uid, d);
+      return '这段谈心已经结束了。';
+    }
+    if (!(n >= 1 && n <= opts.length)) return `选 1 到 ${opts.length} 哦：.宝宝 选 1`;
+    const k = loadKid(tk.kid);
+    d.talk = null;
+    saveUser(uid, d);
+    if (!k) return '孩子不见了……';
+    const o = opts[n - 1];
+    const gains = {};
+    let c = 1;
+    Object.keys(o[1]).forEach((s) => {
+      if (s === 'c') c = o[1].c;
+      else if (s === 'stress') {
+        const sd = stressDelta(k, o[1].stress);
+        if (sd) add(gains, 'stress', sd);
+      } else add(gains, s, o[1][s]);
+    });
+    applyGains(k.st, gains);
+    k.close[uid] = Math.max(0, (k.close[uid] || 0) + c);
+    k.talkN = (k.talkN || 0) + 1;
+    saveKid(k);
+    const vars = { kid: k.name, call: callOf(k, uid), dream: tk.dream };
+    return [`🗨️ 你选择：${o[0]}`, fill(o[2], vars), `　📈 ${gainText(gains) || '没什么变化'}｜亲密 ${c >= 0 ? '+' : ''}${c}`];
+  }
+  function teaseKid(uid, d, tgt, w) {
+    const day = today();
+    if (!tgt) return '用法：.宝宝 逗 @某人 [孩子名字] —— 逗逗别人家的宝宝（每天 3 次）';
+    if (tgt.userId === uid) return '自己家的孩子就别逗啦，好好 .宝宝 喂/学/玩 吧。';
+    const T = targetData(tgt);
+    let kids = kidsOf(T.d).filter((k) => kidAge(k) < ADULT_AGE && k.parents.indexOf(uid) < 0);
+    if (w[1]) {
+      const k = findKid(T.d, w[1]);
+      if (!k) return `${T.name} 家没有叫「${w[1]}」的孩子。`;
+      if (k.parents.indexOf(uid) >= 0) return `${k.name} 也是你的孩子呀，好好 .宝宝 喂/学/玩 吧。`;
+      if (kidAge(k) >= ADULT_AGE) return `${k.name} 已经成年了，再逗就不礼貌了。`;
+      kids = [k];
+    }
+    if (!kids.length) return kidsOf(T.d).some((k) => k.parents.indexOf(uid) >= 0 && kidAge(k) < ADULT_AGE) ? `${T.name} 家的孩子也是你的孩子呀，好好 .宝宝 喂/学/玩 吧。` : `${T.name} 家没有能逗的小宝宝。`;
+    if (d.teaseDay !== day) {
+      d.teaseDay = day;
+      d.teaseN = 0;
+    }
+    if (d.teaseN >= 3) return '今天已经逗了 3 次别人家的宝宝了，人家家长要有意见了。';
+    d.teaseN++;
+    d.teaseGiven = (d.teaseGiven || 0) + 1;
+    saveUser(uid, d);
+    const k = pick(kids);
+    const ev = pick(TEASE_KID);
+    // 魅力高 / 天赋社牛的孩子更容易被逗笑
+    let like = ev.like + (Math.random() * 100 < k.st.charm ? 1 : 0) + (k.trait === '社牛' ? 1 : 0);
+    if (Math.random() < 0.15) like = -1;
+    const pu = pick(k.parents.filter(Boolean));
+    const vars = { me: d.name, kid: k.name, call: pu ? callOf(k, pu) : '家长' };
+    const out = [`🤹 ${fill(ev.t, vars)}……`];
+    const gains = {};
+    if (like > 0) {
+      Object.keys(ev.g).forEach((s) => add(gains, s, ev.g[s]));
+      out.push(fill(pick(TEASE_GOOD), vars));
+      if (ev.after) out.push(fill(ev.after, vars));
+    } else out.push(fill(pick(TEASE_BAD), vars));
+    applyGains(k.st, gains);
+    if (!k.fans) k.fans = {};
+    const f = k.fans[uid] || { n: 0, name: d.name };
+    f.n = Math.max(0, f.n + like);
+    f.name = d.name;
+    k.fans[uid] = f;
+    saveKid(k);
+    out.push(`　📈 ${gainText(gains) || '没什么变化'}｜${k.name} 对你的好感 ${like >= 0 ? '+' : ''}${like}（${f.n}）`);
+    return out;
+  }
+  function topFans(k, n) {
+    if (!k.fans) return [];
+    return Object.keys(k.fans)
+      .filter((u) => k.fans[u].n > 0)
+      .sort((a, b) => k.fans[b].n - k.fans[a].n)
+      .slice(0, n)
+      .map((u) => k.fans[u]);
+  }
+  // 一键日常里：有两个以上没成年的孩子时，每天一段兄弟姐妹小剧场
+  function siblingScene(uid, d, day) {
+    if (d.sibDay === day) return [];
+    const young = kidsOf(d).filter((k) => kidAge(k) >= 3 && kidAge(k) < ADULT_AGE);
+    if (young.length < 2) return [];
+    d.sibDay = day;
+    saveUser(uid, d);
+    const a = pick(young);
+    const b = pick(young.filter((x) => x.id !== a.id));
+    a.friends[b.id] = (a.friends[b.id] || 0) + 2;
+    b.friends[a.id] = (b.friends[a.id] || 0) + 2;
+    a.st.charm = clamp(a.st.charm + 1, 1, STAT_CAP);
+    b.st.charm = clamp(b.st.charm + 1, 1, STAT_CAP);
+    saveKid(a);
+    saveKid(b);
+    return [`👫 ${fill(pick(SIB_LINES), { a: a.name, b: b.name, call: callOf(a, uid) })}（两人魅力 +1，感情更好了）`];
+  }
+
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
+  const RESERVED_NAMES = ['谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
     .concat(Object.keys(KID_CARE_ALIAS))
     .concat(Object.keys(ACTS))
     .concat(Object.keys(ACT_ALIAS));
@@ -2314,6 +2590,7 @@
       const young = kids.filter((k) => kidAge(k) < ADULT_AGE);
       const k = pick(young.length ? young : kids);
       out.push(`💬 ${k.name}：「${kidSay(k, viewerUid, viewerName)}」`);
+      if (young.length) out.push(`👉 .宝宝 逗 @${d.name || 'TA'} 逗逗TA家的宝宝`);
     }
     return out;
   }
@@ -2334,6 +2611,8 @@
     out.push(pmLine(k.st));
     if (k.earned || k.adv || k.rebel) out.push(`💼 打工赚了 ${k.earned || 0} 金币｜冒险 ${k.adv || 0} 次｜叛逆 ${k.rebel || 0} 次`);
     if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
+    const fans = topFans(k, 3);
+    if (fans.length) out.push('💕 最喜欢的群友：' + fans.map((f) => `${f.name}（${f.n}）`).join('、'));
     const sitters = Object.keys(k.sit).filter((u) => k.sit[u].until > now());
     if (sitters.length) out.push('🧺 帮忙带：' + sitters.map((u) => `${k.sit[u].name}（${k.sit[u].role}）`).join('、'));
     const fr = Object.keys(k.friends)
@@ -2682,7 +2961,7 @@
 
   defCmd(
     ['宝宝', '孩子', '崽崽'],
-    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 托付/奶妈 @某人 [名字]、.宝宝 接受/拒绝、.宝宝 收回 [@某人]｜.宝宝 串门 @某人｜.宝宝 安排 [名字] [课程]｜.宝宝 养法 [名字] 男孩/女孩｜.宝宝 联姻 [我家孩子] @某人｜.宝宝 家谱｜.宝宝 @某人 看别人家的孩子',
+    '照顾孩子：.宝宝 看孩子列表｜.宝宝 名字 看详情｜.宝宝 喂/学/玩 [名字]（不写名字=所有没成年的孩子）｜.宝宝 取名 [旧名] 新名｜.宝宝 称呼 爸爸｜.宝宝 托付/奶妈 @某人 [名字]、.宝宝 接受/拒绝、.宝宝 收回 [@某人]｜.宝宝 串门 @某人｜.宝宝 安排 [名字] [课程]｜.宝宝 养法 [名字] 男孩/女孩｜.宝宝 联姻 [我家孩子] @某人｜.宝宝 家谱｜.宝宝 谈心 [名字]、.宝宝 选 1｜.宝宝 逗 @某人｜.宝宝 @某人 看别人家的孩子',
     (ctx, msg, cmdArgs) => {
       const { uid, d } = getMe(ctx, msg);
       const w = words(cmdArgs);
@@ -2704,6 +2983,9 @@
       if (sub === '养法') return setRaise(uid, d, w);
       if (sub === '联姻' || sub === '结婚') return wed(uid, d, tgt, w);
       if (sub === '家谱' || sub === '族谱') return familyTree(uid, d, tgt);
+      if (sub === '谈心' || sub === '聊天') return talk(uid, d, w);
+      if (sub === '选' || sub === '回答') return answer(uid, d, w);
+      if (sub === '逗' || sub === '逗逗') return teaseKid(uid, d, tgt, w);
       if (tgt && tgt.userId !== uid) {
         const T = targetData(tgt);
         return kidList(T.uid, T.d, uid, d.name);
