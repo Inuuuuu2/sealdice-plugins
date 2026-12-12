@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.11.0
+// @version      1.11.1
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.11.0';
+  const VERSION = '1.11.1';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -3280,7 +3280,7 @@
     return year < 6 ? '小学' : year < 9 ? '初中' : '高中';
   }
   function schoolName(tier, stage) {
-    return `月见市${TIER_NAME[tier]}${stage === '小学' ? '小学' : stage === '初中' ? '中学' : '高级中学'}`;
+    return `月飞烧炸市${TIER_NAME[tier]}${stage === '小学' ? '小学' : stage === '初中' ? '中学' : '高级中学'}`;
   }
   function termName(i) {
     return GRADE_NAMES[Math.floor(i / 2)] + (i % 2 ? '期末' : '期中');
@@ -3302,6 +3302,7 @@
   }
   // 学校数据：第一次用时按当前年龄补上
   function schoolOf(k) {
+    if (k.sch && k.sch.name && k.sch.name.indexOf('月见市') >= 0) k.sch.name = k.sch.name.replace('月见市', '月飞烧炸市');
     const a = ageF(k);
     if (a < 6) return null;
     if (!k.sch) {
@@ -3464,7 +3465,7 @@
     const age = kidAge(k);
     if (age < 3) return `${k.name} 还小，3 岁才上幼儿园。`;
     if (age >= ADULT_AGE && !(k.sch && k.sch.done)) return `🎓 ${k.name} 早就毕业了` + (k.exam ? `（高考：${k.exam}）` : '') + '。';
-    if (age < 6) return `🧸 ${k.name} 在月见市向日葵幼儿园上${['小', '中', '大'][age - 3]}班，每天回家都有新故事。6 岁上小学后有考试、社团和班干部。`;
+    if (age < 6) return `🧸 ${k.name} 在月飞烧炸市向日葵幼儿园上${['小', '中', '大'][age - 3]}班，每天回家都有新故事。6 岁上小学后有考试、社团和班干部。`;
     const sch = schoolOf(k);
     if (club || wantClub) {
       if (!club) return `可以参加的社团：${Object.keys(CLUBS).map((c) => CLUBS[c].icon + c).join('、')}\n👉 .宝宝 学校 ${k.name} 社团 篮球`;
