@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.8.2
+// @version      1.9.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.8.2';
+  const VERSION = '1.9.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -647,7 +647,14 @@
       egg: Math.random() < 0.01,
       hp: 100,
       shield: 0,
+      bio: '',
+      bioName: '',
     };
+    const af = affOf(d);
+    if (af && af.uid !== (opts.partner || '') && Math.random() < AFF_BIO_RATE) {
+      d.preg.bio = af.uid;
+      d.preg.bioName = af.name;
+    }
     d.inv = null;
     return d.preg;
   }
@@ -793,6 +800,7 @@
         '.生 —— 到了预产期就生！',
         '.宝宝 —— 看孩子｜.宝宝 安排 上课/打工｜.宝宝 谈心 聊聊心事',
         '.宝宝 逗 @某人 —— 逗逗别人家的宝宝',
+        '.怀孕 小三 @某人｜.怀孕 捉奸 @另一半｜.宝宝 鉴定 —— 狗血三件套',
         `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（现实时间）`,
         '更多玩法（养法/联姻/家谱/托付/奶妈/串门/陷害/保护/撞肚子/排行榜）：.怀孕帮助 全部',
       ].join('\n');
@@ -817,10 +825,13 @@
       '.宝宝 家谱 [@某人] —— 看家族树',
       '.宝宝 谈心 [名字] —— 孩子说心事，你 .宝宝 选 1/2/3 回应（每个孩子每天一次）',
       '.宝宝 逗 @某人 [名字] —— 逗逗别人家的宝宝，孩子会记住最喜欢的群友（每天 3 次）',
+      '.怀孕 小三 @有家室的人 —— 发展地下情（TA .怀孕 小三 接受；分手 断掉），期间怀上的孩子可能不是另一半的',
+      '.怀孕 捉奸 @另一半 —— 每天一次，抓到了小三赔精神损失费',
+      `.宝宝 鉴定 [名字] —— 亲子鉴定（${DNA_COST} 金币），查出不是亲生的要赔钱`,
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -992,6 +1003,8 @@
       if (sub === '日常' || sub === '一键') return daily(uid, d);
       if (sub === '职业' || sub === '工作' || sub === '跳槽' || sub === '辞职') return career(uid, d, sub === '辞职' ? ['', '辞职'] : w);
       if (sub === '上班' || sub === '打工' || sub === '搬砖') return work(uid, d, false);
+      if (sub === '小三' || sub === '偷情' || sub === '出轨') return affair(uid, d, w, tgt);
+      if (sub === '捉奸' || sub === '抓奸') return catchAff(uid, d, tgt);
       if (sub === '同意' || sub === '答应' || sub === '愿意') return accept(ctx, msg, uid, d);
       if (sub === '拒绝' || sub === '不要') return reject(uid, d);
       if (sub === '随缘' || sub === '随机' || sub === '天意') return solo(uid, d);
@@ -1034,6 +1047,8 @@
     { key: 'bump', title: '💥 撞肚子榜', unit: '胜', short: '胜', alias: ['撞肚子', '撞肚', '互撞', '撞'] },
     { key: 'sit', title: '🧺 带娃榜', unit: '次帮忙照顾', short: '次', alias: ['带娃', '保姆', '奶妈', '帮带'] },
     { key: 'clan', title: '🌳 家族榜', unit: '位儿孙', short: '人', alias: ['家族', '家谱', '儿孙', '孙辈'] },
+    { key: 'aff', title: '💄 小三榜', unit: '段地下情', short: '段', alias: ['小三', '绿茶', '偷情'] },
+    { key: 'catch', title: '🚨 捉奸榜', unit: '次捉奸成功', short: '次', alias: ['捉奸', '抓奸'] },
     { key: 'work', title: '💼 搞钱榜', unit: '金币', short: '', alias: ['搞钱', '工资', '赚钱', '上班', '职业'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
@@ -1068,7 +1083,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [], work: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [], work: [], aff: [], catch: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -1078,6 +1093,8 @@
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
       if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
       if (d.workEarn) rows.work.push({ uid: u, name: nameOf(u) + (d.job ? `（${jobTitle(d)}）` : ''), v: d.workEarn });
+      if (d.affN) rows.aff.push({ uid: u, name: nameOf(u), v: d.affN });
+      if (d.catchN) rows.catch.push({ uid: u, name: nameOf(u), v: d.catchN });
       if (d.sitCare) rows.sit.push({ uid: u, name: nameOf(u), v: d.sitCare });
       if (d.kids.length) rows.clan.push({ uid: u, name: nameOf(u), v: d.kids.reduce((a, id) => a + 1 + (kids[id] ? grandsOf(kids[id]).length : 0), 0) });
     });
@@ -1140,11 +1157,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1696,6 +1713,7 @@
         push(adultVisit(uid, d, k, day));
         push(coupleNews(uid, k));
       });
+    push(affNews(uid, d));
     // 4. 等你回复的事
     if (d.inv && t - d.inv.ts <= cfg.inviteMin * MIN) out.push(`💌 ${loadUser(d.inv.from).name || d.inv.name} 想怀上你的孩子：.怀孕 同意 / 拒绝`);
     if (d.sitInv && t - d.sitInv.ts <= cfg.inviteMin * MIN) out.push(`📩 ${loadUser(d.sitInv.from).name || d.sitInv.name} 请你当${d.sitInv.role}：.宝宝 接受 / 拒绝`);
@@ -1761,6 +1779,8 @@
         kg: birthKg(st.body, p.n),
         egg: !!p.egg,
         gid: msg.groupId || '',
+        bio: p.bio || '',
+        bioName: p.bioName || '',
       };
       saveKid(k);
       kids.push(k);
@@ -2568,7 +2588,7 @@
     公务员: { icon: '🏛️', pay: 35, titles: ['科员', '科长', '处长', '局长'], kid: { moral: 1 }, stable: true, perk: '孩子品德每天 +1，铁饭碗：从不加班也不扣钱', lines: ['喝茶看报，准点下班。', '开了一上午的会，写了一下午的材料。', '帮一位老大爷办完了手续，老大爷塞给你一把糖。'] },
     商人: { icon: '💼', pay: 20, titles: ['小摊贩', '店老板', '大老板', '首富'], kid: { luck: 1 }, interest: 0.05, perk: '孩子幸运每天 +1，存款每天生 5% 利息（最多 80）', lines: ['在店里招呼了一天的客人。', '谈成了一笔大生意，请全店员工喝奶茶。', '进了一批货，砍价砍到对方哭着答应。'] },
     霸道总裁: { icon: '🕶️', pay: 55, need: 500, titles: ['部门经理', '总经理', '霸道总裁', '集团掌门人'], kid: { charm: 1, grace: 1 }, kidStress: 3, ot: 0.1, flavor: 0.25, perk: '底薪最高，孩子魅力、气质每天 +1，但总裁家的孩子压力每天 +3（入职要有 500 金币启动资金）', lines: ['把合同往桌上一扔：「三天之内，我要看到结果。」', '坐直升机去公司，楼下员工齐刷刷鞠躬。', '对秘书淡淡地说：「今天天凉了，让王氏集团破产吧。」', '邪魅一笑：「这个项目，我要了。」', '开了个五分钟的会，收购了一家公司。'] },
-    日本偶像: { icon: '🎀', pay: 30, titles: ['研究生', '正式成员', '选拔成员', 'Center'], kid: { charm: 1, art: 1 }, idol: true, flavor: 0.3, perk: '孩子魅力、艺术每天 +1，偶尔握手会大爆满（×2）；但偶像「恋爱禁止」，怀孕时可能被周刊曝光', lines: ['在月见坂46 的新单 MV 里，迎着逆光跳完了一整段独舞。', '参加冠番组录制，被主持人吐槽了三次，弹幕笑成一片。', '在握手会上握了八百只手，笑容一刻都没垮。', '在巨蛋演唱会上唱完最后一首，台下应援棒连成了一片海。', '去电台录了一期深夜节目，讲了半小时的冷笑话。'] },
+    日本偶像: { icon: '🎀', pay: 30, titles: ['研究生', '正式成员', '选拔成员', 'Center'], kid: { charm: 1, art: 1 }, idol: true, flavor: 0.3, perk: '孩子魅力、艺术每天 +1，偶尔握手会大爆满（×2）；但偶像「恋爱禁止」，怀孕时可能被周刊曝光', lines: ['在月坂46 的新单 MV 里，迎着逆光跳完了一整段独舞。', '参加冠番组录制，被主持人吐槽了三次，弹幕笑成一片。', '在握手会上握了八百只手，笑容一刻都没垮。', '在巨蛋演唱会上唱完最后一首，台下应援棒连成了一片海。', '去电台录了一期深夜节目，讲了半小时的冷笑话。'] },
   };
   const IDOL_LINES = ['粉丝在握手会上哭着说：「因为你，我才撑过了考试。」', '新单选拔发表，你的名字被念到的那一刻，成员们抱着你一起哭了。', '你在博客上发了一张便当照片，评论区一晚上涨了三千条。', '后台有个后辈小声说：「我是看着前辈的舞台才来当偶像的。」'];
   const BOSS_LINES = ['一个冒失的路人把咖啡泼在你的高定西装上——「有意思，你成功引起了我的注意。」', '你单手撑墙把下属堵在角落：「这份报告，重写。」', '你包下了整座游乐园，只为了带孩子坐一次旋转木马。', '管家擦着眼泪说：「少爷/小姐已经很久没有这样笑过了。」'];
@@ -2747,8 +2767,199 @@
     ];
   }
 
+  // ======================= 小三 · 捉奸 · 亲子鉴定 =======================
+  const AFF_HOURS = 72; // 地下情持续多久（现实小时）
+  const AFF_BIO_RATE = 0.35; // 地下情期间怀上，孩子其实是小三的概率
+  const DNA_COST = 50;
+  const AFF_ASK = ['在吗？我梦到你了。', '你家那位……今晚不在吧？', '这首歌让我想起你。', '我知道这样不对，可是我控制不住自己。', '出来喝杯咖啡？就我们俩。'];
+  const AFF_START = ['从此，{b} 的手机多了一个备注叫「快递小哥」的联系人。', '两人约在城郊一家没人认识的咖啡厅，心跳得比咖啡还烫。', '{a} 和 {b} 的聊天记录，删得比发得还快。', '{b} 开始频繁「加班」，回家时身上带着陌生的香水味。'];
+  const AFF_HINTS = ['TA 的手机屏幕总是朝下放……', 'TA 身上有一股陌生的香水味。', 'TA 最近总说要加班，可公司说今天没人加班。', 'TA 对着手机偷笑，你一凑过去就锁屏了。', 'TA 的衣领上有一个不属于你的口红印。'];
+  const CATCH_LINES = ['{c} 一脚踹开酒店房门：「好啊你们！」', '{c} 一路跟踪到咖啡厅，把一杯冰美式泼在了 {y} 脸上。', '{c} 在 {x} 手机里翻出了和 {y} 的聊天记录，对方备注是「工作群」。', '{c} 举着手机站在门口：「笑一个，我录着呢。」'];
+  const WRONG_LINES = ['{c} 冲进房间——{x} 正一个人在加班写报告。气氛非常尴尬。', '{c} 翻遍了 {x} 的手机，只找到三百张孩子的照片。', '{c} 跟踪了 {x} 一整天，发现TA是偷偷去给你挑礼物了。'];
+
+  function affOf(d) {
+    if (!d.aff) return null;
+    if (now() - d.aff.ts > AFF_HOURS * HOUR) {
+      d.aff = null;
+      return null;
+    }
+    return d.aff;
+  }
+  // 另一半：一起有孩子的人、正怀着你孩子的人、让你怀上的人
+  function partnersOf(uid, d) {
+    const set = {};
+    if (d.preg && d.preg.partner) set[d.preg.partner] = 1;
+    d.waiting.forEach((w) => {
+      set[w.uid] = 1;
+    });
+    kidsOf(d).forEach((k) =>
+      k.parents.forEach((p) => {
+        if (p) set[p] = 1;
+      })
+    );
+    delete set[uid];
+    return Object.keys(set);
+  }
+  // .怀孕 小三 [@某人 / 接受 / 拒绝 / 分手]
+  function affair(uid, d, w, tgt) {
+    const cfg = getCfg();
+    const t = now();
+    const op = w[1] || '';
+    if (op === '接受' || op === '同意') {
+      const inv = d.affInv;
+      if (!inv || t - inv.ts > cfg.inviteMin * MIN) return '没有人在撩你（或者已经过期了）。';
+      d.affInv = null;
+      const F = loadUser(inv.from);
+      const fname = F.name || inv.name;
+      if (affOf(d)) {
+        saveUser(uid, d);
+        return '你已经有一段地下情了，一个还不够吗？';
+      }
+      if (affOf(F)) {
+        saveUser(uid, d);
+        return `${fname} 已经和别人好上了……你被放了鸽子。`;
+      }
+      d.aff = { uid: inv.from, name: fname, ts: t };
+      F.aff = { uid: uid, name: d.name, ts: t };
+      F.affN = (F.affN || 0) + 1;
+      saveUser(uid, d);
+      saveUser(inv.from, F);
+      return [`💋 ${d.name} 接受了 ${fname} 的暧昧……`, fill(pick(AFF_START), { a: fname, b: d.name }), `🤫 地下情持续 ${fmtDur(AFF_HOURS * HOUR)}。这期间怀上的孩子……可就不一定是谁的了。`, `⚠️ 另一半可以 .怀孕 捉奸 @${d.name}`];
+    }
+    if (op === '拒绝' || op === '不要') {
+      if (!d.affInv) return '没有人在撩你。';
+      const n = loadUser(d.affInv.from).name || d.affInv.name;
+      d.affInv = null;
+      saveUser(uid, d);
+      return `🙅 ${d.name} 义正言辞地拒绝了 ${n}：「我是有家室的人！」`;
+    }
+    if (op === '分手' || op === '断了' || op === '结束') {
+      const a = affOf(d);
+      if (!a) return '你现在没有地下情。';
+      const O = loadUser(a.uid);
+      if (O.aff && O.aff.uid === uid) O.aff = null;
+      d.aff = null;
+      saveUser(uid, d);
+      saveUser(a.uid, O);
+      return `💔 ${d.name} 和 ${O.name || a.name} 断了。这段地下情，就当没发生过吧。`;
+    }
+    if (!tgt) {
+      const a = affOf(d);
+      if (a) return `💄 你正和 ${loadUser(a.uid).name || a.name} 偷偷来往（还剩 ${fmtDur(AFF_HOURS * HOUR - (t - a.ts))}）……小心别被捉奸。\n想断掉：.怀孕 小三 分手`;
+      return '💄 用法：.怀孕 小三 @有家室的人（TA .怀孕 小三 接受 才算）\n被抓到要赔精神损失费；地下情期间怀上的孩子，可能不是另一半的……';
+    }
+    if (tgt.userId === uid) return '……和自己偷情？';
+    if (affOf(d)) return '你已经有一段地下情了，一个还不够吗？';
+    const T = targetData(tgt);
+    const tp = partnersOf(T.uid, T.d);
+    if (!tp.length) return `${T.name} 现在单身，光明正大地 .怀孕 @${T.name} 就行，不用当小三。`;
+    if (tp.indexOf(uid) >= 0) return '你们本来就是一家人呀。';
+    if (affOf(T.d)) return `${T.name} 已经有别的小三了……`;
+    T.d.affInv = { from: uid, name: d.name, ts: t };
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    return [`💋 ${d.name} 悄悄给 ${T.name} 发了条消息：「${pick(AFF_ASK)}」`, `${T.name}：.怀孕 小三 接受 / .怀孕 小三 拒绝（${cfg.inviteMin} 分钟内有效）`];
+  }
+  // .怀孕 捉奸 @另一半
+  function catchAff(uid, d, tgt) {
+    if (!tgt || tgt.userId === uid) return '用法：.怀孕 捉奸 @你的另一半（每天一次）';
+    const T = targetData(tgt);
+    if (partnersOf(uid, d).indexOf(T.uid) < 0) return `${T.name} 又不是你的另一半，轮不到你来捉奸。`;
+    const day = today();
+    if (d.catchDay === day) return '今天已经捉过一次了，冷静一下。';
+    d.catchDay = day;
+    goldOf(d);
+    const a = affOf(T.d);
+    if (!a || a.uid === uid) {
+      saveUser(uid, d);
+      return [`🔍 ${fill(pick(WRONG_LINES), { c: d.name, x: T.name })}`, `😳 冤枉了 ${T.name}……今天的捉奸机会用掉了。`];
+    }
+    const Y = loadUser(a.uid);
+    const yname = Y.name || a.name;
+    const fine = Math.min(100, goldOf(Y));
+    Y.gold -= fine;
+    d.gold += fine;
+    T.d.aff = null;
+    if (Y.aff && Y.aff.uid === T.uid) Y.aff = null;
+    Y.affCaught = (Y.affCaught || 0) + 1;
+    d.catchN = (d.catchN || 0) + 1;
+    saveUser(a.uid, Y);
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    const out = ['🚨 捉奸现场！', fill(pick(CATCH_LINES), { c: d.name, x: T.name, y: yname }), `💸 ${yname} 赔给 ${d.name} 精神损失费 ${fine} 金币`, `💔 ${T.name} 和 ${yname} 的地下情到此为止。`];
+    if (T.d.preg) out.push(`🤔 ……${T.name} 肚子里那个，生下来最好做个亲子鉴定（.宝宝 鉴定）。`);
+    return out;
+  }
+  // 日常里的提示：被撩、自己的地下情、另一半的可疑迹象
+  function affNews(uid, d) {
+    const cfg = getCfg();
+    const t = now();
+    const out = [];
+    if (d.affInv && t - d.affInv.ts <= cfg.inviteMin * MIN) out.push(`💋 ${loadUser(d.affInv.from).name || d.affInv.name} 在偷偷撩你：.怀孕 小三 接受 / 拒绝`);
+    const mine = affOf(d);
+    if (mine) out.push(`💄 你和 ${loadUser(mine.uid).name || mine.name} 的地下情还在继续（还剩 ${fmtDur(AFF_HOURS * HOUR - (t - mine.ts))}）`);
+    partnersOf(uid, d).forEach((p) => {
+      const pd = loadUser(p);
+      const a = affOf(pd);
+      if (a && a.uid !== uid && Math.random() < 0.5) out.push(`💄 你总觉得 ${pd.name || '另一半'} 最近怪怪的：${pick(AFF_HINTS)} → .怀孕 捉奸 @${pd.name || 'TA'}`);
+    });
+    return out;
+  }
+  // .宝宝 鉴定 [名字]
+  function dnaTest(uid, d, w) {
+    const token = w[1] || '';
+    const mine = kidsOf(d);
+    if (!mine.length) return '你还没有孩子，鉴定谁呀？';
+    let k;
+    if (token) {
+      k = findKid(d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。`;
+    } else if (mine.length === 1) k = mine[0];
+    else return `你有 ${mine.length} 个孩子，要鉴定哪个？.宝宝 鉴定 名字`;
+    const users = {};
+    const ud = (u) => (u === uid ? d : users[u] || (users[u] = loadUser(u)));
+    const nm = (u) => ud(u).name || '某人';
+    const carrier = k.parents[0];
+    const other = k.parents[1];
+    if (k.dna) {
+      if (!k.bio) return `🧬 ${k.name} 已经做过鉴定了：亲生的，放心吧。`;
+      return `🧬 ${k.name} 已经做过鉴定了：生物学上的另一位家长是 ${ud(k.bio).name || k.bioName || '某人'}。`;
+    }
+    goldOf(d);
+    if (d.gold < DNA_COST) return `亲子鉴定要 ${DNA_COST} 金币，你只有 ${d.gold}。`;
+    d.gold -= DNA_COST;
+    k.dna = true;
+    const out = [`🧬 ${d.name} 偷偷拔了 ${k.name} 几根头发送去鉴定（-${DNA_COST} 金币）……`, '三天后，结果出来了——'];
+    if (!k.bio) {
+      if (other) out.push(`✅ ${k.name} 和 ${nm(carrier)}、${nm(other)} 都是亲生的，亲子关系概率 99.99%。放心吧。`);
+      else out.push(`✅ ${k.name} 是 ${nm(carrier)} 的亲骨肉。至于另一半……真的是天意。`);
+      if (uid !== carrier && other) out.push(`（${nm(carrier)} 知道你偷偷去做鉴定，脸色不太好看。）`);
+    } else {
+      const bioName = ud(k.bio).name || k.bioName || '某人';
+      if (other) {
+        out.push(`❗ ${k.name} 和 ${nm(other)} 没有血缘关系！`);
+        out.push(`🧬 ${k.name} 生物学上的另一位家长是——${bioName}！`);
+        const cd = ud(carrier);
+        const fine = Math.min(200, goldOf(cd));
+        if (fine > 0) {
+          cd.gold -= fine;
+          const od = ud(other);
+          od.gold = goldOf(od) + fine;
+          out.push(`💸 ${nm(carrier)} 赔给 ${nm(other)} 精神损失费 ${fine} 金币`);
+        }
+      } else {
+        out.push(`❗ 原来根本不是天意——${k.name} 生物学上的另一位家长是 ${bioName}！`);
+      }
+      out.push(`👶 ${k.name} 什么都不知道，还在冲你们笑。`);
+    }
+    saveKid(k);
+    Object.keys(users).forEach((u) => saveUser(u, users[u]));
+    saveUser(uid, d);
+    return out;
+  }
+
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
+  const RESERVED_NAMES = ['鉴定', '亲子鉴定', '谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
     .concat(Object.keys(KID_CARE_ALIAS))
     .concat(Object.keys(ACTS))
     .concat(Object.keys(ACT_ALIAS));
@@ -2815,6 +3026,7 @@
     out.push(pmLine(k.st));
     if (k.earned || k.adv || k.rebel) out.push(`💼 打工赚了 ${k.earned || 0} 金币｜冒险 ${k.adv || 0} 次｜叛逆 ${k.rebel || 0} 次`);
     if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
+    if (k.dna) out.push(k.bio ? `🧬 亲子鉴定：生物学上的另一位家长是 ${loadUser(k.bio).name || k.bioName || '某人'}` : '🧬 亲子鉴定：亲生的 ✅');
     const fans = topFans(k, 3);
     if (fans.length) out.push('💕 最喜欢的群友：' + fans.map((f) => `${f.name}（${f.n}）`).join('、'));
     const sitters = Object.keys(k.sit).filter((u) => k.sit[u].until > now());
@@ -3190,6 +3402,7 @@
       if (sub === '谈心' || sub === '聊天') return talk(uid, d, w);
       if (sub === '选' || sub === '回答') return answer(uid, d, w);
       if (sub === '逗' || sub === '逗逗') return teaseKid(uid, d, tgt, w);
+      if (sub === '鉴定' || sub === '亲子鉴定' || sub === 'DNA') return dnaTest(uid, d, w);
       if (tgt && tgt.userId !== uid) {
         const T = targetData(tgt);
         return kidList(T.uid, T.d, uid, d.name);
