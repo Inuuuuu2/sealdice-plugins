@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         每日运势与圣晶石抽卡
 // @author       Inuuuuu2
-// @version      2.2.1
+// @version      2.2.2
 // @description  .运势 求签领圣晶石，.抽卡/.十连/.群友池 抽从者，.灵基库 管理从者，.决斗 群友 PvP。发送 .运势帮助 查看全部指令。
 // @timestamp    2026-12-05
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/fortune-gacha.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fortune-gacha.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fortune-gacha.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fortune-gacha.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/fortune-gacha.js
 // ==/UserScript==
 
 (function () {
@@ -245,7 +247,7 @@
   // ---------------- 扩展 ----------------
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '2.2.1');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '2.2.2');
     seal.ext.register(ext);
 
     // 配置项（必须在 register 之后）

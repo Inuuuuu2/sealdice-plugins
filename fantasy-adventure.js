@@ -1,18 +1,20 @@
 // ==UserScript==
 // @name         西幻冒险
 // @author       Inuuuuu2
-// @version      4.0.0
+// @version      4.0.1
 // @description  群聊文字网游（MUD）：全服共享一个剑与魔法的世界。.走 北 / .看 / .拿 / .用 / .打 / .说 / .写 / .给，和群友在同一张地图上探索、解机关（压力板要有人站、两根拉杆要同时拉、法师才读得懂的符文、牧师才看得见的幽灵）、抢地上的战利品、在墙上给后来的人留言（可以骗人）。集齐四天王的封印碎片打开永夜荒原，攻进魔王城讨伐女魔王诺克缇娅。另有「魔王的禁语」：每天一个字被封印，群里聊天谁说出口谁中诅咒，猜中 .禁语 X 就能解咒。发送 .西幻 开始。
 // @timestamp    2026-12-12
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/fantasy-adventure.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fantasy-adventure.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fantasy-adventure.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/fantasy-adventure.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/fantasy-adventure.js
 // ==/UserScript==
 
 (function () {
   const EXT_NAME = 'fantasy_adventure';
-  const VERSION = '4.0.0';
+  const VERSION = '4.0.1';
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const MAX_LV = 20;

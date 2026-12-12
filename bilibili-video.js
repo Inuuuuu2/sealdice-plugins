@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         B站视频
 // @author       Inuuuuu2
-// @version      1.0.0
+// @version      1.0.1
 // @description  .b站 BV号/链接/关键词 发送哔哩哔哩视频（封面+标题+UP主+数据+链接）；.搜b站 列出结果；.b站热门；群里发B站链接自动解析。
 // @timestamp    2026-12-05
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/bilibili-video.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/bilibili-video.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/bilibili-video.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/bilibili-video.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/bilibili-video.js
 // ==/UserScript==
 
 (function () {
@@ -19,7 +21,7 @@
 
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.0');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.1');
     seal.ext.register(ext);
   }
 

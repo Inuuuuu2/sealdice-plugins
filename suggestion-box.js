@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         建议箱
 // @author       Inuuuuu2
-// @version      1.1.0
+// @version      1.1.1
 // @description  群友给骰娘和插件提建议：.建议箱 内容 投递（可匿名），也能在网页上投（.建议箱 网页 看链接和暗号，和 QQ 是同一个箱子），大家可以 .建议箱 赞 编号 附议；骰主采纳/拒绝/回复，提建议的人下次会收到通知。.建议箱 导出 可以一次复制全部待处理建议。
 // @timestamp    2026-12-08
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/suggestion-box.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/suggestion-box.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/suggestion-box.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/suggestion-box.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/suggestion-box.js
 // ==/UserScript==
 
 (function () {
@@ -18,7 +20,7 @@
 
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.1.0');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.1.1');
     seal.ext.register(ext);
     seal.ext.registerIntConfig(ext, 'daily', 5, '每人每天最多投几条建议', '基础');
     seal.ext.registerIntConfig(ext, 'maxLen', 300, '每条建议最多多少字', '基础');

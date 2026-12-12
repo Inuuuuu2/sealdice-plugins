@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         袭胸（自愿开放制）
 // @author       Inuuuuu2
-// @version      1.0.1
+// @version      1.0.2
 // @description  只能在双方都自愿开放时使用的搞笑互动：.袭胸 开放/关闭，.袭胸 @某人，.反击，.袭胸榜。没开放的人不会被打扰。
 // @timestamp    2026-12-07
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/tease.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/tease.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/tease.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/tease.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/tease.js
 // ==/UserScript==
 
 (function () {
@@ -57,7 +59,7 @@
 
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.1');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.2');
     seal.ext.register(ext);
     seal.ext.registerBoolConfig(ext, 'enabled', true, '总开关：关掉后 .袭胸 全部停用', '基础');
     seal.ext.registerStringConfig(ext, 'allowGroups', '', '只在这些群开启（填群号，逗号隔开；留空 = 所有群）', '基础');

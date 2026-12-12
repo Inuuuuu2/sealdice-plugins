@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         网易云点歌
 // @author       Inuuuuu2
-// @version      1.0.0
+// @version      1.0.1
 // @description  .点歌 歌名 发送网易云音乐卡片；.搜歌 歌名 列出结果再按序号点。
 // @timestamp    2026-12-05
 // @license      MIT
 // @sealVersion  1.4.6
-// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/netease-music.js
+// @updateUrl    https://ghfast.top/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/netease-music.js
+// @updateUrl    https://gh-proxy.com/https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/netease-music.js
 // @updateUrl    https://raw.githubusercontent.com/Inuuuuu2/sealdice-plugins/main/netease-music.js
+// @updateUrl    https://cdn.jsdelivr.net/gh/Inuuuuu2/sealdice-plugins@main/netease-music.js
 // ==/UserScript==
 
 (function () {
@@ -17,7 +19,7 @@
 
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
-    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.0');
+    ext = seal.ext.new(EXT_NAME, 'Inuuuuu2', '1.0.1');
     seal.ext.register(ext);
   }
 
