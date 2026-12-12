@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.10.1
+// @version      1.10.2
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.10.1';
+  const VERSION = '1.10.2';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -447,6 +447,11 @@
       d.idol = null;
       if (d.jobExp && d.jobExp['日本偶像']) d.jobExp['日本偶像'] = 0;
       d.idolV = 2;
+    }
+    if (d.workResetV !== 1) {
+      // v1.10.2：补偿一次，所有人今天可以再上一次班
+      d.workDay = '';
+      d.workResetV = 1;
     }
     if (d.preg) {
       const p = d.preg;
