@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.9.0
+// @version      1.10.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -826,12 +826,13 @@
       '.宝宝 谈心 [名字] —— 孩子说心事，你 .宝宝 选 1/2/3 回应（每个孩子每天一次）',
       '.宝宝 逗 @某人 [名字] —— 逗逗别人家的宝宝，孩子会记住最喜欢的群友（每天 3 次）',
       '.怀孕 小三 @有家室的人 —— 发展地下情（TA .怀孕 小三 接受；分手 断掉），期间怀上的孩子可能不是另一半的',
+      '.怀孕 偶像 [@某人] —— 月坂46 偶像页（人气/单曲选拔/推）｜.怀孕 应援 @成员 买握手券打call（每天一次）｜.怀孕 偶像 毕业 开毕业演唱会',
       '.怀孕 捉奸 @另一半 —— 每天一次，抓到了小三赔精神损失费',
       `.宝宝 鉴定 [名字] —— 亲子鉴定（${DNA_COST} 金币），查出不是亲生的要赔钱`,
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/人气/小三/捉奸）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -1005,6 +1006,8 @@
       if (sub === '上班' || sub === '打工' || sub === '搬砖') return work(uid, d, false);
       if (sub === '小三' || sub === '偷情' || sub === '出轨') return affair(uid, d, w, tgt);
       if (sub === '捉奸' || sub === '抓奸') return catchAff(uid, d, tgt);
+      if (sub === '偶像' || sub === '月坂' || sub === '月坂46') return idolPage(uid, d, tgt, w);
+      if (sub === '应援' || sub === '打call' || sub === '握手') return cheer(uid, d, tgt);
       if (sub === '同意' || sub === '答应' || sub === '愿意') return accept(ctx, msg, uid, d);
       if (sub === '拒绝' || sub === '不要') return reject(uid, d);
       if (sub === '随缘' || sub === '随机' || sub === '天意') return solo(uid, d);
@@ -1049,6 +1052,7 @@
     { key: 'clan', title: '🌳 家族榜', unit: '位儿孙', short: '人', alias: ['家族', '家谱', '儿孙', '孙辈'] },
     { key: 'aff', title: '💄 小三榜', unit: '段地下情', short: '段', alias: ['小三', '绿茶', '偷情'] },
     { key: 'catch', title: '🚨 捉奸榜', unit: '次捉奸成功', short: '次', alias: ['捉奸', '抓奸'] },
+    { key: 'idol', title: '🎤 人气榜', unit: '人气', short: '', alias: ['人气', '偶像', '月坂', '月坂46'] },
     { key: 'work', title: '💼 搞钱榜', unit: '金币', short: '', alias: ['搞钱', '工资', '赚钱', '上班', '职业'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
@@ -1083,7 +1087,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [], work: [], aff: [], catch: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [], work: [], aff: [], catch: [], idol: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -1093,6 +1097,7 @@
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
       if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
       if (d.workEarn) rows.work.push({ uid: u, name: nameOf(u) + (d.job ? `（${jobTitle(d)}）` : ''), v: d.workEarn });
+      if (d.idol && d.job === '日本偶像') rows.idol.push({ uid: u, name: nameOf(u) + `（${d.idol.gen} 期生·${d.idol.pos || '研究生'}）`, v: d.idol.pop });
       if (d.affN) rows.aff.push({ uid: u, name: nameOf(u), v: d.affN });
       if (d.catchN) rows.catch.push({ uid: u, name: nameOf(u), v: d.catchN });
       if (d.sitCare) rows.sit.push({ uid: u, name: nameOf(u), v: d.sitCare });
@@ -1157,11 +1162,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/人气/小三/捉奸');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/小三/捉奸 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱/人气/小三/捉奸 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1859,6 +1864,8 @@
     { t: ['悬壶济世的名医'], need: { smart: 65, moral: 65 } },
     { t: ['艺术大师'], need: { art: 75 } },
     { t: ['舞台巨星'], need: { charm: 75, art: 55 } },
+    { t: ['月坂46 的 Center'], need: { charm: 70, art: 60 }, ok: (k) => k.parents.some((u) => u && ((x) => !!(x.idol || x.idolGrad))(loadUser(u))), bonus: 25 },
+    { t: ['偶像团体的王牌成员'], need: { charm: 72, art: 62, grace: 45 } },
     { t: ['风度翩翩的贵公子', '倾城名媛'], need: { grace: 70, charm: 60 } },
     { t: ['王国骑士'], need: { fight: 60, moral: 65 } },
     { t: ['大慈善家'], need: { moral: 80 } },
@@ -2588,9 +2595,9 @@
     公务员: { icon: '🏛️', pay: 35, titles: ['科员', '科长', '处长', '局长'], kid: { moral: 1 }, stable: true, perk: '孩子品德每天 +1，铁饭碗：从不加班也不扣钱', lines: ['喝茶看报，准点下班。', '开了一上午的会，写了一下午的材料。', '帮一位老大爷办完了手续，老大爷塞给你一把糖。'] },
     商人: { icon: '💼', pay: 20, titles: ['小摊贩', '店老板', '大老板', '首富'], kid: { luck: 1 }, interest: 0.05, perk: '孩子幸运每天 +1，存款每天生 5% 利息（最多 80）', lines: ['在店里招呼了一天的客人。', '谈成了一笔大生意，请全店员工喝奶茶。', '进了一批货，砍价砍到对方哭着答应。'] },
     霸道总裁: { icon: '🕶️', pay: 55, need: 500, titles: ['部门经理', '总经理', '霸道总裁', '集团掌门人'], kid: { charm: 1, grace: 1 }, kidStress: 3, ot: 0.1, flavor: 0.25, perk: '底薪最高，孩子魅力、气质每天 +1，但总裁家的孩子压力每天 +3（入职要有 500 金币启动资金）', lines: ['把合同往桌上一扔：「三天之内，我要看到结果。」', '坐直升机去公司，楼下员工齐刷刷鞠躬。', '对秘书淡淡地说：「今天天凉了，让王氏集团破产吧。」', '邪魅一笑：「这个项目，我要了。」', '开了个五分钟的会，收购了一家公司。'] },
-    日本偶像: { icon: '🎀', pay: 30, titles: ['研究生', '正式成员', '选拔成员', 'Center'], kid: { charm: 1, art: 1 }, idol: true, flavor: 0.3, perk: '孩子魅力、艺术每天 +1，偶尔握手会大爆满（×2）；但偶像「恋爱禁止」，怀孕时可能被周刊曝光', lines: ['在月坂46 的新单 MV 里，迎着逆光跳完了一整段独舞。', '参加冠番组录制，被主持人吐槽了三次，弹幕笑成一片。', '在握手会上握了八百只手，笑容一刻都没垮。', '在巨蛋演唱会上唱完最后一首，台下应援棒连成了一片海。', '去电台录了一期深夜节目，讲了半小时的冷笑话。'] },
+    日本偶像: { icon: '🎀', pay: 30, titles: ['研究生', '正式成员', '中坚成员', '王牌成员'], kid: { charm: 1, art: 1 }, idol: true, flavor: 0.3, perk: '孩子魅力、艺术每天 +1；涨人气、单曲选拔争 Center、群友握手应援、毕业演唱会（.怀孕 偶像）；恋爱禁止：怀孕、偷情会被周刊曝光', lines: ['在月坂46 的新单 MV 里，迎着逆光跳完了一整段独舞。', '参加冠番组录制，被主持人吐槽了三次，弹幕笑成一片。', '在握手会上握了八百只手，笑容一刻都没垮。', '在巨蛋演唱会上唱完最后一首，台下应援棒连成了一片海。', '去电台录了一期深夜节目，讲了半小时的冷笑话。'] },
   };
-  const IDOL_LINES = ['粉丝在握手会上哭着说：「因为你，我才撑过了考试。」', '新单选拔发表，你的名字被念到的那一刻，成员们抱着你一起哭了。', '你在博客上发了一张便当照片，评论区一晚上涨了三千条。', '后台有个后辈小声说：「我是看着前辈的舞台才来当偶像的。」'];
+  const IDOL_LINES = ['粉丝在握手会上哭着说：「因为你，我才撑过了考试。」', '排练到深夜，同期把最后一个饭团掰了一半给你。', '你在博客上发了一张便当照片，评论区一晚上涨了三千条。', '后台有个后辈小声说：「我是看着前辈的舞台才来当偶像的。」'];
   const BOSS_LINES = ['一个冒失的路人把咖啡泼在你的高定西装上——「有意思，你成功引起了我的注意。」', '你单手撑墙把下属堵在角落：「这份报告，重写。」', '你包下了整座游乐园，只为了带孩子坐一次旋转木马。', '管家擦着眼泪说：「少爷/小姐已经很久没有这样笑过了。」'];
   const JOB_ALIAS = { 偶像: '日本偶像', 爱豆: '日本偶像', 坂道: '日本偶像', idol: '日本偶像', 总裁: '霸道总裁', 霸总: '霸道总裁', CEO: '霸道总裁', ceo: '霸道总裁', 码农: '程序员', 老师: '教师', 大夫: '医生', 网红: '主播', 画师: '画家', 教练: '武馆教练', 武术: '武馆教练', 空姐: '空乘', 空少: '空乘', 乘务员: '空乘', 公务员: '公务员', 考公: '公务员', 老板: '商人', 经商: '商人' };
   const JOB_LV = [0, 5, 12, 25]; // 累计上班天数
@@ -2660,14 +2667,11 @@
       } else money = Math.round(money * 0.85);
     }
     const p = d.preg;
+    let idolOut = [];
     if (J.idol) {
-      if (p && Math.random() < 0.3) {
-        money = Math.round(money * 0.3);
-        notes.push('📰 被周刊拍到孕肚！违反「恋爱禁止」，开了道歉发布会，工资只剩三成');
-      } else if (Math.random() < 0.15) {
-        money *= 2;
-        notes.push('🤝 握手会排起长龙，周边全部售罄！收入 ×2');
-      }
+      const ir = idolWork(uid, d, p, notes);
+      money = Math.round(money * ir.mult);
+      idolOut = ir.out;
     }
     if (p && pregPct(p) >= 0.8) {
       money = Math.round(money * 0.6);
@@ -2705,6 +2709,7 @@
     out.push(`${J.icon} ${d.name} 去上班（${d.job}·${title}）：${pick(J.lines)}`);
     if (J.flavor && Math.random() < J.flavor) out.push(`　✨ ${pick(J.idol ? IDOL_LINES : BOSS_LINES)}`);
     out.push(`　💰 +${money}（现有 ${d.gold}）` + (notes.length ? '　' + notes.join('；') : ''));
+    idolOut.forEach((l) => out.push(l));
     const nlv = jobLv(d, d.job);
     if (nlv > lv) out.push(`　🎉 升职了！${title} → ${J.titles[nlv]}，底薪涨到 ×${LV_MULT[nlv]}`);
     else if (nlv < JOB_LV.length - 1) out.push(`　📊 再上 ${JOB_LV[nlv + 1] - d.jobExp[d.job]} 天班升「${J.titles[nlv + 1]}」`);
@@ -2732,6 +2737,7 @@
     const arg = w[1] || '';
     if (!arg) {
       const out = [`💼 ${d.name} 的职业：${jobTitle(d)}　💰 ${goldOf(d)} 金币`];
+      if (d.idolGrad) out.push(gradLine(d.idolGrad));
       Object.keys(PJOBS).forEach((n) => {
         const J = PJOBS[n];
         const e = (d.jobExp && d.jobExp[n]) || 0;
@@ -2758,13 +2764,199 @@
     d.job = name;
     if (!d.jobExp) d.jobExp = {};
     d.jobExp[name] = d.jobExp[name] || 0;
+    const idolLine = name === '日本偶像' ? idolJoin(d) : '';
     saveUser(uid, d);
     const J = PJOBS[name];
     return [
       `${J.icon} ${old ? `从${old}跳槽，` : ''}入职${name}！现在是「${J.titles[jobLv(d, name)]}」`,
+      idolLine,
       `✨ ${J.perk}`,
       '👉 每天 .怀孕 日常 自动上班（或 .怀孕 上班）',
-    ];
+    ].filter(Boolean);
+  }
+
+  // ======================= 月坂46（偶像职业扩展） =======================
+  const SINGLE_EVERY = 5; // 每活动几天发一张单曲（选拔发表）
+  const GRAD_MIN = 10; // 活动满几天才能毕业
+  const POS_ORDER = ['', 'Under', '选拔', '福神', 'Center'];
+  const POS_MULT = { '': 1, Under: 0.8, 选拔: 1.1, 福神: 1.4, Center: 2 };
+  const POS_TEXT = {
+    Under: '没有念到你的名字……你被分到了 Under 曲。没关系，Under Live 的舞台一样闪闪发光。',
+    选拔: '念到你的名字了！你进了选拔，可以上音乐节目了。',
+    福神: '你站上了前两排——福神！镜头会经常拍到你。',
+    Center: '「这次的 Center 是——」全场安静了一秒。是你。🌟',
+  };
+  const SONGS = ['逆光的棱镜', '月亮在看着', '再见了北极星', '和你在坡道途中', '噪音的另一边', '午夜钟声', '十七岁的抛物线', '说不出口的 Yes', '樱花还没开', '雨后的天台', '无人知晓的 Center', '月光奏鸣曲'];
+  const SHAKE_LINES = [
+    '{fan}：「我从第一张单曲就开始推你了！」{idol} 握紧你的手：「我记得你！上次你也来了！」',
+    '{fan} 紧张得一句话都没说出来，{idol} 笑着说：「下次要说话哦～」',
+    '{fan}：「今天的发型好可爱！」{idol} 眨了眨眼：「被你发现啦。」',
+    '{fan}：「你上次说的那句「考试加油」，我一直记着。」{idol} 眼眶一下子红了。',
+    '{fan} 被工作人员「时间到——」拉走的时候，{idol} 还在用力挥手。',
+    '{fan} 举着自己做的应援扇，{idol} 看到后惊喜地捂住了嘴。',
+  ];
+
+  function idolOf(d) {
+    if (!d.idol) {
+      const n = (parseInt(ext.storageGet('idolN') || '0', 10) || 0) + 1;
+      ext.storageSet('idolN', String(n));
+      d.idol = { gen: Math.floor((n - 1) / 3) + 1, pop: 10, pos: '', days: 0, singles: 0, centerN: 0, scandal: 0, best: '', oshi: {} };
+    }
+    return d.idol;
+  }
+  function fansText(I) {
+    const n = I.pop * 123 + Object.keys(I.oshi || {}).length * 500;
+    return n >= 10000 ? `${(n / 10000).toFixed(1)} 万` : `${n}`;
+  }
+  function topOshi(I, n) {
+    return Object.keys(I.oshi || {})
+      .map((u) => I.oshi[u])
+      .sort((a, b) => b.n - a.n)
+      .slice(0, n);
+  }
+  // 本群其他在籍成员
+  function idolRivals(uid) {
+    if (!CUR_GID) return [];
+    const g = loadGroup(CUR_GID);
+    return Object.keys(g.m)
+      .filter((u) => u !== uid)
+      .map((u) => ({ uid: u, d: loadUser(u) }))
+      .filter((x) => x.d.job === '日本偶像' && x.d.idol)
+      .map((x) => ({ uid: x.uid, name: x.d.name || '某成员', pop: x.d.idol.pop }));
+  }
+  function idolJoin(d) {
+    const fresh = !d.idol;
+    const I = idolOf(d);
+    if (fresh) return `🎤 你通过了月坂46 的试镜，成为 ${I.gen} 期生！先从研究生做起，每活动 ${SINGLE_EVERY} 天有一次单曲选拔。偶像页：.怀孕 偶像`;
+    return `🎤 你回到了月坂46（${I.gen} 期生，人气 ${I.pop}），粉丝们奔走相告！`;
+  }
+  function selection(uid, d, I) {
+    const no = (parseInt(ext.storageGet('idolSingle') || '0', 10) || 0) + 1;
+    ext.storageSet('idolSingle', String(no));
+    const rivals = idolRivals(uid).sort((a, b) => b.pop - a.pop);
+    const higher = rivals.filter((x) => x.pop > I.pop);
+    let pos = I.pop < 40 ? 'Under' : I.pop < 90 ? '选拔' : '福神';
+    if (I.pop >= 120 && !higher.length) pos = 'Center';
+    I.pos = pos;
+    I.singles++;
+    if (pos === 'Center') I.centerN++;
+    if (POS_ORDER.indexOf(pos) > POS_ORDER.indexOf(I.best || '')) I.best = pos;
+    const out = [`　📀 月坂46 第 ${no} 张单曲「${pick(SONGS)}」选拔发表！`, `　${POS_TEXT[pos]}（工资 ×${POS_MULT[pos]}）`];
+    if (pos === 'Center' && rivals.length) out.push(`　${rivals[0].name} 站在你身后，轻轻拍了拍你的肩。`);
+    if (pos === '福神' && I.pop >= 120 && higher.length) out.push(`　这次的 Center 是 ${higher[0].name}……下次一定。`);
+    return out;
+  }
+  // 上班时的偶像活动：返回工资倍率和额外几行
+  function idolWork(uid, d, p, notes) {
+    const I = idolOf(d);
+    let mult = POS_MULT[I.pos] || 1;
+    const out = [];
+    if (p && pregPct(p) >= 0.8) return { mult: mult, out: out }; // 产假，暂停活动
+    let pg = ri(2, 5);
+    const af = affOf(d);
+    const r = Math.random();
+    if (af && r < 0.25) {
+      mult *= 0.3;
+      pg -= 25;
+      I.scandal++;
+      notes.push(`📰 周刊拍到你和 ${loadUser(af.uid).name || af.name} 深夜密会！道歉发布会上你深深鞠了一躬，工资只剩三成`);
+    } else if (p && r < 0.3) {
+      mult *= 0.3;
+      pg -= 15;
+      I.scandal++;
+      notes.push('📰 被周刊拍到孕肚！违反「恋爱禁止」，开了道歉发布会，工资只剩三成');
+    } else if (r > 0.85) {
+      mult *= 2;
+      pg += 5;
+      notes.push('🤝 握手会排起长龙，周边全部售罄！收入 ×2');
+    }
+    I.pop = Math.max(0, I.pop + pg);
+    I.days++;
+    out.push(`　⭐ 人气 ${pg >= 0 ? '+' : ''}${pg}（现在 ${I.pop}）｜粉丝 ${fansText(I)}` + (I.pos ? `｜位置：${I.pos}` : ''));
+    if (I.days % SINGLE_EVERY === 0) selection(uid, d, I).forEach((l) => out.push(l));
+    else out.push(`　📀 再活动 ${SINGLE_EVERY - (I.days % SINGLE_EVERY)} 天，下一张单曲选拔发表`);
+    return { mult: mult, out: out };
+  }
+  // .怀孕 应援 @成员
+  function cheer(uid, d, tgt) {
+    if (!tgt) {
+      const list = idolRivals(uid).sort((a, b) => b.pop - a.pop);
+      const head = '🎫 用法：.怀孕 应援 @月坂46 成员（每天一张握手券，10 金币）';
+      if (!list.length) return head + '\n本群现在还没有月坂46 的成员。';
+      return head + '\n本群成员：' + list.map((x) => `${x.name}（人气 ${x.pop}）`).join('、');
+    }
+    if (tgt.userId === uid) return '自己给自己应援……要不去握手会门口发传单？';
+    const T = targetData(tgt);
+    if (T.d.job !== '日本偶像' || !T.d.idol) return `${T.name} 不是月坂46 的在籍成员。`;
+    const day = today();
+    if (d.cheerDay === day) return '今天已经应援过了（握手券每人每天限购一张），明天再来。';
+    if (goldOf(d) < 10) return `握手券要 10 金币，你只有 ${d.gold}。`;
+    d.gold -= 10;
+    d.cheerDay = day;
+    d.cheerN = (d.cheerN || 0) + 1;
+    const I = T.d.idol;
+    const o = I.oshi[uid] || { n: 0, name: d.name };
+    o.n++;
+    o.name = d.name;
+    I.oshi[uid] = o;
+    const pg = o.n >= 10 ? 4 : 3;
+    I.pop += pg;
+    T.d.gold = goldOf(T.d) + 5;
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    const tag = o.n === 1 ? '（你成了TA的粉丝！）' : o.n === 10 ? '（你升级成了古参厨！之后每次应援人气 +4）' : '';
+    return [`🎫 ${d.name} 买了张握手券，排了两个小时的队，终于见到了 ${T.name}！`, fill(pick(SHAKE_LINES), { fan: d.name, idol: T.name }), `⭐ ${T.name} 人气 +${pg}（现在 ${I.pop}）｜你应援了 ${o.n} 次${tag}`];
+  }
+  function gradLine(g) {
+    return `🎓 前月坂46 ${g.gen} 期生｜最高位置 ${g.best || 'Under'}｜Center ${g.centerN} 次｜参加单曲 ${g.singles} 张`;
+  }
+  // .怀孕 偶像 毕业
+  function graduate(uid, d) {
+    if (d.job !== '日本偶像' || !d.idol) return '你现在不是月坂46 的在籍成员。';
+    const I = d.idol;
+    if (I.days < GRAD_MIN) return `出道才活动了 ${I.days} 天，再坚持一下吧（满 ${GRAD_MIN} 天才能开毕业演唱会）。`;
+    const venue = I.pop >= 150 ? '东京巨蛋' : I.pop >= 80 ? '日本武道馆' : I.pop >= 40 ? 'Zepp' : '一间小小的 Live House';
+    const pay = Math.min(3000, I.pop * 8 + I.centerN * 200 + I.singles * 30);
+    const fans = topOshi(I, 3).map((f) => f.name);
+    d.gold = goldOf(d) + pay;
+    d.idolGrad = { gen: I.gen, pop: I.pop, best: I.best, centerN: I.centerN, singles: I.singles };
+    d.idol = null;
+    d.job = '';
+    saveUser(uid, d);
+    const out = [`🎓 ${d.name} 宣布从月坂46 毕业。`, `毕业演唱会在${venue}举行，${fansText(I)}粉丝挥着应援棒。最后一首歌是你的出道曲「${pick(SONGS)}」……`, '成员们一个个上台拥抱你，后辈哭得比你还凶。'];
+    if (fans.length) out.push(`你对着台下说：「谢谢 ${fans.join('、')}，谢谢一直推我的大家！」`);
+    out.push(`💰 毕业演唱会收入 +${pay}`);
+    out.push(`从今天起，你是「前月坂46 ${I.gen} 期生」。👉 .怀孕 职业 找新工作（想回来也可以重新试镜）`);
+    return out;
+  }
+  // .怀孕 偶像 [@某人] / .怀孕 偶像 毕业
+  function idolPage(uid, d, tgt, w) {
+    if (w[1] === '毕业') return graduate(uid, d);
+    let who = d;
+    let name = d.name;
+    let self = true;
+    if (tgt && tgt.userId !== uid) {
+      const T = targetData(tgt);
+      who = T.d;
+      name = T.name;
+      self = false;
+    }
+    const I = who.idol;
+    if (!I) {
+      if (who.idolGrad) return [`${name}：${gradLine(who.idolGrad)}`].concat(self ? ['👉 想重新出道：.怀孕 职业 日本偶像'] : []);
+      return self ? '你不是月坂46 的成员。想出道：.怀孕 职业 日本偶像' : `${name} 不是月坂46 的成员。`;
+    }
+    if (who.job !== '日本偶像') return `${name} 正在暂停偶像活动（${I.gen} 期生，人气 ${I.pop}）。` + (self ? '回来：.怀孕 职业 日本偶像' : '');
+    const out = [`🎀 月坂46 · ${name}（${I.gen} 期生）`];
+    out.push(`职级：${PJOBS['日本偶像'].titles[jobLv(who, '日本偶像')]}｜当前位置：${I.pos || '研究生（还没参加过选拔）'}`);
+    out.push(`⭐ 人气 ${I.pop}｜粉丝 ${fansText(I)}`);
+    const fans = topOshi(I, 3);
+    if (fans.length) out.push('💗 群里的推：' + fans.map((f) => `${f.name}（${f.n} 次）`).join('、'));
+    out.push(`📀 参加单曲 ${I.singles} 张｜最高位置 ${I.best || '—'}｜Center ${I.centerN} 次｜周刊 ${I.scandal} 次`);
+    out.push(`下一张单曲：再活动 ${SINGLE_EVERY - (I.days % SINGLE_EVERY)} 天选拔发表（人气 40 进选拔、90 进福神、120 以上且本群最高当 Center）`);
+    if (who.idolGrad) out.push(gradLine(who.idolGrad).replace('🎓 ', '🎓 曾经是'));
+    out.push(self ? `👉 群友 .怀孕 应援 @${name} 给你打call｜活动满 ${GRAD_MIN} 天可以 .怀孕 偶像 毕业` : `👉 .怀孕 应援 @${name} 给TA打call（每天一次）`);
+    return out;
   }
 
   // ======================= 小三 · 捉奸 · 亲子鉴定 =======================
