@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.10.2
+// @version      1.11.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.10.2';
+  const VERSION = '1.11.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -358,7 +358,8 @@
     seal.ext.registerIntConfig(ext, 'inviteMin', 10, '.怀孕 @某人 的邀请多少分钟内有效', '孕期');
     seal.ext.registerIntConfig(ext, 'kidYearHours', 12, '孩子每长 1 岁需要的现实小时（18 岁成年）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareCdMin', 60, '同一个孩子，每位家长照顾的间隔（分钟）', '宝宝');
-    seal.ext.registerIntConfig(ext, 'kidCareDaily', 5, '同一个孩子，每位家长每天最多照顾几次', '宝宝');
+    seal.ext.registerIntConfig(ext, 'kidCareEach', 3, '同一个孩子，每位家长每天 喂/学/玩 各几次（分开算）', '宝宝');
+    seal.ext.registerIntConfig(ext, 'kidActDaily', 3, '同一个孩子，每位家长每天 .宝宝 安排（上课/打工/休息…）几次', '宝宝');
     seal.ext.registerIntConfig(ext, 'sitHours', 24, '.宝宝 托付 / 奶妈 一次帮忙多少小时', '宝宝');
     seal.ext.registerBoolConfig(ext, 'ambient', true, '群聊时偶尔冒出胎动、孩子的小动静', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientChance', 30, '每条群消息触发小动静的概率，千分比（30 = 3%）', '群聊小动静');
@@ -415,7 +416,8 @@
       inviteMin: Math.max(1, cfgInt('inviteMin', 10)),
       kidYearHours: Math.max(1, cfgInt('kidYearHours', 12)),
       kidCareCdMin: Math.max(0, cfgInt('kidCareCdMin', 60)),
-      kidCareDaily: Math.max(1, cfgInt('kidCareDaily', 5)),
+      kidCareEach: Math.max(1, cfgInt('kidCareEach', 3)),
+      kidActDaily: Math.max(1, cfgInt('kidActDaily', 3)),
       sitHours: Math.max(1, cfgInt('sitHours', 24)),
       ambient: cfgBool('ambient', true),
       ambientChance: clamp(cfgInt('ambientChance', 30), 0, 1000),
@@ -810,6 +812,7 @@
         '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
         '.生 —— 到了预产期就生！',
         '.宝宝 —— 看孩子｜.宝宝 安排 上课/打工｜.宝宝 谈心 聊聊心事',
+        '.宝宝 学校 —— 看成绩排名、参加社团（考试和升学自动进行）',
         '.宝宝 逗 @某人 —— 逗逗别人家的宝宝',
         '.怀孕 小三 @某人｜.怀孕 捉奸 @另一半｜.宝宝 鉴定 —— 狗血三件套',
         `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（现实时间）`,
@@ -826,7 +829,8 @@
       `.安胎 [营养/胎教/散步/许愿] —— 每天 ${cfg.careDaily} 次，给宝宝加属性`,
       '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
       '.生 —— 到了预产期就生！',
-      '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大',
+      '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大（三项各算各的，每项每天 3 次）',
+      '.宝宝 学校 [名字] —— 学校、班级排名、各科成绩、班干部；.宝宝 学校 名字 社团 篮球 参加社团；期中期末自动考试，小升初、中考、高考按成绩录取',
       '.宝宝 取名 名字｜.宝宝 称呼 爸爸（孩子怎么叫你）',
       '.宝宝 托付 @某人 ／ .宝宝 奶妈 @某人 —— 请人帮忙带孩子（对方 .宝宝 接受）',
       '.宝宝 串门 @某人 —— 带孩子去别人家玩，交小伙伴',
@@ -987,6 +991,9 @@
       });
       Object.keys(k.care).forEach((u) => {
         k.care[u].last = 0;
+        if (k.care[u].by) Object.keys(k.care[u].by).forEach((x) => {
+          k.care[u].by[x].last = 0;
+        });
       });
       const cp = loadCp(k);
       if (cp) {
@@ -1584,7 +1591,8 @@
     if (!k.ms) k.ms = {};
     if (!Array.isArray(k.msLog)) k.msLog = [];
     const age = kidAge(k);
-    const out = [];
+    const hadSch = !!k.sch;
+    const out = age < ADULT_AGE || (k.sch && !k.sch.done) ? schoolTick(k) : [];
     MILESTONES.forEach((m) => {
       if (age < m.age || k.ms[m.key]) return;
       k.ms[m.key] = true;
@@ -1624,17 +1632,17 @@
         add(g, 'body', 2);
         add(g, 'charm', 2);
       } else if (m.key === 'exam') {
-        const r = examResult(k.st.smart);
-        k.exam = r[0];
-        text = `📝 ${k.name} 参加了高考——${r[1]}`;
-        log = `17岁 高考：${r[0]}`;
+        const r = gaokao(k);
+        k.exam = r.tag;
+        text = `📝 ${k.name} 参加了高考——${r.text}`;
+        log = `17岁 高考：${r.tag}`;
         add(g, 'luck', 2);
       }
       applyGains(k.st, g);
       out.push(`${text}（${gainText(g)}）`);
       k.msLog.push(log);
     });
-    if (out.length) saveKid(k);
+    if (out.length || (!hadSch && k.sch)) saveKid(k);
     return out;
   }
 
@@ -1706,13 +1714,15 @@
     }
     all.forEach((k) => push(growUp(k)));
     if (d.job || all.length || d.preg) push(work(uid, d, true, kids));
+    kids.forEach((k) => push(schoolDiary(k, uid, d, day)));
     const groups = {};
     const tired = [];
     all
       .filter((k) => kidAge(k) < ADULT_AGE)
       .forEach((k) => {
         if ((k.st.stress || 0) >= 60) return tired.push(k);
-        const key = KIDCARE_FOR_STAT[lowestOf(k.st, ['body', 'smart', 'charm'])];
+        const order = ['body', 'smart', 'charm'].sort((x, y) => k.st[x] - k.st[y]).map((s) => KIDCARE_FOR_STAT[s]);
+        const key = order.filter((x) => !careWait(k, uid, x, cfg, t, day))[0] || order[0];
         (groups[key] = groups[key] || []).push(k.id);
       });
     Object.keys(groups).forEach((key) => push(careKids(uid, d, key, '', groups[key])));
@@ -1948,14 +1958,7 @@
   }
   // 照顾次数（喂/学/玩/安排共用）还剩没有
   function slotWait(k, uid, cfg, t, day) {
-    const cr = k.care[uid] || (k.care[uid] = { last: 0, day: '', n: 0 });
-    if (cr.day !== day) {
-      cr.day = day;
-      cr.n = 0;
-    }
-    if (cr.n >= cfg.kidCareDaily) return `今天已经陪够 ${cfg.kidCareDaily} 次`;
-    if (cr.last && t - cr.last < cfg.kidCareCdMin * MIN) return `${fmtDur(cfg.kidCareCdMin * MIN - (t - cr.last))}后`;
-    return '';
+    return careWait(k, uid, '安排', cfg, t, day);
   }
   // 压力往下减时，不显示减过头的部分
   function stressDelta(k, n) {
@@ -2072,9 +2075,7 @@
       const wait = slotWait(k, uid, cfg, t, day);
       if (wait) return waits.push(`${k.name}（${wait}）`);
       growUp(k).forEach((l) => out.push(l));
-      const cr = k.care[uid];
-      cr.last = t;
-      cr.n++;
+      careMark(k, uid, '安排', t, day);
       k.close[uid] = (k.close[uid] || 0) + 1;
       did++;
       if (role) sitDid++;
@@ -2114,6 +2115,10 @@
       const sd = stressDelta(k, ri(a.stress[0], a.stress[1]));
       if (sd) add(gains, 'stress', sd);
       applyGains(k.st, gains);
+      if (actName === '学堂') {
+        const sch = schoolOf(k);
+        if (sch && !sch.done) sch.eff = (sch.eff || 0) + 2;
+      }
       if (money < 0) money = -Math.min(-money, d.gold);
       d.gold += money;
       out.push(`${stageOf(age).icon} ${from}${text}`);
@@ -3169,8 +3174,336 @@
     return out;
   }
 
+  // ======================= 照顾次数（喂/学/玩/安排 各算各的） =======================
+  const CARE_KEYS = ['喂', '学', '玩', '安排'];
+  const CARE_VERB = { 喂: '喂', 学: '教', 玩: '陪玩', 安排: '安排' };
+  function careLimit(key, cfg) {
+    return key === '安排' ? cfg.kidActDaily : cfg.kidCareEach;
+  }
+  function careSlot(k, uid, key, day) {
+    const cr = k.care[uid] || (k.care[uid] = { day: '', by: {} });
+    if (cr.day !== day || !cr.by) {
+      cr.day = day;
+      cr.by = {};
+    }
+    return cr.by[key] || (cr.by[key] = { n: 0, last: 0 });
+  }
+  // 还不能做的原因（空 = 可以）
+  function careWait(k, uid, key, cfg, t, day) {
+    const b = careSlot(k, uid, key, day);
+    const lim = careLimit(key, cfg);
+    if (b.n >= lim) return `今天已经${CARE_VERB[key]}够 ${lim} 次`;
+    if (b.last && t - b.last < cfg.kidCareCdMin * MIN) return `${fmtDur(cfg.kidCareCdMin * MIN - (t - b.last))}后`;
+    return '';
+  }
+  function careMark(k, uid, key, t, day) {
+    const b = careSlot(k, uid, key, day);
+    b.n++;
+    b.last = t;
+  }
+  function careToday(k, uid, cfg) {
+    const day = today();
+    return CARE_KEYS.map((key) => {
+      const cr = k.care[uid];
+      const n = cr && cr.day === day && cr.by && cr.by[key] ? cr.by[key].n : 0;
+      return `${key} ${n}/${careLimit(key, cfg)}`;
+    }).join('｜');
+  }
+
+  // ======================= 学校 =======================
+  const SUBJECTS = [
+    { name: '语文', w: { smart: 2, art: 1, moral: 1 } },
+    { name: '数学', w: { smart: 3, luck: 1 } },
+    { name: '英语', w: { smart: 2, charm: 1, grace: 1 } },
+    { name: '科学', w: { smart: 2, luck: 1, body: 1 } },
+    { name: '体育', w: { body: 2, fight: 1 } },
+    { name: '艺术', w: { art: 2, grace: 1, charm: 1 } },
+  ];
+  const TIER_NAME = { 名校: '实验', 重点: '第一', 普通: '第十七' };
+  const TIER_AVG = { 名校: 71, 重点: 63, 普通: 55 };
+  const TIER_BONUS = { 名校: 4, 重点: 2, 普通: 0 };
+  const GRADE_NAMES = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三'];
+  const CLASS_SIZE = { 小学: 40, 初中: 45, 高中: 50 };
+  const CLUBS = {
+    篮球: { icon: '🏀', g: { body: 2, charm: 1 } },
+    足球: { icon: '⚽', g: { body: 2, fight: 1 } },
+    美术: { icon: '🎨', g: { art: 3 } },
+    合唱: { icon: '🎤', g: { art: 2, charm: 1 } },
+    舞蹈: { icon: '💃', g: { grace: 2, charm: 1 } },
+    编程: { icon: '💻', g: { smart: 3 } },
+    文学: { icon: '📖', g: { smart: 1, art: 1, moral: 1 } },
+    武术: { icon: '🥋', g: { fight: 3 } },
+    志愿者: { icon: '🤝', g: { moral: 3 } },
+    天文: { icon: '🔭', g: { smart: 2, luck: 1 } },
+  };
+  const CLUB_ALIAS = { 篮球社: '篮球', 足球社: '足球', 美术社: '美术', 画画: '美术', 合唱团: '合唱', 唱歌: '合唱', 舞蹈社: '舞蹈', 跳舞: '舞蹈', 编程社: '编程', 文学社: '文学', 武术社: '武术', 志愿者协会: '志愿者', 天文社: '天文' };
+  const SCH_DIARY = {
+    幼儿园: [
+      ['{kid} 在幼儿园午睡时偷偷睁眼，被老师抓了个正着。', {}],
+      ['{kid} 得了一朵小红花，回家贴在了脑门上。', { charm: 1 }],
+      ['{kid} 和小朋友抢秋千，最后两个人一起荡了。', { moral: 1 }],
+      ['{kid} 在手工课上捏了一个「{call}」，长得像土豆。', { art: 1 }],
+    ],
+    小学: [
+      ['{kid} 被选上了升旗手，站得笔直。', { moral: 1, grace: 1 }],
+      ['{kid} 上课传纸条被老师没收了，纸条上写着「放学去买辣条」。', { moral: -1 }],
+      ['{kid} 在运动会上跑了第一，奖品是一个保温杯。', { body: 2 }],
+      ['{kid} 和同桌划了「三八线」，下午又和好了。', { charm: 1 }],
+      ['{kid} 的作文《我的{call}》被老师当范文念了。', { art: 1, smart: 1 }],
+      ['{kid} 春游时把带的零食分给了全班。', { charm: 1, moral: 1 }],
+      ['{kid} 数学测验考了满分，把卷子举了一路。', { smart: 1 }],
+    ],
+    初中: [
+      ['{kid} 在课桌里发现了一封没署名的信。', { charm: 1 }],
+      ['{kid} 熬夜追番，第二天上课睡得口水流了一桌。', { smart: -1 }],
+      ['{kid} 在篮球赛最后一秒投进了绝杀。', { body: 1, charm: 1 }],
+      ['{kid} 被班主任叫去办公室——原来是要TA去参加竞赛。', { smart: 2 }],
+      ['{kid} 帮被欺负的同学出头，自己也挨了一拳。', { moral: 2, fight: 1 }],
+      ['{kid} 偷偷在课本上画漫画，被美术老师看到后夸了一句。', { art: 1 }],
+    ],
+    高中: [
+      ['{kid} 在晚自习偷偷看小说，被年级主任没收了。', { smart: -1 }],
+      ['{kid} 被选为文艺汇演的主持人。', { charm: 1, grace: 1 }],
+      ['{kid} 刷完了一整本五三，手都写麻了。', { smart: 2 }],
+      ['{kid} 在毕业墙上偷偷写了一句话，谁也不让看。', { art: 1 }],
+      ['{kid} 和同学在天台聊未来，聊到天黑。', { charm: 1 }],
+      ['{kid} 在学校的成人礼上给{call}写了一封信。', { moral: 1 }],
+    ],
+  };
+  const TOP_LINES = ['老师在家长群里点名表扬，{call}的手机响了一晚上。', '{kid} 把奖状贴在床头，睡前看了三遍。', '{kid} 装作不在意：「就随便考考。」嘴角却压不住。'];
+  const BOTTOM_LINES = ['班主任打电话请{call}去学校开家长会……', '{kid} 把卷子藏在了书包最底层，还是被发现了。', '{kid} 低着头说：「下次一定好好考。」'];
+
+  function ageF(k) {
+    return (now() - k.born) / (getCfg().kidYearHours * HOUR);
+  }
+  function stageName(year) {
+    return year < 6 ? '小学' : year < 9 ? '初中' : '高中';
+  }
+  function schoolName(tier, stage) {
+    return `月见市${TIER_NAME[tier]}${stage === '小学' ? '小学' : stage === '初中' ? '中学' : '高级中学'}`;
+  }
+  function termName(i) {
+    return GRADE_NAMES[Math.floor(i / 2)] + (i % 2 ? '期末' : '期中');
+  }
+  function tierBySmart(smart) {
+    return smart >= 70 ? '名校' : smart >= 45 ? '重点' : '普通';
+  }
+  function subjScore(k, s, sch) {
+    let sum = 0;
+    let wt = 0;
+    Object.keys(s.w).forEach((st) => {
+      sum += (k.st[st] || 0) * s.w[st];
+      wt += s.w[st];
+    });
+    let v = (sum / wt) * 0.6 + 35 + Math.min(15, (sch.eff || 0) * 1.5) + TIER_BONUS[sch.tier] + ri(-8, 8);
+    if ((k.st.stress || 0) > 60) v -= Math.round(((k.st.stress || 0) - 60) / 3);
+    if (sch.club && CLUBS[sch.club] && CLUBS[sch.club].g[Object.keys(s.w)[0]]) v += 2;
+    return clamp(Math.round(v), 0, 100);
+  }
+  // 学校数据：第一次用时按当前年龄补上
+  function schoolOf(k) {
+    const a = ageF(k);
+    if (a < 6) return null;
+    if (!k.sch) {
+      const yr = Math.min(11, Math.floor(a - 6));
+      const stage = stageName(yr);
+      const tier = tierBySmart(k.st.smart);
+      k.sch = { term: Math.floor((a - 6) * 2), tier: tier, stage: stage, name: schoolName(tier, stage), cls: ri(1, 8), eff: 0, last: null, hist: [], awards: 0, role: '', club: '', pctLog: [] };
+    }
+    return k.sch;
+  }
+  function runExam(k, sch, i) {
+    const stage = stageName(Math.floor(i / 2));
+    const N = CLASS_SIZE[stage];
+    const scores = {};
+    let total = 0;
+    SUBJECTS.forEach((s) => {
+      scores[s.name] = subjScore(k, s, sch);
+      total += scores[s.name];
+    });
+    const avg = total / SUBJECTS.length;
+    const z = (avg - TIER_AVG[sch.tier]) / 8;
+    const pct = 1 / (1 + Math.exp(-1.7 * z));
+    const rank = clamp(Math.round((1 - pct) * (N - 1)) + 1, 1, N);
+    const prev = sch.last;
+    sch.last = { i: i, name: termName(i), scores: scores, total: total, rank: rank, of: N, eff: sch.eff || 0 };
+    sch.hist.push(`${termName(i)} 第${rank}`);
+    if (sch.hist.length > 6) sch.hist.shift();
+    sch.pctLog.push(rank / N);
+    if (sch.pctLog.length > 4) sch.pctLog.shift();
+    sch.eff = 0;
+    const g = { stress: 3 };
+    if (rank <= 3) {
+      sch.awards++;
+      add(g, 'charm', 1);
+    }
+    let role = '';
+    if (rank === 1 && sch.role !== '班长') role = '班长';
+    else if (rank <= 3 && !sch.role) role = '学习委员';
+    else if (rank > N - 5 && sch.role) role = '-';
+    if (role === '-') sch.role = '';
+    else if (role) sch.role = role;
+    if (sch.club && CLUBS[sch.club]) Object.keys(CLUBS[sch.club].g).forEach((s) => add(g, s, CLUBS[sch.club].g[s]));
+    applyGains(k.st, g);
+    return { prev: prev, rank: rank, N: N, total: total, role: role, g: g };
+  }
+  // 升学：小升初（读完六年级）、中考（读完初三）
+  function promote(k, sch, nextStage) {
+    const avgPct = sch.pctLog.length ? sch.pctLog.reduce((a, b) => a + b, 0) / sch.pctLog.length : 0.5;
+    const tier = avgPct <= 0.15 ? '名校' : avgPct <= 0.45 ? '重点' : '普通';
+    const old = sch.name;
+    sch.tier = tier;
+    sch.stage = nextStage;
+    sch.name = schoolName(tier, nextStage);
+    sch.cls = ri(1, 10);
+    sch.role = '';
+    sch.pctLog = [];
+    if (nextStage === '初中') return `🎓 小升初：${k.name} 从${old}毕业，凭着最后两年的成绩被「${sch.name}」（${tier}）录取了！`;
+    const score = Math.round(400 + (1 - avgPct) * 300 + ri(-15, 15));
+    return `🎓 中考：${k.name} 考了 ${score} 分，被「${sch.name}」（${tier}）录取了！`;
+  }
+  // 结算错过的考试；只详细报告最近一次
+  function schoolTick(k) {
+    const sch = schoolOf(k);
+    if (!sch || sch.done) return [];
+    const cur = Math.floor((ageF(k) - 6) * 2);
+    const out = [];
+    let lastRes = null;
+    while (sch.term < cur && sch.term <= 21) {
+      const i = sch.term;
+      lastRes = runExam(k, sch, i);
+      sch.term++;
+      if (i === 11) out.push(promote(k, sch, '初中'));
+      if (i === 17) out.push(promote(k, sch, '高中'));
+    }
+    if (sch.term < cur) sch.term = cur;
+    if (lastRes) {
+      const L = sch.last;
+      const call = '家长';
+      let line = `📝 ${k.name} ${L.name}考试：班级第 ${L.rank} 名 / ${L.of}（总分 ${L.total}）`;
+      if (lastRes.prev && lastRes.prev.of === L.of) {
+        const dlt = lastRes.prev.rank - L.rank;
+        if (dlt >= 3) line += `　📈 进步了 ${dlt} 名！`;
+        else if (dlt <= -3) line += `　📉 退步了 ${-dlt} 名`;
+      }
+      out.push(line);
+      out.push('　' + SUBJECTS.map((s) => `${s.name} ${L.scores[s.name]}`).join('｜'));
+      if (L.rank <= 3) out.push(`　🏅 拿到奖状！` + fill(pick(TOP_LINES), { kid: k.name, call: call }));
+      else if (L.rank > L.of - 5) out.push(`　😰 ` + fill(pick(BOTTOM_LINES), { kid: k.name, call: call }));
+      if (lastRes.role === '班长' || lastRes.role === '学习委员') out.push(`　👔 ${k.name} 当上了${lastRes.role}！`);
+      else if (lastRes.role === '-') out.push(`　👔 成绩下滑，${k.name} 的班干部被撤了。`);
+      out.push(`　📈 ${gainText(lastRes.g)}`);
+    }
+    return out;
+  }
+  // 高考（17 岁里程碑）：有学校数据时按各科成绩算 750 分制
+  function gaokao(k) {
+    const sch = schoolOf(k);
+    if (!sch || !sch.last) {
+      const r = examResult(k.st.smart);
+      return { tag: r[0], text: r[1] };
+    }
+    let total = 0;
+    SUBJECTS.slice(0, 4).forEach((s) => {
+      total += subjScore(k, s, sch);
+    });
+    total = Math.round(total * 1.6 + ri(60, 110));
+    total = clamp(total, 150, 750);
+    sch.done = true;
+    sch.gk = total;
+    const GK = [
+      [700, '高考状元', '全市第一，记者堵在了家门口。'],
+      [640, '顶尖名校', '收到了顶尖名校的录取通知书，全家抱着哭成一团。'],
+      [580, '名牌大学', '考上了名牌大学，录取通知书被裱起来挂在了客厅。'],
+      [480, '本科', '稳稳考上了本科，全家松了一口气。'],
+      [380, '专科', '考上了一所专科学校，TA说：「学门手艺挺好的。」'],
+      [0, '落榜', '落榜了……TA把准考证折成纸飞机，说要去追自己的梦想。'],
+    ];
+    const hit = GK.filter((x) => total >= x[0])[0];
+    const tag = hit[1];
+    const text = `总分 ${total}/750——${hit[2]}`;
+    sch.gkTag = tag;
+    return { tag: tag, text: text };
+  }
+  // 日常里的学校日记：每个孩子每天最多一条
+  function schoolDiary(k, uid, d, day) {
+    const a = kidAge(k);
+    if (a < 3 || a >= ADULT_AGE) return '';
+    if (k.diaryDay === day) return '';
+    k.diaryDay = day;
+    if (Math.random() > 0.45) return '';
+    const stage = a < 6 ? '幼儿园' : stageName(Math.min(11, a - 6));
+    const ev = pick(SCH_DIARY[stage]);
+    const g = Object.assign({}, ev[1]);
+    applyGains(k.st, g);
+    return `🏫 ${fill(ev[0], { kid: k.name, call: careCall(k, uid, d.name) })}` + (gainText(g) ? `（${gainText(g)}）` : '');
+  }
+  // .宝宝 学校 [名字] [社团 篮球]
+  function schoolPage(uid, d, w) {
+    const cfg = getCfg();
+    let token = '';
+    let club = '';
+    let wantClub = false;
+    w.slice(1).forEach((x) => {
+      if (x === '社团' || x === '参加') wantClub = true;
+      else if (CLUBS[x] || CLUB_ALIAS[x]) club = CLUBS[x] ? x : CLUB_ALIAS[x];
+      else if (!token) token = x;
+    });
+    const sk = sittingKids(uid, d);
+    let k;
+    if (token) {
+      k = findAnyKid(uid, d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。`;
+    } else {
+      const list = kidsOf(d).concat(sk.kids).filter((x) => (kidAge(x) >= 3 && kidAge(x) < ADULT_AGE) || (x.sch && x.sch.done));
+      if (!list.length) return '你家还没有上学的孩子（3 岁上幼儿园，6 岁上小学）。';
+      if (list.length > 1) return '要看哪个孩子的学校？' + list.map((x) => `.宝宝 学校 ${x.name}`).join('｜');
+      k = list[0];
+    }
+    const grown = growUp(k);
+    const age = kidAge(k);
+    if (age < 3) return `${k.name} 还小，3 岁才上幼儿园。`;
+    if (age >= ADULT_AGE && !(k.sch && k.sch.done)) return `🎓 ${k.name} 早就毕业了` + (k.exam ? `（高考：${k.exam}）` : '') + '。';
+    if (age < 6) return `🧸 ${k.name} 在月见市向日葵幼儿园上${['小', '中', '大'][age - 3]}班，每天回家都有新故事。6 岁上小学后有考试、社团和班干部。`;
+    const sch = schoolOf(k);
+    if (club || wantClub) {
+      if (!club) return `可以参加的社团：${Object.keys(CLUBS).map((c) => CLUBS[c].icon + c).join('、')}\n👉 .宝宝 学校 ${k.name} 社团 篮球`;
+      if (sch.done) return `${k.name} 已经毕业了。`;
+      const old = sch.club;
+      sch.club = club;
+      saveKid(k);
+      return `${CLUBS[club].icon} ${k.name} ${old ? `退出了${old}社，` : ''}加入了${club}社！每次考试结算时：${gainText(CLUBS[club].g)}，对应科目也会加分。`;
+    }
+    saveKid(k);
+    const out = grown.slice();
+    if (sch.done) {
+      out.push(`🎓 ${k.name} 从「${sch.name}」毕业了`);
+      out.push(`📝 高考：${sch.gk} 分 · ${sch.gkTag}`);
+      out.push(`🏅 奖状 ${sch.awards} 张｜最后几次考试：${sch.hist.join('｜') || '—'}`);
+      return out;
+    }
+    const cur = Math.floor((ageF(k) - 6) * 2);
+    out.push(`🏫 ${k.name} · ${sch.name}（${sch.tier}）${GRADE_NAMES[Math.min(11, Math.floor(cur / 2))]} ${sch.cls} 班`);
+    out.push(`👔 班干部：${sch.role || '无'}｜社团：${sch.club ? CLUBS[sch.club].icon + sch.club + '社' : '没参加'}｜🏅 奖状 ${sch.awards} 张`);
+    if (sch.last) {
+      const L = sch.last;
+      out.push(`📝 最近考试：${L.name}　班级第 ${L.rank} 名 / ${L.of}（总分 ${L.total}）`);
+      out.push('　' + SUBJECTS.map((s) => `${s.name} ${L.scores[s.name]}`).join('｜'));
+    } else out.push('📝 还没考过试');
+    if (sch.hist.length > 1) out.push(`📊 成绩走势：${sch.hist.join(' → ')}`);
+    out.push(`✏️ 本学期学习投入 ${sch.eff || 0}（.宝宝 学 辅导作业 +1，.宝宝 安排 学堂 +2；最多加 15 分）`);
+    if ((k.st.stress || 0) > 60) out.push(`😣 压力 ${k.st.stress}，考试会发挥失常`);
+    if (sch.term <= 21) {
+      const yearMs = cfg.kidYearHours * HOUR;
+      const nextAt = k.born + (6 + (sch.term + 1) / 2) * yearMs;
+      out.push(`⏳ 下次考试：${termName(sch.term)}（还有 ${fmtDur(Math.max(0, nextAt - now()))}）` + (sch.term === 11 ? '，考完小升初' : sch.term === 17 ? '，考完中考' : ''));
+    } else out.push('⏳ 马上要高考了！');
+    out.push(`👉 .宝宝 学 ${k.name}｜.宝宝 学校 ${k.name} 社团 [${Object.keys(CLUBS).slice(0, 4).join('/')}…]`);
+    return out;
+  }
+
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['鉴定', '亲子鉴定', '谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
+  const RESERVED_NAMES = ['学校', '成绩', '社团', '上学', '鉴定', '亲子鉴定', '谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
     .concat(Object.keys(KID_CARE_ALIAS))
     .concat(Object.keys(ACTS))
     .concat(Object.keys(ACT_ALIAS));
@@ -3251,6 +3584,9 @@
       })
       .filter(Boolean);
     if (fr.length) out.push('🎈 小伙伴：' + fr.join('、'));
+    if (k.sch && !k.sch.done && age < ADULT_AGE) out.push(`🏫 ${k.sch.name}（${k.sch.tier}）` + (k.sch.last ? `｜最近考试 第 ${k.sch.last.rank}/${k.sch.last.of} 名` : '') + `｜详情 .宝宝 学校 ${k.name}`);
+    else if (k.sch && k.sch.done) out.push(`🎓 高考 ${k.sch.gk} 分 · ${k.sch.gkTag}`);
+    if ((isParent || sitRole(k, uid)) && age < ADULT_AGE) out.push('📅 今天照顾：' + careToday(k, uid, cfg));
     if (k.msLog && k.msLog.length) out.push('📖 成长记录：' + k.msLog.join('｜'));
     if (k.career) out.push(`🎓 现在是：${k.career}`);
     if (k.spouse) {
@@ -3498,17 +3834,9 @@
         waits.push(`${k.name}（托付已经结束）`);
         return;
       }
-      const cr = k.care[uid] || (k.care[uid] = { last: 0, day: '', n: 0 });
-      if (cr.day !== day) {
-        cr.day = day;
-        cr.n = 0;
-      }
-      if (cr.n >= cfg.kidCareDaily) {
-        waits.push(`${k.name}（今天已经陪够 ${cfg.kidCareDaily} 次）`);
-        return;
-      }
-      if (cr.last && t - cr.last < cfg.kidCareCdMin * MIN) {
-        waits.push(`${k.name}（${fmtDur(cfg.kidCareCdMin * MIN - (t - cr.last))}后）`);
+      const why = careWait(k, uid, key, cfg, t, day);
+      if (why) {
+        waits.push(`${k.name}（${why}）`);
         return;
       }
       growUp(k).forEach((l) => out.push(l));
@@ -3530,8 +3858,11 @@
       applyGains(k.st, gains);
       const cl = ri(1, 3);
       k.close[uid] = (k.close[uid] || 0) + cl;
-      cr.last = t;
-      cr.n++;
+      careMark(k, uid, key, t, day);
+      if (key === '学') {
+        const sch = schoolOf(k);
+        if (sch && !sch.done) sch.eff = (sch.eff || 0) + 1;
+      }
       const from = role ? `（帮 ${homeName(k)} 家带）` : '';
       out.push(`${stage.icon} ${from}` + fill(pick(c.lines[stage.key]), { kid: k.name, call: careCall(k, uid, d.name) }));
       out.push(`　📈 ${gainText(gains)}${note}｜亲密 +${cl}`);
@@ -3614,6 +3945,7 @@
       if (sub === '选' || sub === '回答') return answer(uid, d, w);
       if (sub === '逗' || sub === '逗逗') return teaseKid(uid, d, tgt, w);
       if (sub === '鉴定' || sub === '亲子鉴定' || sub === 'DNA') return dnaTest(uid, d, w);
+      if (sub === '学校' || sub === '成绩' || sub === '社团' || sub === '上学') return schoolPage(uid, d, sub === '社团' ? ['学校', '社团'].concat(w.slice(1)) : w);
       if (tgt && tgt.userId !== uid) {
         const T = targetData(tgt);
         return kidList(T.uid, T.d, uid, d.name);
