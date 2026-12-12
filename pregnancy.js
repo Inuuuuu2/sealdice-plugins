@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.7.0
+// @version      1.8.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -786,7 +786,8 @@
       return [
         `🤰 怀孕模拟 v${VERSION} · 常用`,
         '.怀孕 —— 看状态（底部会提示下一步）',
-        '.怀孕 日常 —— 一键安胎、照顾孩子、收孝敬',
+        '.怀孕 日常 —— 一键安胎、上班赚钱、照顾孩子、收孝敬',
+        '.怀孕 职业 —— 选工作（9 种），职业会影响孩子',
         '.怀孕 @某人 ／ .怀孕 随缘 —— 怀上宝宝（@人要对方同意）',
         '.摸肚子 @某人 —— 每天一次，前 3 个摸的人当干亲',
         '.生 —— 到了预产期就生！',
@@ -799,7 +800,8 @@
     return [
       `🤰 怀孕模拟 v${VERSION} · 全部玩法`,
       '.怀孕 —— 看状态（底部会提示下一步）',
-      '.怀孕 日常 —— 一键：安胎、摸自己肚子、照顾所有孩子、成年孩子回家',
+      '.怀孕 日常 —— 一键：安胎、摸自己肚子、上班、照顾所有孩子、成年孩子回家',
+      '.怀孕 职业 [程序员/教师/医生/主播/画家/武馆教练/空乘/公务员/商人/辞职] —— 选工作，上班越久升职加薪，职业还会影响孩子（.怀孕 上班 单独上班）',
       '.怀孕 @某人 —— 想怀上TA的孩子，TA回 .怀孕 同意 才算（谁发谁怀）',
       '.怀孕 随缘 —— 不要对象，看天意怀上',
       `.安胎 [营养/胎教/散步/许愿] —— 每天 ${cfg.careDaily} 次，给宝宝加属性`,
@@ -818,7 +820,7 @@
       `.陷害 @孕妇 —— 使坏让TA动胎气（每天 ${cfg.sabotageDaily} 次，胎象归零会流产）`,
       '.保护 —— 孩子的另一位家长守护孕妇，期间陷害全部挡下',
       '.撞肚子 @孕妇 —— 孕肚互撞！对方接受后三回合两胜（每天 3 次）',
-      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族）',
+      '.怀孕排行 —— 本群排行榜（生娃/儿女/干亲/摸肚子/最强宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱）',
       `⏳ 孕期 ${fmtDur(cfg.gestHours * HOUR)}，孩子大约 ${adultDays} 天成年（都是现实时间）`,
       '不想继续了：.怀孕 梦醒 确认',
     ].join('\n');
@@ -848,6 +850,7 @@
       out.push(`💌 ${fname} 想怀上你的孩子：.怀孕 同意 / .怀孕 拒绝（还剩 ${fmtDur(cfg.inviteMin * MIN - (t - d.inv.ts))}）`);
     }
     if (d.kids.length) out.push(`👶 你有 ${d.kids.length} 个孩子 → .宝宝｜.怀孕 日常 一键照顾`);
+    out.push(`💼 ${jobTitle(d)}｜💰 ${goldOf(d)} 金币 → .怀孕 职业`);
     if (changed) saveUser(uid, d);
     out.push('👉 想要宝宝？.怀孕 @某人（对方同意才行）或 .怀孕 随缘');
     out.push('（玩法：.怀孕帮助）');
@@ -987,6 +990,8 @@
       const tgt = firstTarget(ctx, cmdArgs);
       if (sub === '帮助' || sub === '说明' || sub === '玩法') return helpText(w[1] === '全部');
       if (sub === '日常' || sub === '一键') return daily(uid, d);
+      if (sub === '职业' || sub === '工作' || sub === '跳槽' || sub === '辞职') return career(uid, d, sub === '辞职' ? ['', '辞职'] : w);
+      if (sub === '上班' || sub === '打工' || sub === '搬砖') return work(uid, d, false);
       if (sub === '同意' || sub === '答应' || sub === '愿意') return accept(ctx, msg, uid, d);
       if (sub === '拒绝' || sub === '不要') return reject(uid, d);
       if (sub === '随缘' || sub === '随机' || sub === '天意') return solo(uid, d);
@@ -1029,6 +1034,7 @@
     { key: 'bump', title: '💥 撞肚子榜', unit: '胜', short: '胜', alias: ['撞肚子', '撞肚', '互撞', '撞'] },
     { key: 'sit', title: '🧺 带娃榜', unit: '次帮忙照顾', short: '次', alias: ['带娃', '保姆', '奶妈', '帮带'] },
     { key: 'clan', title: '🌳 家族榜', unit: '位儿孙', short: '人', alias: ['家族', '家谱', '儿孙', '孙辈'] },
+    { key: 'work', title: '💼 搞钱榜', unit: '金币', short: '', alias: ['搞钱', '工资', '赚钱', '上班', '职业'] },
   ];
   const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -1062,7 +1068,7 @@
         godName[x.uid] = x.name;
       })
     );
-    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [] };
+    const rows = { births: [], kids: [], god: [], rub: [], star: [], evil: [], guard: [], bump: [], sit: [], clan: [], work: [] };
     Object.keys(users).forEach((u) => {
       const d = users[u];
       if (d.births) rows.births.push({ uid: u, name: nameOf(u), v: d.births });
@@ -1071,6 +1077,7 @@
       if (d.evilWin) rows.evil.push({ uid: u, name: nameOf(u), v: d.evilWin });
       if (d.guardN) rows.guard.push({ uid: u, name: nameOf(u), v: d.guardN });
       if (d.bumpWin) rows.bump.push({ uid: u, name: nameOf(u), v: d.bumpWin });
+      if (d.workEarn) rows.work.push({ uid: u, name: nameOf(u) + (d.job ? `（${jobTitle(d)}）` : ''), v: d.workEarn });
       if (d.sitCare) rows.sit.push({ uid: u, name: nameOf(u), v: d.sitCare });
       if (d.kids.length) rows.clan.push({ uid: u, name: nameOf(u), v: d.kids.reduce((a, id) => a + 1 + (kids[id] ? grandsOf(kids[id]).length : 0), 0) });
     });
@@ -1133,11 +1140,11 @@
       out.push(`${bb.title}：` + top.map((r) => `${rankMark(r.rank)}${r.name} ${r.v}${bb.short}`).join('　'));
     });
     if (!any && !data.preg.length) return '🏆 怀孕排行榜 · 本群\n还没有人上榜呢，先来 .怀孕 吧！';
-    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族');
+    if (any) out.push('👉 看完整前 10：.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱');
     return out;
   }
 
-  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族 看完整前 10', (ctx, msg, cmdArgs) => {
+  defCmd(['怀孕排行', '怀孕排行榜', '怀孕榜'], '本群怀孕排行榜：.怀孕排行 看总览｜.怀孕排行 生娃/儿女/干亲/摸肚子/宝宝/阴谋/守护/撞肚子/带娃/家族/搞钱 看完整前 10', (ctx, msg, cmdArgs) => {
     const { uid } = getMe(ctx, msg);
     return leaderboard(uid, words(cmdArgs));
   });
@@ -1665,6 +1672,7 @@
       out.push(`💰 今日家用补贴 +30（现有 ${d.gold} 金币）→ .宝宝 安排 给孩子报班/打工`);
     }
     all.forEach((k) => push(growUp(k)));
+    if (d.job || all.length || d.preg) push(work(uid, d, true, kids));
     const groups = {};
     const tired = [];
     all
@@ -1946,8 +1954,12 @@
     }
     return r;
   }
-  function actPrice(a) {
+  function actPrice(a, d, n) {
     if (a.kind === 'job') return `+${a.pay}`;
+    if (a.kind === 'lesson' && d) {
+      const c = lessonCost(d, n, a);
+      if (c !== -a.gold) return c ? `-${c}·${d.job}价` : `免费·${d.job}价`;
+    }
     return a.gold ? `${a.gold}` : '免费';
   }
   function arrangeMenu(uid, d, k, many) {
@@ -1970,7 +1982,7 @@
             const lack = Object.keys(a.need).filter((s) => k.st[s] < a.need[s]);
             if (lack.length) lock = '🔒' + lack.map((s) => STAT_NAME[s] + a.need[s]).join('');
           }
-          return `${n}(${actPrice(a)}·${a.desc}${lock ? '·' + lock : ''})`;
+          return `${n}(${actPrice(a, d, n)}·${a.desc}${lock ? '·' + lock : ''})`;
         });
       out.push(`${gr[0]}：${items.join('、')}`);
     });
@@ -2017,7 +2029,7 @@
       if (age < a.min) return waits.push(`${k.name}（${a.min} 岁才能${actName}）`);
       const lack = a.need ? Object.keys(a.need).filter((s) => k.st[s] < a.need[s]) : [];
       if (lack.length) return waits.push(`${k.name}（需要${lack.map((s) => STAT_NAME[s] + ' ' + a.need[s]).join('、')}）`);
-      const cost = a.gold < 0 ? -a.gold : 0;
+      const cost = lessonCost(d, actName, a);
       if (cost && d.gold < cost) return waits.push(`${k.name}（金币不够，要 ${cost}）`);
       const wait = slotWait(k, uid, cfg, t, day);
       if (wait) return waits.push(`${k.name}（${wait}）`);
@@ -2059,7 +2071,7 @@
           k.earned = (k.earned || 0) + money;
           if (!k.jobs) k.jobs = {};
           k.jobs[actName] = (k.jobs[actName] || 0) + 1;
-        } else money = a.gold || 0;
+        } else money = -lessonCost(d, actName, a);
       }
       const sd = stressDelta(k, ri(a.stress[0], a.stress[1]));
       if (sd) add(gains, 'stress', sd);
@@ -2541,6 +2553,183 @@
     saveKid(a);
     saveKid(b);
     return [`👫 ${fill(pick(SIB_LINES), { a: a.name, b: b.name, call: callOf(a, uid) })}（两人魅力 +1，感情更好了）`];
+  }
+
+  // ======================= 家长职业 =======================
+  // pay 底薪；titles 四级职称；kid 每天给 3~17 岁的孩子加的属性；其他字段是职业特色
+  const PJOBS = {
+    程序员: { icon: '💻', pay: 45, titles: ['实习码农', '程序员', '架构师', 'CTO'], ot: 0.35, perk: '工资最高，但三天两头加班', lines: ['写了一天的 bug，又修了一天的 bug。', '需求改了第八版，你默默地把代码全删了重写。', '上线一次成功，全组起立鼓掌。'] },
+    教师: { icon: '📚', pay: 30, titles: ['实习老师', '班主任', '教导主任', '校长'], kid: { smart: 1 }, lessonOff: 0.5, perk: '孩子智力每天 +1，孩子上课学费半价', lines: ['批了一下午的作业，红笔都写没水了。', '班上最皮的学生今天居然交了作业，你感动得想哭。', '公开课讲得特别精彩，校长在后排频频点头。'] },
+    医生: { icon: '🩺', pay: 40, titles: ['实习医生', '住院医师', '主任医师', '院长'], kidStress: -8, perk: '孩子压力每天 -8（回家给孩子做心理疏导）', lines: ['连做了三台手术，出来时腿都软了。', '门诊看了八十个病人，嗓子都哑了。', '病人家属送来一面锦旗，上面写着「妙手回春」。'] },
+    主播: { icon: '🎤', pay: 25, titles: ['小透明', '小主播', '大主播', '顶流'], kid: { charm: 1 }, swing: true, perk: '孩子魅力每天 +1，收入看运气（偶尔爆火赚三倍）', lines: ['对着镜头唱了三个小时的歌。', '直播打游戏，被弹幕骂菜也笑嘻嘻的。', '开了一场带货直播，嘴皮子都磨薄了。'] },
+    画家: { icon: '🎨', pay: 25, titles: ['街头画师', '画师', '知名画家', '艺术大师'], kid: { art: 1 }, jackpot: 0.12, perk: '孩子艺术每天 +1，偶尔卖出大作（四倍收入）', lines: ['在广场给游客画了一天的肖像。', '对着一个苹果画了一整天，终于满意了。', '接了个插画单，甲方说「再大气一点」。'] },
+    武馆教练: { icon: '🥋', pay: 30, titles: ['陪练', '教练', '馆主', '一代宗师'], kid: { fight: 1 }, freeLesson: '武术课', perk: '孩子武艺每天 +1，孩子上武术课免费', lines: ['带着一群小学员扎了一下午马步。', '和踢馆的人过了三招，对方抱拳认输。', '教学员一套新拳法，自己先打出了一身汗。'] },
+    空乘: { icon: '✈️', pay: 35, titles: ['见习空乘', '空乘', '乘务长', '金牌乘务长'], kid: { grace: 1 }, perk: '孩子气质每天 +1', lines: ['飞了一趟国际航班，微笑了十二个小时。', '安抚了一位怕坐飞机的乘客，对方下机时连声道谢。', '航班延误，你被旅客围着问了一下午。'] },
+    公务员: { icon: '🏛️', pay: 35, titles: ['科员', '科长', '处长', '局长'], kid: { moral: 1 }, stable: true, perk: '孩子品德每天 +1，铁饭碗：从不加班也不扣钱', lines: ['喝茶看报，准点下班。', '开了一上午的会，写了一下午的材料。', '帮一位老大爷办完了手续，老大爷塞给你一把糖。'] },
+    商人: { icon: '💼', pay: 20, titles: ['小摊贩', '店老板', '大老板', '首富'], kid: { luck: 1 }, interest: 0.05, perk: '孩子幸运每天 +1，存款每天生 5% 利息（最多 80）', lines: ['在店里招呼了一天的客人。', '谈成了一笔大生意，请全店员工喝奶茶。', '进了一批货，砍价砍到对方哭着答应。'] },
+  };
+  const JOB_ALIAS = { 码农: '程序员', 老师: '教师', 大夫: '医生', 网红: '主播', 画师: '画家', 教练: '武馆教练', 武术: '武馆教练', 空姐: '空乘', 空少: '空乘', 乘务员: '空乘', 公务员: '公务员', 考公: '公务员', 老板: '商人', 经商: '商人' };
+  const JOB_LV = [0, 5, 12, 25]; // 累计上班天数
+  const LV_MULT = [1, 1.5, 2, 3];
+  const ODD_JOBS = ['去工地搬了一天的砖。', '在街口发了一下午的传单。', '帮邻居遛了三条狗。', '去奶茶店顶了半天班。'];
+  const OT_LINES = ['老板临下班塞来一堆活，加班到深夜', '周末被叫回去加班', '赶项目通宵了一晚'];
+  const SCOLD_LINES = ['上班摸鱼被老板抓个正着', '迟到了半小时', '把重要文件弄丢了'];
+  const BONUS_LINES = ['老板心情好，发了个大红包', '拿到了全勤奖', '被评为本月之星，奖金到手'];
+
+  function jobLv(d, name) {
+    const e = (d.jobExp && d.jobExp[name]) || 0;
+    let lv = 0;
+    JOB_LV.forEach((x, i) => {
+      if (e >= x) lv = i;
+    });
+    return lv;
+  }
+  function jobTitle(d) {
+    if (!d.job || !PJOBS[d.job]) return '无业（打零工）';
+    return `${d.job}·${PJOBS[d.job].titles[jobLv(d, d.job)]}`;
+  }
+  // 孩子上课的学费（职业优惠后）
+  function lessonCost(d, n, a) {
+    const base = a.gold < 0 ? -a.gold : 0;
+    if (a.kind !== 'lesson' || !base) return base;
+    const J = PJOBS[d.job];
+    if (!J) return base;
+    if (J.freeLesson === n) return 0;
+    if (J.lessonOff) return Math.ceil(base * (1 - J.lessonOff));
+    return base;
+  }
+  // kidObjs：日常里已经加载好的孩子（避免同一个孩子被两份数据互相覆盖）
+  function work(uid, d, auto, kidObjs) {
+    const day = today();
+    goldOf(d);
+    if (d.workDay === day) return auto ? '' : `今天已经上过班了（${jobTitle(d)}），明天再来。💰 现有 ${d.gold} 金币`;
+    d.workDay = day;
+    const out = [];
+    const J = PJOBS[d.job];
+    if (!J) {
+      d.job = '';
+      const m = ri(10, 20);
+      d.gold += m;
+      d.workEarn = (d.workEarn || 0) + m;
+      saveUser(uid, d);
+      return [`🧹 ${d.name} 打零工：${pick(ODD_JOBS)}　💰 +${m}`, '　👉 找份正经工作赚得更多：.怀孕 职业'];
+    }
+    const lv = jobLv(d, d.job);
+    const title = J.titles[lv];
+    let money = Math.round(J.pay * LV_MULT[lv]) + ri(0, 10);
+    const notes = [];
+    let exp = 1;
+    if (J.swing) {
+      const r = Math.random();
+      if (r < 0.35) {
+        money = Math.round(money * 0.4);
+        notes.push('📉 直播间冷冷清清，没几个人看');
+      } else if (r > 0.88) {
+        money *= 3;
+        notes.push('🔥 突然爆火，礼物刷屏！收入 ×3');
+      }
+    }
+    if (J.jackpot) {
+      if (Math.random() < J.jackpot) {
+        money *= 4;
+        notes.push('🖼️ 一幅画被富豪高价买走！收入 ×4');
+      } else money = Math.round(money * 0.85);
+    }
+    const p = d.preg;
+    if (p && pregPct(p) >= 0.8) {
+      money = Math.round(money * 0.6);
+      exp = 0;
+      notes.push('🤰 休产假中，工资打六折');
+    } else {
+      const r = Math.random();
+      const ot = J.ot || 0.15;
+      if (p && r < 0.1) {
+        money = Math.round(money * 0.7);
+        notes.push('🤢 孕吐请了半天假，工资七折');
+      } else if (!J.stable && r < ot) {
+        money = Math.round(money * 1.5);
+        notes.push(`🌙 ${pick(OT_LINES)}，加班费 ×1.5`);
+      } else if (!J.stable && r < ot + 0.08) {
+        money = Math.round(money * 0.6);
+        notes.push(`😠 ${pick(SCOLD_LINES)}，被扣了工资`);
+      } else if (r > 0.95) {
+        const b = ri(30, 80);
+        money += b;
+        notes.push(`🧧 ${pick(BONUS_LINES)} +${b}`);
+      }
+    }
+    if (J.interest) {
+      const it = Math.min(80, Math.floor(d.gold * J.interest));
+      if (it > 0) {
+        money += it;
+        notes.push(`🏦 存款利息 +${it}`);
+      }
+    }
+    d.gold += money;
+    d.workEarn = (d.workEarn || 0) + money;
+    if (!d.jobExp) d.jobExp = {};
+    d.jobExp[d.job] = (d.jobExp[d.job] || 0) + exp;
+    out.push(`${J.icon} ${d.name} 去上班（${d.job}·${title}）：${pick(J.lines)}`);
+    out.push(`　💰 +${money}（现有 ${d.gold}）` + (notes.length ? '　' + notes.join('；') : ''));
+    const nlv = jobLv(d, d.job);
+    if (nlv > lv) out.push(`　🎉 升职了！${title} → ${J.titles[nlv]}，底薪涨到 ×${LV_MULT[nlv]}`);
+    else if (nlv < JOB_LV.length - 1) out.push(`　📊 再上 ${JOB_LV[nlv + 1] - d.jobExp[d.job]} 天班升「${J.titles[nlv + 1]}」`);
+    // 孩子受家长职业影响
+    if (J.kid || J.kidStress) {
+      const kids = (kidObjs || kidsOf(d)).filter((k) => k.parents.indexOf(uid) >= 0 && kidAge(k) >= 3 && kidAge(k) < ADULT_AGE);
+      if (kids.length) {
+        kids.forEach((k) => {
+          const g = Object.assign({}, J.kid || {});
+          if (J.kidStress) g.stress = Math.max(J.kidStress, -(k.st.stress || 0));
+          applyGains(k.st, g);
+          saveKid(k);
+        });
+        const show = Object.assign({}, J.kid || {});
+        if (J.kidStress) show.stress = J.kidStress;
+        out.push(`　👶 ${kids.map((k) => k.name).join('、')} 受${d.job}家长的影响：${gainText(show)}`);
+      }
+    }
+    saveUser(uid, d);
+    return out;
+  }
+  // .怀孕 职业 [名字/辞职]
+  function career(uid, d, w) {
+    const day = today();
+    const arg = w[1] || '';
+    if (!arg) {
+      const out = [`💼 ${d.name} 的职业：${jobTitle(d)}　💰 ${goldOf(d)} 金币`];
+      Object.keys(PJOBS).forEach((n) => {
+        const J = PJOBS[n];
+        const e = (d.jobExp && d.jobExp[n]) || 0;
+        out.push(`${J.icon} ${n}（底薪 ${J.pay}）${d.job === n ? '👈 在职' : e ? `｜做过 ${e} 天` : ''}\n　${J.perk}`);
+      });
+      out.push(`上班越久职级越高：${JOB_LV.slice(1).map((x, i) => `${x} 天 ×${LV_MULT[i + 1]}`).join('、')} 工资`);
+      out.push('👉 .怀孕 职业 教师 入职（每天能换一次，回到老本行职级还在）｜.怀孕 日常 自动上班');
+      return out;
+    }
+    if (arg === '辞职') {
+      if (!d.job) return '你现在本来就没有工作。';
+      const old = d.job;
+      d.job = '';
+      saveUser(uid, d);
+      return `📦 你从${old}辞职了，之后每天打零工。想再就业：.怀孕 职业`;
+    }
+    const name = PJOBS[arg] ? arg : JOB_ALIAS[arg];
+    if (!name) return `没有「${arg}」这个职业。可以选：${Object.keys(PJOBS).join('、')}`;
+    if (d.job === name) return `你已经是${jobTitle(d)}了。`;
+    if (d.jobDay === day) return '今天已经换过一次工作了，明天再跳槽吧。';
+    const old = d.job;
+    d.jobDay = day;
+    d.job = name;
+    if (!d.jobExp) d.jobExp = {};
+    d.jobExp[name] = d.jobExp[name] || 0;
+    saveUser(uid, d);
+    const J = PJOBS[name];
+    return [
+      `${J.icon} ${old ? `从${old}跳槽，` : ''}入职${name}！现在是「${J.titles[jobLv(d, name)]}」`,
+      `✨ ${J.perk}`,
+      '👉 每天 .怀孕 日常 自动上班（或 .怀孕 上班）',
+    ];
   }
 
   // ======================= .宝宝 =======================
