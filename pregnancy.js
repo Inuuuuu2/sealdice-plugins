@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.10.0
+// @version      1.10.1
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -12,7 +12,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.10.0';
+  const VERSION = '1.10.1';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -442,6 +442,12 @@
     if (!Array.isArray(d.kids)) d.kids = [];
     if (!Array.isArray(d.waiting)) d.waiting = [];
     if (!d.births) d.births = 0;
+    if (d.idolV !== 2) {
+      // v1.10.1：清空旧的偶像数据，所有偶像重新试镜出道
+      d.idol = null;
+      if (d.jobExp && d.jobExp['日本偶像']) d.jobExp['日本偶像'] = 0;
+      d.idolV = 2;
+    }
     if (d.preg) {
       const p = d.preg;
       if (!p.st) p.st = { body: 25, smart: 25, charm: 25, luck: 25 };
@@ -2672,6 +2678,7 @@
       const ir = idolWork(uid, d, p, notes);
       money = Math.round(money * ir.mult);
       idolOut = ir.out;
+      if (ir.head) out.push(ir.head);
     }
     if (p && pregPct(p) >= 0.8) {
       money = Math.round(money * 0.6);
@@ -2776,6 +2783,11 @@
   }
 
   // ======================= 月坂46（偶像职业扩展） =======================
+  if (ext.storageGet('idolReset') !== '2') {
+    ext.storageSet('idolN', '0');
+    ext.storageSet('idolSingle', '0');
+    ext.storageSet('idolReset', '2');
+  }
   const SINGLE_EVERY = 5; // 每活动几天发一张单曲（选拔发表）
   const GRAD_MIN = 10; // 活动满几天才能毕业
   const POS_ORDER = ['', 'Under', '选拔', '福神', 'Center'];
@@ -2848,10 +2860,11 @@
   }
   // 上班时的偶像活动：返回工资倍率和额外几行
   function idolWork(uid, d, p, notes) {
+    const out = [];
+    const head = d.idol ? '' : idolJoin(d);
     const I = idolOf(d);
     let mult = POS_MULT[I.pos] || 1;
-    const out = [];
-    if (p && pregPct(p) >= 0.8) return { mult: mult, out: out }; // 产假，暂停活动
+    if (p && pregPct(p) >= 0.8) return { mult: mult, out: out, head: head }; // 产假，暂停活动
     let pg = ri(2, 5);
     const af = affOf(d);
     const r = Math.random();
@@ -2875,7 +2888,7 @@
     out.push(`　⭐ 人气 ${pg >= 0 ? '+' : ''}${pg}（现在 ${I.pop}）｜粉丝 ${fansText(I)}` + (I.pos ? `｜位置：${I.pos}` : ''));
     if (I.days % SINGLE_EVERY === 0) selection(uid, d, I).forEach((l) => out.push(l));
     else out.push(`　📀 再活动 ${SINGLE_EVERY - (I.days % SINGLE_EVERY)} 天，下一张单曲选拔发表`);
-    return { mult: mult, out: out };
+    return { mult: mult, out: out, head: head };
   }
   // .怀孕 应援 @成员
   function cheer(uid, d, tgt) {
@@ -2942,6 +2955,7 @@
       self = false;
     }
     const I = who.idol;
+    if (!I && who.job === '日本偶像') return self ? '你还没正式出道——下次上班（.怀孕 上班 或 .怀孕 日常）会参加月坂46 的出道试镜。' : `${name} 还没正式出道，下次上班会参加试镜。`;
     if (!I) {
       if (who.idolGrad) return [`${name}：${gradLine(who.idolGrad)}`].concat(self ? ['👉 想重新出道：.怀孕 职业 日本偶像'] : []);
       return self ? '你不是月坂46 的成员。想出道：.怀孕 职业 日本偶像' : `${name} 不是月坂46 的成员。`;
