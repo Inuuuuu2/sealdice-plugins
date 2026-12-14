@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         修仙模拟器
 // @author       Inuuuuu2
-// @version      2.34.1
+// @version      2.35.0
 // @description  群聊修仙：.入道 测灵根踏仙途，打坐/闭关/历练/炼丹/刷副本扫荡/噩梦副本/猎妖令/镇妖塔爬塔/炼法宝/境界试炼/渡劫飞升/仙界证道/道祖之上（天道·鸿蒙·混沌·太初·无极·超脱·讲道·诸天来犯）/魔道祖师（鬼道·阴兵）/转世轮回（轮回点·轮回天赋·前世记忆）/成就称号，和群友切磋斗法、打劫、正邪对立（邪修/除魔）、护法、结道侣双修、开宗立派、共修、种地偷菜、摆摊炒仙玉、钓鱼骰宝猜数问答轮盘、养仙宠、心动攻略（galgame）、羁绊印象悬赏雷珠群目标真心话、抢天降机缘、合力讨伐妖兽。不知道做什么就发 .修仙 看建议，或 .日常 一键做完日常；.修仙帮助 看常用指令。
 // @timestamp    2026-12-08
 // @license      MIT
@@ -14,7 +14,7 @@
 
 (function () {
   const EXT_NAME = 'xianxia';
-  const VERSION = '2.34.1';
+  const VERSION = '2.35.0';
 
   // ======================= 境界 =======================
   const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫', '真仙', '玄仙', '金仙', '太乙', '大罗', '道祖', '天道', '鸿蒙', '混沌', '太初', '无极', '超脱'];
@@ -1957,7 +1957,7 @@
   // 资质倍率（灵根 × 转世 × 全局速度）
   function rootMult(d) {
     const t = ROOT_TYPES[(d.root && d.root.type) || 'triple'];
-    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (1 + xianSpd(d)) * (1 + 0.1 * lhTal(d, 'hui')) * (lhMemory(d) ? 2 : 1) * (getConfig().speed / 100);
+    return t.mult * (1 + 0.2 * (d.rebirth || 0)) * (1 + gearSpd(d) / 100) * (1 + 0.02 * ((d.sect && d.sect.lv) || 0)) * (1 + petBonus(d, 'cult')) * (isEvil(d) ? 1 + EVIL_SPEED : 1) * holidayMult() * (1 + 0.02 * tokenLv(d)) * (d.dualBuff > now() ? 1.2 : 1) * (d.teaBuff > now() ? 1.3 : 1) * (1 + haremBonus(d)) * (1 + galBonus(d)) * (1 + xianSpd(d)) * (1 + 0.1 * lhTal(d, 'hui')) * (1 + dexBonus(d)) * (lhMemory(d) ? 2 : 1) * (getConfig().speed / 100);
   }
   // ---- 灵根天赋：灵根里的每种属性各带一个被动，灵根越纯越强 ----
   const ROOT_TALENT = {
@@ -2078,6 +2078,7 @@
     p *= 1 + rootTal(d, 'power') / 100;
     if (d.yin && d.path === 'evil') p *= 1 + Math.min(YIN_MAX, d.yin) / 100; // 魔道祖师的阴兵
     p *= 1 + 0.06 * lhTal(d, 'jiao');
+    p *= 1 + dexBonus(d);
     return Math.round(p);
   }
   function counterMult(a, b) {
@@ -8207,7 +8208,7 @@
       if (!sp) return `用法：.天道 仙宠 [@某人] 品种 [等级]\n品种：${PETS.map((x) => x.key).join('、')}`;
       const s = petSpec(sp);
       if (s.special && d.pets.some((p) => p.sp === sp)) return `${d.name} 已经有${sp}了（特殊仙宠每人只能有一只）。`;
-      if (d.pets.length >= PET_MAX) return `${d.name} 已经有 ${PET_MAX} 只仙宠了，装不下。让 TA 先 .放生 一只吧。`;
+      if (d.pets.length >= petCap(d)) return `${d.name} 已经有 ${petCap(d)} 只仙宠了，装不下。让 TA 先 .放生 一只吧。`;
       let lv = numberArg(cmdArgs);
       lv = clamp(isNaN(lv) ? 1 : lv, 1, PET_MAX_LV);
       const p = addPet(d, sp);
@@ -9143,7 +9144,7 @@
       };
     }
     if (item === '灵兽蛋') {
-      if (me.pets.length >= PET_MAX) return { err: `你已经有 ${PET_MAX} 只仙宠了，孵出来也没地方住。先 .放生 一只吧。` };
+      if (me.pets.length >= petCap(me)) return { err: `你已经有 ${petCap(me)} 只仙宠了，孵出来也没地方住。先 .放生 一只吧。` };
       return {
         go: () => {
           const s = weighted(PETS.filter((x) => !x.special));
@@ -10176,7 +10177,69 @@
   }
   const PET_RARE = { 1: '普通', 2: '稀有', 3: '传说', 9: '✨特殊' };
   const PET_CATCH = { 1: 70, 2: 45, 3: 25 }; // 收服成功率（%）
-  const PET_MAX = 6;
+  const PET_MAX = 10; // 基础背包格
+  const PET_SLOT_MAX = 30; // 扩容上限
+  const PET_DISPATCH_MAX = 3; // 同时派遣几只
+  const PET_DISPATCH_MS = 4 * 3600000;
+  const PET_PITY = 6; // 连续几次 .寻宠 都没碰到新品种，下次保底是没收集过的
+  function petCap(d) {
+    return Math.min(PET_SLOT_MAX, PET_MAX + (d.petSlots || 0));
+  }
+  function petSlotCost(d) {
+    return 800 * ((d.petSlots || 0) + 1);
+  }
+  // 收藏图鉴：养过的品种永久记录（放生、分解也不会掉）。1 = 收集过，2 = 进化过
+  function petDexOf(d) {
+    if (!d.petDex) {
+      d.petDex = {};
+      (d.pets || []).forEach((p) => {
+        d.petDex[p.sp] = Math.max(d.petDex[p.sp] || 0, p.evo ? 2 : 1);
+      });
+    }
+    return d.petDex;
+  }
+  function petDexCount(d) {
+    const dx = d.petDex || {};
+    let n = 0;
+    let e = 0;
+    PETS.forEach((x) => {
+      const v = d.petDex ? dx[x.key] : (d.pets || []).some((p) => p.sp === x.key) ? 1 : 0;
+      if (v) n++;
+      if (v >= 2 || (!d.petDex && (d.pets || []).some((p) => p.sp === x.key && p.evo))) e++;
+    });
+    return { n: n, e: e };
+  }
+  // 图鉴之力：每收集一种 +0.5% 修炼速度和战力，每进化过一种再 +0.5%
+  function dexBonus(d) {
+    const c = petDexCount(d);
+    return (c.n + c.e) * 0.005;
+  }
+  const DEX_MILE = [
+    { n: 5, jade: 5, egg: 1 },
+    { n: 10, jade: 10, egg: 1 },
+    { n: 15, jade: 15, egg: 2 },
+    { n: 20, jade: 20, egg: 2 },
+    { n: 0, jade: 50, egg: 3 }, // 0 = 全部
+  ];
+  function dexClaim(d) {
+    const dx = petDexOf(d);
+    if (!d.petDexGot) d.petDexGot = {};
+    const have = PETS.filter((x) => dx[x.key]).length;
+    const out = [];
+    DEX_MILE.forEach((m) => {
+      const need = m.n || PETS.length;
+      if (have >= need && !d.petDexGot[need]) {
+        d.petDexGot[need] = 1;
+        d.jade = (d.jade || 0) + m.jade;
+        addItem(d, '灵兽蛋', m.egg);
+        out.push(`📖 图鉴收集 ${need} 种${m.n ? '' : '（全收集！）'}奖励：仙玉 +${m.jade}、灵兽蛋 ×${m.egg}`);
+      }
+    });
+    return out;
+  }
+  function petAway(p) {
+    return !!(p.away && p.away.until);
+  }
   const PET_MAX_LV = 10;
   const PET_ENC_MS = 10 * 60000;
   const PAT_CD = 10 * 60000;
@@ -10298,6 +10361,12 @@
     d.petSeq = (d.petSeq || 0) + 1;
     const p = { id: 'p' + d.petSeq, sp: sp, name: sp, lv: 1, exp: 0, love: 20 };
     d.pets.push(p);
+    const dx = petDexOf(d);
+    if (!dx[sp]) {
+      dx[sp] = 1;
+      d.petPity = 0;
+      d.petDexNew = (d.petDexNew || []).concat([sp]).slice(-10);
+    }
     if (!activePet(d)) d.petActive = p.id;
     return p;
   }
@@ -10641,7 +10710,7 @@
       return `💨 ${p.name} 一溜烟跑回了你身边。`;
     }
     if (a === '收服') {
-      if (me.pets.length >= PET_MAX) return `你已经有 ${PET_MAX} 只仙宠了，带不动更多啦。先 .放生 一只吧。`;
+      if (me.pets.length >= petCap(me)) return `你已经有 ${petCap(me)} 只仙宠了，带不动更多啦。先 .放生 一只吧。`;
       const cost = 30 * (me.realm + 1);
       if (me.stones < cost) return `灵饵要 ${cost} 灵石，你只有 ${me.stones}。`;
       me.stones -= cost;
@@ -10701,6 +10770,7 @@
     if (!s) return '这只仙宠的品种已经不存在了。';
     if (s.special) return `${p.name} 是独一无二的特殊仙宠，舍不得分解。`;
     if (p.id === me.petActive) return `${p.name} 正在出战，不能分解。先 .出战 别的仙宠。`;
+    if (petAway(p)) return `${p.name} 还在外面派遣，回来再说吧。`;
     if (me.pb && me.pb.pid === p.id) return `${p.name} 正在对战中。`;
     return '';
   }
@@ -10755,6 +10825,89 @@
     return `灵石 +${g.st}${g.core ? `、妖丹 ×${g.core}` : ''}${g.coreChance ? `（另有 ${g.coreChance} 只普通仙宠各 30% 出一颗妖丹）` : ''}，出战的仙宠经验 +${g.exp}`;
   }
 
+  // ---- 派遣：没出战的仙宠出去跑一趟，按能力带东西回来 ----
+  const DISPATCH_STORY = {
+    luck: ['东游西逛，运气好得离谱', '在山里绕了一大圈，专往有宝光的地方钻'],
+    cult: ['去灵脉边上晒了半天太阳', '跟着山里的老神仙听了一下午道'],
+    power: ['去妖兽窝里打了一架', '在后山把几块大石头拍成了粉'],
+    guard: ['去帮山下村子守了一夜门', '蹲在悬崖边扛了半天的风'],
+    money: ['去坊市门口卖了半天萌', '在矿洞里扒拉了一圈'],
+    farm: ['去灵田边上蹭吃蹭喝', '在药圃里翻了个遍'],
+  };
+  function dispatchLoot(me, p) {
+    const s = petSpec(p.sp) || { kind: 'luck' };
+    const f = (1 + p.lv / 10) * (p.evo ? 1.5 : 1);
+    const parts = [];
+    const give = (k, n) => {
+      if (n > 0) {
+        addItem(me, k, n);
+        parts.push(`${k} +${n}`);
+      }
+    };
+    if (s.kind === 'cult') {
+      const r = addExp(me, baseGain(me.realm) * 2 * f * rootMult(me));
+      if (r.gained) parts.push(`修为 +${r.gained}`);
+    } else if (s.kind === 'money') {
+      const v = Math.round(40 * (me.realm + 1) * f);
+      me.stones += v;
+      parts.push(`灵石 +${v}`);
+    } else if (s.kind === 'power') {
+      give('强化石', Math.round(randInt(2, 4) * f));
+      if (Math.random() < 0.25) give('妖丹', 1);
+    } else if (s.kind === 'guard') {
+      give('强化石', Math.round(randInt(1, 3) * f));
+      give('回春丹', 2);
+    } else if (s.kind === 'farm') {
+      give('灵米', Math.round(randInt(3, 6) * f));
+      give('灵草', Math.round(randInt(3, 5) * f));
+      if (Math.random() < 0.3) give('月光菇', 1);
+    } else {
+      give('聚气丹', randInt(1, 2));
+      if (Math.random() < 0.2) give('破境丹', 1);
+      if (Math.random() < 0.15) give('灵兽蛋', 1);
+    }
+    if (Math.random() < 0.08) {
+      give('灵兽蛋', 1);
+      parts.push('（叼回来一颗蛋！）');
+    }
+    const ups = p.lv < PET_MAX_LV ? petGain(p, 20) : [];
+    p.love = Math.min(100, (p.love || 0) + 2);
+    return [`🧭 ${petLabel(p)} ${pick(DISPATCH_STORY[s.kind] || DISPATCH_STORY.luck)}，回来了！${parts.length ? '　' + parts.join('　') : ''}`].concat(levelLines(p, ups));
+  }
+  function petDispatch(me, name) {
+    const t = now();
+    const out = [];
+    (me.pets || []).forEach((p) => {
+      if (petAway(p) && p.away.until <= t) {
+        out.push(...dispatchLoot(me, p));
+        p.away = null;
+        cnt(me, 'petDispatch');
+      }
+    });
+    const away = (me.pets || []).filter((p) => petAway(p));
+    let free = PET_DISPATCH_MAX - away.length;
+    const idle = (me.pets || []).filter((p) => !petAway(p) && p.id !== me.petActive);
+    let send = [];
+    if (name) {
+      const p = (me.pets || []).filter((x) => x.name === name)[0] || idle.filter((x) => x.sp === name)[0];
+      if (!p) out.push(`你没有叫「${name}」的仙宠。`);
+      else if (p.id === me.petActive) out.push(`${p.name} 正在出战，不能派遣。（只有没出战的仙宠能派出去）`);
+      else if (petAway(p)) out.push(`${p.name} 已经在外面了，还要 ${fmtDur(p.away.until - t)}。`);
+      else if (free <= 0) out.push(`同时最多派 ${PET_DISPATCH_MAX} 只，等外面的回来吧。`);
+      else send = [p];
+    } else if (free > 0) {
+      send = idle.slice().sort((a, b) => b.lv - a.lv).slice(0, free);
+    }
+    send.forEach((p) => {
+      p.away = { until: t + PET_DISPATCH_MS };
+    });
+    if (send.length) out.push(`🧭 派出去了：${send.map((p) => petLabel(p)).join('、')}（${fmtDur(PET_DISPATCH_MS)}后回来，回来后再发 .仙宠 派遣 收东西）`);
+    const still = (me.pets || []).filter((p) => petAway(p) && send.indexOf(p) < 0);
+    if (still.length) out.push(`在外面：${still.map((p) => `${p.name}（还要 ${fmtDur(p.away.until - t)}）`).join('、')}`);
+    if (!out.length) out.push(idle.length ? `同时最多派 ${PET_DISPATCH_MAX} 只，都在外面跑着呢。` : '没有能派遣的仙宠（出战的那只要留在身边）。多养几只吧！');
+    return out;
+  }
+
   // ---- 进化、特训、图鉴（.仙宠 的子命令） ----
   function petSub(me, uid, a, b, c) {
     if (a === '分解') {
@@ -10784,14 +10937,29 @@
     }
     if (a === '图鉴') {
       const seen = me.petSeen || [];
-      const own = (me.pets || []).map((p) => p.sp);
-      const lines = [`📖 仙宠图鉴（见过 ${seen.length}/${PETS.length}）`];
+      const dx = petDexOf(me);
+      const c = petDexCount(me);
+      const lines = [`📖 仙宠图鉴：收集 ${c.n}/${PETS.length} · 进化 ${c.e} · 见过 ${seen.length}`, `图鉴之力：修炼速度和战力 +${((c.n + c.e) * 0.5).toFixed(1)}%（每收集一种 +0.5%，进化过再 +0.5%）`];
       [1, 2, 3, 9].forEach((r) => {
-        const list = PETS.filter((s) => s.rare === r).map((s) => (seen.indexOf(s.key) >= 0 || own.indexOf(s.key) >= 0 ? `${s.emoji}${s.key}(${petBattle(s.key).el})` : '❓'));
+        const list = PETS.filter((s) => s.rare === r).map((s) => (dx[s.key] ? `${s.emoji}${s.key}${dx[s.key] >= 2 ? '✦' : ''}` : seen.indexOf(s.key) >= 0 ? `👀${s.key}` : '❓'));
         lines.push(`${PET_RARE[r]}：${list.join(' ')}`);
       });
-      lines.push('见过的仙宠会点亮。野外 .斗宠 和 .寻宠 都能遇到新的。');
+      lines.push(...dexClaim(me));
+      const next = DEX_MILE.map((m) => m.n || PETS.length).filter((n) => !(me.petDexGot || {})[n])[0];
+      if (next) lines.push(`下一个收集奖励：${next} 种（还差 ${Math.max(0, next - c.n)} 种）`);
+      lines.push(`养过就算收集，放生、分解了也不会掉。连续 ${PET_PITY} 次 .寻宠 都没碰到新品种，下一次保底是没收集过的。`);
       return lines;
+    }
+    if (a === '派遣') return petDispatch(me, b);
+    if (a === '扩容') {
+      const cap = petCap(me);
+      if (cap >= PET_SLOT_MAX) return `灵兽园已经扩到最大了（${PET_SLOT_MAX} 格）。`;
+      const cost = petSlotCost(me);
+      if (b !== '确认') return `🏡 灵兽园扩容：${cap} → ${cap + 1} 格，要 ${cost} 灵石（每扩一格贵 800，最多 ${PET_SLOT_MAX} 格）。确定的话发送 .仙宠 扩容 确认`;
+      if (me.stones < cost) return `扩容要 ${cost} 灵石，你只有 ${me.stones}。`;
+      me.stones -= cost;
+      me.petSlots = (me.petSlots || 0) + 1;
+      return `🏡 灵兽园又多盖了一间小窝！仙宠背包 ${cap} → ${petCap(me)} 格（-${cost} 灵石）`;
     }
     if (a === '进化') {
       const p = findPet(me, b);
@@ -10812,6 +10980,7 @@
       const oldName = p.name;
       p.evo = true;
       if (p.name === p.sp) p.name = pb.evo;
+      petDexOf(me)[p.sp] = 2;
       cnt(me, 'petEvo');
       return [`🌟 ${oldName} 身上亮起耀眼的光芒……光芒散去，它进化成了【${pb.evo}】！`, `能力：${petAbilityText(p)}`, `（-${cost} 灵石、妖丹×${core}）`];
     }
@@ -10835,7 +11004,7 @@
   defCmd(['仙宠', '我的仙宠'], '查看仙宠。\n.仙宠 —— 自己的\n.仙宠 @某人 —— 别人的\n.仙宠 图鉴 —— 全部仙宠\n.仙宠 进化 名字 —— 满级后进化（要灵石和妖丹）\n.仙宠 特训 [名字] —— 花灵石请教头带练\n.仙宠 分解 重复 —— 重复的仙宠化成灵石妖丹，经验传给出战的那只', (ctx, msg, cmdArgs) => {
     const P = getMe(ctx, msg);
     let d = P.me;
-    if (d.joined && ['图鉴', '进化', '特训', '分解'].indexOf(cmdArgs.getArgN(1)) >= 0) {
+    if (d.joined && ['图鉴', '进化', '特训', '分解', '派遣', '扩容'].indexOf(cmdArgs.getArgN(1)) >= 0) {
       const r = petSub(d, P.uid, cmdArgs.getArgN(1), cmdArgs.getArgN(2), cmdArgs.getArgN(3));
       saveUser(P.uid, d);
       return r;
@@ -10845,19 +11014,27 @@
       d = loadUser(t.userId);
       if (!d.joined) return `${t.name || '对方'} 还未踏入仙途。`;
     } else if (!d.joined) return NOT_JOINED;
-    const lines = [`🐾 ${d.name} 的仙宠（${(d.pets || []).length}/${PET_MAX}）`];
+    const lines = [`🐾 ${d.name} 的仙宠（${(d.pets || []).length}/${petCap(d)}）`];
     if (!(d.pets || []).length) lines.push('还没有仙宠。发送 .寻宠 去山里找找吧！');
     (d.pets || []).forEach((p) => {
       const s = petSpec(p.sp);
-      lines.push(`${p.id === d.petActive ? '⚔️' : '　'}${petLabel(p)} ${PET_RARE[s.rare]} ${petBattle(p.sp).el} Lv.${p.lv}${p.lv < PET_MAX_LV ? `（${p.exp}/${petNeed(p.lv)}）` : p.evo ? '（满级）' : '（满级，可进化）'} 亲密 ${p.love}`);
+      lines.push(`${p.id === d.petActive ? '⚔️' : petAway(p) ? '🧭' : '　'}${petLabel(p)} ${PET_RARE[s.rare]} ${petBattle(p.sp).el} Lv.${p.lv}${p.lv < PET_MAX_LV ? `（${p.exp}/${petNeed(p.lv)}）` : p.evo ? '（满级）' : '（满级，可进化）'} 亲密 ${p.love}`);
       lines.push(`　　${petAbilityText(p)}`);
     });
     if (d === P.me) {
-      const seen = (d.petSeen || []).length;
-      lines.push(`图鉴：见过 ${seen}/${PETS.length} 种仙宠`);
+      const c = petDexCount(d);
+      lines.push(`📖 图鉴：收集 ${c.n}/${PETS.length} 种（图鉴之力 +${((c.n + c.e) * 0.5).toFixed(1)}%）　.仙宠 图鉴`);
+      if (d.petDexNew && d.petDexNew.length) {
+        lines.push(`✨ 新收录：${d.petDexNew.join('、')}`);
+        d.petDexNew = [];
+      }
+      lines.push(...dexClaim(d));
+      const back = (d.pets || []).filter((p) => petAway(p) && p.away.until <= now()).length;
+      if (back) lines.push(`🧭 有 ${back} 只派遣的仙宠回来了！.仙宠 派遣 收东西`);
+      saveUser(P.uid, d);
       const du = petDupes(d);
       if (du.length) lines.push(`♻️ 有 ${du.length} 只重复的仙宠，.仙宠 分解 重复 可以换灵石、妖丹和经验`);
-      lines.push('.斗宠 野外对战（能边打边抓）　.斗宠 @某人 切磋　.仙宠 图鉴 / 进化 / 特训 / 分解');
+      lines.push('.斗宠 野外对战（能边打边抓）　.斗宠 @某人 切磋　.仙宠 图鉴 / 派遣 / 扩容 / 进化 / 特训 / 分解');
       lines.push('.寻宠　.收服　.出战 名字　.喂食 食物　.摸摸　.遛宠　.宠物改名 名字 新名字　.放生 名字');
     }
     return lines;
@@ -10879,7 +11056,14 @@
       saveUser(P.uid, me);
       return pick(['🌲 你在山里转了一大圈，只看到一只很普通的麻雀。', '🌲 草丛动了一下——是风。今天仙宠们好像都在睡午觉。', '🌲 你找到了一串新鲜的脚印，顺着走了半天……是你自己的。']);
     }
-    const s = weighted(PETS);
+    let s = weighted(PETS);
+    const dxh = petDexOf(me);
+    const miss = PETS.filter((x) => !dxh[x.key]);
+    let pity = false;
+    if (miss.length && (me.petPity || 0) >= PET_PITY) {
+      s = pick(miss);
+      pity = true;
+    } else if (dxh[s.key]) me.petPity = (me.petPity || 0) + 1;
     if (me.petSeen.indexOf(s.key) === -1) me.petSeen.push(s.key);
     if (s.special) {
       if (me.pets.some((p) => p.sp === s.key)) {
@@ -10889,9 +11073,9 @@
           ? '🐶 远处一团橙色的毛球朝你挥了挥爪子——是别家的喜之郎在晒太阳。你家那只正在你身后吃醋。'
           : '🐕 一只小肥柯基从你面前一扭一扭地跑过，嘴里叼着别人家的包子。你家拉拉肥看见了，眼神充满羡慕。';
       }
-      if (me.pets.length >= PET_MAX) {
+      if (me.pets.length >= petCap(me)) {
         saveUser(P.uid, me);
-        return `${s.emoji} 一只${s.key}在你脚边转了几圈，发现你已经有 ${PET_MAX} 只仙宠了，失落地走开了……（先 .放生 一只腾个位置吧）`;
+        return `${s.emoji} 一只${s.key}在你脚边转了几圈，发现你已经有 ${petCap(me)} 只仙宠了，失落地走开了……（先 .放生 一只腾个位置吧）`;
       }
       const p = addPet(me, s.key);
       saveUser(P.uid, me);
@@ -10919,7 +11103,8 @@
     me.petEnc = { sp: s.key, ts: t };
     saveUser(P.uid, me);
     return [
-      `${s.emoji} 你在山林里遇到了一只野生的${PET_RARE[s.rare]}仙宠【${s.key}】！`,
+      pity ? '🍀 缘分保底！好几次都只碰到见过的，这次山神给你指了条新路——' : '',
+      `${s.emoji} 你在山林里遇到了一只野生的${PET_RARE[s.rare]}仙宠【${s.key}】！${dxh[s.key] ? '' : '（📖 图鉴里还没有！）'}`,
       `能力：${s.desc}`,
       `发送 .收服 尝试收服（成功率 ${PET_CATCH[s.rare]}%，每次要花 ${20 * (me.realm + 1)} 灵石买灵饵；失败了它可能会跑掉）`,
       '或者 .斗宠 先和它打一场，把它打到残血再 .斗宠 收服，成功率能翻一倍多！',
@@ -10939,7 +11124,7 @@
       }
       return '你身边没有野生仙宠。发送 .寻宠 去找一只吧。';
     }
-    if (me.pets.length >= PET_MAX) return `你已经有 ${PET_MAX} 只仙宠了，带不动更多啦。先 .放生 一只吧。`;
+    if (me.pets.length >= petCap(me)) return `你已经有 ${petCap(me)} 只仙宠了，带不动更多啦。先 .放生 一只吧。`;
     const s = petSpec(e.sp);
     const cost = 20 * (me.realm + 1);
     if (me.stones < cost) return `灵饵要 ${cost} 灵石，你身上只有 ${me.stones}。`;
@@ -10965,6 +11150,7 @@
     if (!me.joined) return NOT_JOINED;
     const p = findPet(me, cmdArgs.getArgN(1));
     if (!cmdArgs.getArgN(1) || !p) return '要让哪只出战？.出战 名字（发送 .仙宠 查看）';
+    if (petAway(p)) return `${p.name} 还在外面派遣（还要 ${fmtDur(Math.max(0, p.away.until - now()))}），回来了才能出战。`;
     me.petActive = p.id;
     saveUser(P.uid, me);
     return `⚔️ ${petLabel(p)} 跟在了你身边！${petAbilityText(p)}`;
@@ -11119,6 +11305,7 @@
     if (!me.joined) return NOT_JOINED;
     const p = findPet(me, cmdArgs.getArgN(1));
     if (!cmdArgs.getArgN(1) || !p) return '要放生哪只？.放生 名字 确认';
+    if (petAway(p)) return `${p.name} 还在外面派遣，回来再说吧。`;
     if (cmdArgs.getArgN(2) !== '确认') return `真的要放生 ${petLabel(p)}（Lv.${p.lv}，亲密 ${p.love}）吗？放生后就回不来了。确定的话发送 .放生 ${p.name} 确认`;
     me.pets = me.pets.filter((x) => x !== p);
     if (me.petActive === p.id) me.petActive = me.pets.length ? me.pets[0].id : '';
@@ -11933,6 +12120,9 @@
     { id: 'rival5', name: '正魔之巅', desc: '正魔宿敌切磋赢 5 次', hidden: true, check: (d) => cntOf(d, 'rivalWin') >= 5 },
     { id: 'rb1', name: '再世为人', desc: '转世一次', check: (d) => d.rebirth >= 1 },
     { id: 'rb3', name: '三生三世', desc: '转世三次', check: (d) => d.rebirth >= 3 },
+    { id: 'dex15', name: '百兽之友', desc: '仙宠图鉴收集 15 种', check: (d) => petDexCount(d).n >= 15 },
+    { id: 'dexAll', name: '万灵图鉴', desc: '仙宠图鉴全收集', hidden: true, check: (d) => petDexCount(d).n >= PETS.length },
+    { id: 'disp30', name: '跑腿大王', desc: '派遣仙宠 30 次', check: (d) => cntOf(d, 'petDispatch') >= 30 },
     { id: 'rb5', name: '五世轮回', desc: '转世五次', check: (d) => d.rebirth >= 5 },
     { id: 'rbTop', name: '超脱轮回', desc: '修到超脱之后选择转世', hidden: true, check: (d) => !!(d.lh && d.rebirth && d.lh.peak >= 20) },
     { id: 'lhAll', name: '轮回圆满', desc: '学满全部轮回天赋', hidden: true, check: (d) => LH_TAL.every((t) => lhTal(d, t.id) >= t.max) },
@@ -12487,6 +12677,8 @@
       if (now() - (d.lastPat || 0) >= PAT_CD) step('摸摸', [], 1);
       d = loadUser(uid);
       if (!d.retreatStart && now() - (d.lastWalk || 0) >= WALK_CD) step('遛宠', [], 2);
+      d = loadUser(uid);
+      if ((d.pets || []).length > 1) step('仙宠', ['派遣'], 8);
     }
     // 仙界：俸禄、结算做完的仙务
     d = loadUser(uid);
@@ -13491,7 +13683,9 @@
           [
             '🐾 仙宠',
             `· .寻宠（冷却 ${getConfig().cdPetHunt} 分钟）遇到野生仙宠，.收服 花 20×(境界+1) 灵石买灵饵：普通 ${PET_CATCH[1]}%、稀有 ${PET_CATCH[2]}%、传说 ${PET_CATCH[3]}% 成功，失败 35% 会跑掉`,
-            `· 最多带 ${PET_MAX} 只，只有 .出战 的那只能力生效。等级最高 ${PET_MAX_LV}，能力随等级变强`,
+            `· 背包 ${PET_MAX} 格，.仙宠 扩容 花灵石加格子（第 1 格 800，每格贵 800），最多 ${PET_SLOT_MAX} 格。只有 .出战 的那只能力生效。等级最高 ${PET_MAX_LV}，能力随等级变强`,
+            `· 📖 收藏图鉴（.仙宠 图鉴）：养过的品种永久记录，放生、分解也不会掉。每收集一种修炼速度和战力 +0.5%，进化过再 +0.5%；收集 5/10/15/20/全部 种各有仙玉和灵兽蛋奖励。连续 ${PET_PITY} 次 .寻宠 没碰到新品种，下一次保底是图鉴里没有的`,
+            `· 🧭 派遣（.仙宠 派遣 [名字]）：没出战的仙宠出去跑 ${fmtDur(PET_DISPATCH_MS)}，同时最多 ${PET_DISPATCH_MAX} 只，按能力带东西回来——修炼系带修为、招财系带灵石、战力系带强化石妖丹、护主系带强化石回春丹、灵田系带灵米灵草、好运系带丹药（还可能叼回灵兽蛋）。不写名字就自动派等级最高的；回来后再发一次收东西。.日常 会自动收和派`,
             `· 一共 ${PETS.length} 种仙宠，每种有五行属性和 4 个招式（第 4 招是绝招，每场一次；传说和特殊仙宠有专属绝招）`,
             '· ⚔️ 斗宠：.斗宠 遇到野生仙宠回合制对战，.斗宠 1~4 出招。相克的招式伤害 ×1.5，被克 ×0.7；招式有先手、破防、减速、灼烧、寄生吸血、麻痹、冰冻、回血、强化等效果',
             `· 对战中 .斗宠 收服：灵饵 30×(境界+1) 灵石，满血时比直接 .收服 略低，剩的血越少越高（残血约 ×2.2，最高 90%）；把它打倒的话它会跑掉。每天前 ${PB_WILD_DAILY} 场野外胜利给仙宠经验`,
