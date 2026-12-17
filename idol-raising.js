@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         偶像养成
 // @author       Inuuuuu2
-// @version      2.0.0
-// @description  制作人经营自己的坂道偶像团：.偶像 创立 团名 开局，试镜招人、练习和接工作养成，发单曲排选拔争 Center、BACKS LIVE 逆袭、演唱会从 Live House 开到东京巨蛋、冠番组，群内单曲周榜、月度总选举、偶像PK；服装扭蛋和饰品、设施升级；成员羁绊与组合，恋爱规则（禁止/默许/公开）、告白约会、周刊曝光与危机公关；随机事件、季节活动、成就。发送 .偶像 帮助 查看玩法。
+// @version      2.1.0
+// @description  制作人经营自己的坂道偶像团：.偶像 创立 开局（默认团名「孕坂46」，可自定义），试镜招人、练习和接工作养成，发单曲排选拔争 Center、BACKS LIVE 逆袭、演唱会从 Live House 开到东京巨蛋、冠番组，群内单曲周榜、月度总选举、偶像PK；服装扭蛋和饰品、设施升级；成员羁绊与组合，恋爱规则（禁止/默许/公开）、告白约会、周刊曝光与危机公关；随机事件、季节活动、成就。发送 .偶像 帮助 查看玩法。
 // @timestamp    2026-12-18
 // @license      MIT
 // @sealVersion  1.4.6
@@ -13,7 +13,7 @@
 // ==/UserScript==
 
 (() => {
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
   const EXT_NAME = 'idol-raising';
   let ext = seal.ext.find(EXT_NAME);
   if (!ext) {
@@ -22,12 +22,16 @@
   }
   // 插件设置：WebUI → 扩展功能 → JS脚本 → 本插件的「设置」
   try {
+    seal.ext.registerStringConfig(ext, '默认团名', '孕坂46', '.偶像 创立 不写团名时使用的团名');
     seal.ext.registerIntConfig(ext, '单曲冷却小时', 12, '同一事务所两次发单曲的最短间隔（小时）');
     seal.ext.registerIntConfig(ext, '初始金币', 3000, '创立事务所时获得的金币');
     seal.ext.registerIntConfig(ext, '每期人数', 4, '每录取多少人开启新一期生');
     seal.ext.registerIntConfig(ext, '随机事件概率', 8, '每次行动触发随机事件的概率（%）');
     seal.ext.registerIntConfig(ext, '周刊曝光概率', 6, '秘密恋爱的偶像每次约会被周刊拍到的概率（%）');
   } catch (e) { /* 旧版本没有配置接口，使用默认值 */ }
+  function cfgStr(k, d) {
+    try { const v = seal.ext.getStringConfig(ext, k); return v ? String(v).trim() || d : d; } catch (e) { return d; }
+  }
   function cfgInt(k, d) {
     try { const v = seal.ext.getIntConfig(ext, k); return typeof v === 'number' ? v : d; } catch (e) { return d; }
   }
@@ -371,7 +375,10 @@
   function cmdCreate(d, ctx, name) {
     const uid = ctx.player.userId;
     if (d.producers[uid]) return '你已经是「' + d.producers[uid].agency + '」的制作人了。';
-    if (!name) return '请写上团名：.偶像 创立 <团名>（例如：.偶像 创立 夕阳坂46）';
+    if (!name) {
+      name = cfgStr('默认团名', '孕坂46');
+      for (const o of values(d.producers)) if (o.agency === name) return '「' + name + '」已经有人创立了，请自己取个团名：.偶像 创立 <团名>';
+    }
     if (name.length > 12 || /[\[\]\n]/.test(name)) return '团名最多12个字，不能包含方括号或换行。';
     for (const o of values(d.producers)) if (o.agency === name) return '这个团名已经被用了。';
     const p = newProducer(uid, ctx.player.name, name);
@@ -383,6 +390,18 @@
     return '🌸 偶像团体「' + name + '」成立了！你是这里的制作人。\n' +
       '创始一期生：\n' + first.map((i, n) => (n + 1) + '. ' + i.name + ' [' + i.rarity + '] ' + i.trait).join('\n') +
       '\n\n启动资金 ' + fmt(p.gold) + ' 金币。\n下一步：.偶像 成员 / .偶像 练习 全员 舞蹈 / .偶像 帮助';
+  }
+
+  function cmdAgencyName(d, p, name) {
+    if (!name) return '当前团名：「' + p.agency + '」。改名：.偶像 团名 <新团名>';
+    if (name.length > 12 || /[\[\]\n]/.test(name)) return '团名最多12个字，不能包含方括号或换行。';
+    if (name === p.agency) return '团名已经是「' + name + '」了。';
+    for (const o of values(d.producers)) if (o.uid !== p.uid && o.agency === name) return '这个团名已经被用了。';
+    const old = p.agency;
+    p.agency = name;
+    for (const c of d.chart) if (c.uid === p.uid) c.agency = name;
+    p.idols.forEach(i => addLog(i, '团名由「' + old + '」改为「' + name + '」'));
+    return '📢 「' + old + '」正式改名为「' + name + '」！';
   }
 
   function cmdAgency(d, p) {
@@ -1141,7 +1160,7 @@
     const all = [];
     for (const p of values(d.producers)) for (const i of p.idols) all.push({ p: p, i: i });
     all.sort((a, b) => b.i.fans - a.i.fans);
-    if (!all.length) return '还没有任何偶像。.偶像 创立 <团名> 开始吧！';
+    if (!all.length) return '还没有任何偶像。.偶像 创立 开始吧！';
     const lines = ['📊 偶像人气排行'];
     all.slice(0, 15).forEach((x, n) => lines.push((n + 1) + '. ' + x.i.name + '（' + x.p.agency + '·' + rankTitle(x.i.fans) + '）❤️' + fmt(x.i.fans) + (x.i.center ? ' 👑×' + x.i.center : '')));
     if (all.length > 15) lines.push('……共 ' + all.length + ' 人');
@@ -1590,13 +1609,13 @@
   const HELP = {
     '': [
       '【偶像养成 v' + VERSION + '】你是制作人，经营自己的坂道偶像团！',
-      '.偶像 创立 <团名> —— 开始游戏',
+      '.偶像 创立 [团名] —— 开始游戏（不写团名就叫「孕坂46」）',
       '.偶像 帮助 <分类> 查看详细指令：',
       '事务所 / 养成 / 经济 / 企划 / 羁绊 / 恋爱 / 其他',
       '偶像可以用名字或「.偶像 成员」里的编号指定；练习、活动、休息支持「全员」。',
     ],
     '事务所': [
-      '.偶像 创立 <团名>', '.偶像 事务所 —— 总览', '.偶像 成员 —— 成员列表和编号',
+      '.偶像 创立 [团名]', '.偶像 团名 <新团名> —— 给自己的团改名', '.偶像 事务所 —— 总览', '.偶像 成员 —— 成员列表和编号',
       '.偶像 试镜 —— 花金币招募候选人', '.偶像 录取 <1/2/3>', '.偶像 艺名 <偶像> <新名>',
       '.偶像 毕业 <偶像> → .偶像 毕业 确认', '.偶像 解散事务所 → .偶像 解散事务所 确认',
     ],
@@ -1642,7 +1661,7 @@
 
   // ============================== 指令分发 ==============================
   const ALIAS = {
-    '帮助': '帮助', 'help': '帮助', '创立': '创立', '创建': '创立', '开始': '创立',
+    '帮助': '帮助', 'help': '帮助', '创立': '创立', '创建': '创立', '开始': '创立', '团名': '团名', '改团名': '团名',
     '事务所': '事务所', '状态': '事务所', '成员': '成员', '名单': '成员',
     '试镜': '试镜', '招募': '试镜', '录取': '录取', '签约': '录取', '艺名': '艺名', '改名': '艺名',
     '毕业': '毕业', '解散事务所': '解散事务所',
@@ -1680,10 +1699,11 @@
     let out;
 
     if (!p && NO_PRODUCER.indexOf(sub) < 0) {
-      out = '你还没有自己的偶像团。用 .偶像 创立 <团名> 成为制作人吧！';
+      out = '你还没有自己的偶像团。用 .偶像 创立 成为制作人吧！（不写团名就叫「孕坂46」）';
     } else {
       switch (sub) {
         case '创立': out = cmdCreate(d, ctx, restArgs(cmdArgs, 2)); break;
+        case '团名': out = cmdAgencyName(d, p, restArgs(cmdArgs, 2)); break;
         case '事务所': out = A(2) ? (findIdol(p, A(2)) ? cmdProfile(d, p, findIdol(p, A(2))) : notFound(A(2))) : cmdAgency(d, p); break;
         case '成员': out = cmdRoster(p); break;
         case '试镜': out = cmdAudition(d, p); break;
