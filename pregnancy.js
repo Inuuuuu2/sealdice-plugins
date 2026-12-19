@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.13.0
+// @version      1.14.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -14,7 +14,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -357,6 +357,7 @@
     seal.ext.registerIntConfig(ext, 'restHours', 6, '生完要坐月子多久（现实小时）才能再怀', '孕期');
     seal.ext.registerIntConfig(ext, 'twinRate', 40, '双胞胎概率，千分比（40 = 4%）', '孕期');
     seal.ext.registerIntConfig(ext, 'tripletRate', 8, '三胞胎概率，千分比（8 = 0.8%）', '孕期');
+    seal.ext.registerIntConfig(ext, 'divorceCoolHours', 12, '协议离婚的冷静期（现实小时，0 = 签字立刻离）', '孕期');
     seal.ext.registerIntConfig(ext, 'inviteMin', 10, '.怀孕 @某人 的邀请多少分钟内有效', '孕期');
     seal.ext.registerIntConfig(ext, 'kidYearHours', 12, '孩子每长 1 岁需要的现实小时（18 岁成年）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareCdMin', 60, '同一个孩子，每位家长照顾的间隔（分钟）', '宝宝');
@@ -417,6 +418,7 @@
       twinRate: clamp(cfgInt('twinRate', 40), 0, 1000),
       tripletRate: clamp(cfgInt('tripletRate', 8), 0, 1000),
       inviteMin: Math.max(1, cfgInt('inviteMin', 10)),
+      divorceCoolHours: Math.max(0, cfgInt('divorceCoolHours', 12)),
       kidYearHours: Math.max(1, cfgInt('kidYearHours', 12)),
       kidCareCdMin: Math.max(0, cfgInt('kidCareCdMin', 60)),
       kidCareEach: Math.max(1, cfgInt('kidCareEach', 3)),
@@ -751,6 +753,7 @@
       bio: '',
       bioName: '',
     };
+    if (opts.partner && !(d.marry && d.marry.uid === opts.partner)) d.preg.unwed = true;
     const af = affOf(d);
     if (af && af.uid !== (opts.partner || '') && Math.random() < AFF_BIO_RATE) {
       d.preg.bio = af.uid;
@@ -771,7 +774,8 @@
     out.push(t < p.due ? `⏳ 预产期：还有 ${fmtDur(p.due - t)}` : '⏰ 已经足月，随时可以 .生 了！');
     if (p.partner) {
       const pd = loadUser(p.partner);
-      out.push(`💞 另一位家长：${pd.name || p.partnerName}`);
+      out.push(`💞 另一位家长：${pd.name || p.partnerName}` + (p.unwed ? '｜💍 未婚先孕' : p.shotgun ? '｜💒 奉子成婚' : ''));
+      if (p.unwed && viewerUid === ownerUid) out.push(`👉 还没领证：.怀孕 求婚 @${pd.name || p.partnerName} 奉子成婚`);
     } else if (p.cause) out.push(`✨ 怀上的原因：${p.cause}`);
     out.push(`🍼 宝宝：${statLine(p.st)}`);
     out.push(p.seen ? `🩻 B超：${sexLabel(p.sexes)}` : '🩻 性别：还看不出来（孕 20 周后安胎会做B超）');
@@ -930,6 +934,9 @@
       '.宝宝 养法 [名字] 男孩/女孩 —— 把孩子当另一个性别来养（成年时孩子自己决定以后怎么活）',
       '.宝宝 联姻 [我家孩子] @某人 [TA家孩子] —— 成年孩子结婚，之后会有孙辈（对方 .宝宝 联姻 同意）',
       '.宝宝 家谱 [@某人] —— 看家族树',
+      '.怀孕 求婚 @某人 —— 结婚（TA .怀孕 求婚 答应）；没结婚就怀上算「未婚先孕」，怀着孕结婚是「奉子成婚」',
+      '.怀孕 离婚 —— 协议离婚（对方同意后有冷静期，期间 .怀孕 离婚 撤回 就和好）；.怀孕 离婚 起诉 强制离（律师费），会分财产、判抚养权、付抚养费',
+      '.怀孕 婚姻 [@某人] —— 看婚姻状况',
       '.怀孕 关系图 [@某人] —— 本群谁和谁生过孩子，连成一张图（线越粗孩子越多，虚线=亲子鉴定查出来的）',
       '.宝宝 谈心 [名字] —— 孩子说心事，你 .宝宝 选 1/2/3 回应（每个孩子每天一次）',
       '.宝宝 逗 @某人 [名字] —— 逗逗别人家的宝宝，孩子会记住最喜欢的群友（每天 3 次）',
@@ -1117,6 +1124,9 @@
       if (sub === '上班' || sub === '打工' || sub === '搬砖') return work(uid, d, false);
       if (sub === '小三' || sub === '偷情' || sub === '出轨') return affair(uid, d, w, tgt);
       if (sub === '捉奸' || sub === '抓奸') return catchAff(uid, d, tgt);
+      if (sub === '求婚' || sub === '结婚' || sub === '领证') return propose(uid, d, w, tgt);
+      if (sub === '离婚' || sub === '分开') return divorce(uid, d, w);
+      if (sub === '婚姻' || sub === '婚况' || sub === '老公' || sub === '老婆') return marriagePage(uid, d, tgt);
       if (sub === '偶像' || sub === '月坂' || sub === '月坂46') return idolPage(uid, d, tgt, w);
       if (sub === '应援' || sub === '打call' || sub === '握手') return cheer(uid, d, tgt);
       if (sub === '同意' || sub === '答应' || sub === '愿意') return accept(ctx, msg, uid, d);
@@ -1776,6 +1786,7 @@
     const day = today();
     const out = [`☀️ ${d.name} 的一键日常`];
     const push = (r) => (Array.isArray(r) ? r : [r]).forEach((l) => l && out.push(l));
+    push(marryTick(uid, d));
     // 1. 孕期：挑宝宝最弱的属性安胎，再摸摸自己的肚子
     if (d.preg) {
       const p = d.preg;
@@ -1846,6 +1857,7 @@
         push(coupleNews(uid, k));
       });
     push(affNews(uid, d));
+    push(marryNews(uid, d, day));
     // 4. 等你回复的事
     if (d.inv && t - d.inv.ts <= cfg.inviteMin * MIN) out.push(`💌 ${loadUser(d.inv.from).name || d.inv.name} 想怀上你的孩子：.怀孕 同意 / 拒绝`);
     if (d.sitInv && t - d.sitInv.ts <= cfg.inviteMin * MIN) out.push(`📩 ${loadUser(d.sitInv.from).name || d.sitInv.name} 请你当${d.sitInv.role}：.宝宝 接受 / 拒绝`);
@@ -1913,6 +1925,7 @@
         gid: msg.groupId || '',
         bio: p.bio || '',
         bioName: p.bioName || '',
+        unwed: !!p.unwed,
       };
       saveKid(k);
       kids.push(k);
@@ -1925,6 +1938,8 @@
       out.push(`　${statLine(k.st)}`);
     });
     out.push(`🎉 恭喜 ${d.name}${pname ? ' 和 ' + pname : ''} 喜提${sexLabel(p.sexes)}！`);
+    if (p.unwed) out.push(pick(['👀 没领证就生了，七大姑八大姨的电话打爆了。', '📋 出生证明上，「父母婚姻状况」那一栏空着。', '👀 护士小声嘀咕：「这家的还没结婚呢。」']) + `（.怀孕 求婚 @${pname || 'TA'}）`);
+    else if (p.shotgun) out.push('💒 奉子成婚的宝宝，赶上了爸妈的婚礼。');
     out.push('👉 .宝宝 看看孩子｜.宝宝 取名 新名字 起个大名（现在用的是小名）');
     if (cfg.restHours > 0) out.push(`🛏️ 要坐月子 ${fmtDur(cfg.restHours * HOUR)}才能再怀。`);
 
@@ -3089,6 +3104,291 @@
     return out;
   }
 
+  // ======================= 婚姻：求婚 · 结婚 · 离婚（协议+冷静期 / 起诉）· 抚养权 · 抚养费 · 未婚先孕 =======================
+  const SUE_COST = 80; // 起诉离婚的律师费
+  const SUPPORT_PER_KID = 10; // 不带孩子的一方每天给的抚养费
+  const PROPOSE_LINES = ['{a} 单膝跪地，从口袋里掏出一个小盒子：「{b}，嫁给我吧！」', '{a} 在烟花底下大喊：「{b}！我们结婚吧！」', '{a} 把戒指藏在了蛋糕里，{b} 差点一口咬下去。', '{a} 憋红了脸，半天才挤出一句：「……要不，我们去领证？」'];
+  const MARRY_LINES = ['民政局门口，两个人捧着红本本笑得像傻子。', '婚礼上，{a} 念誓词念到一半就哭了，{b} 一边给TA擦眼泪一边自己也哭了。', '群友们挤满了宴会厅，份子钱收了一箱子。', '交换戒指的时候 {b} 的手抖得厉害，戒指差点掉进香槟塔里。'];
+  const UNWED_GOSSIP = ['📞 七大姑打来电话：「还没领证就有了？你们年轻人啊……」', '👵 楼下的大妈们在嗑瓜子：「听说那家的，没结婚就怀上了。」', '📞 妈妈打来电话：「什么时候带TA回家见见？日子定了没？」', '💬 同事意味深长地问：「喜酒什么时候喝呀？」', '🧓 邻居大爷：「现在的年轻人，先上车后补票咯。」'];
+  const DIV_KID = {
+    baby: ['{kid} 什么都不懂，只是哭得比平时更凶了。'],
+    toddler: ['{kid} 抱着两个人的腿：「不要吵架……」', '{kid} 问：「那我以后住哪个家？」'],
+    child: ['{kid} 把自己关在房间里，晚饭一口没吃。', '{kid} 偷偷把全家福藏进了书包。', '{kid} 小声说：「是不是因为我不乖……」'],
+    teen: ['{kid} 戴上耳机，冷冷地说：「早该离了。」', '{kid} 摔门出去，半夜才回来。', '{kid} 沉默了很久：「你们开心就好。」'],
+  };
+  function marryOf(d) {
+    return d.marry && d.marry.uid ? d.marry : null;
+  }
+  function isWed(d, other) {
+    const m = marryOf(d);
+    return !!(m && m.uid === other);
+  }
+  // 冷静期到了自动离婚
+  function marryTick(uid, d) {
+    const m = marryOf(d);
+    if (!m || !m.cool || now() < m.cool) return [];
+    const O = loadUser(m.uid);
+    return doDivorce(uid, d, m.uid, O, 'agree');
+  }
+  // 结婚之后：怀着对方孩子的“未婚先孕” → 奉子成婚
+  function wedPreg(D, other) {
+    if (D.preg && D.preg.partner === other && D.preg.unwed) {
+      D.preg.unwed = false;
+      D.preg.shotgun = true;
+      D.preg.st.luck = clamp(D.preg.st.luck + 3, 1, STAT_CAP);
+      return true;
+    }
+    return false;
+  }
+  // .怀孕 求婚 @某人 ｜ 答应 ｜ 拒绝
+  function propose(uid, d, w, tgt) {
+    const cfg = getCfg();
+    const t = now();
+    const op = w[1] || '';
+    const pre = marryTick(uid, d);
+    if (op === '答应' || op === '同意' || op === '愿意') {
+      const pr = d.prop;
+      if (!pr || t - pr.ts > cfg.inviteMin * MIN) return '没有人向你求婚（或者已经过期了）。';
+      d.prop = null;
+      const F = loadUser(pr.from);
+      const fname = F.name || pr.name;
+      if (marryOf(d)) {
+        saveUser(uid, d);
+        return '你已经结婚了。';
+      }
+      if (marryOf(F)) {
+        saveUser(uid, d);
+        return `${fname} 已经和别人结婚了……`;
+      }
+      d.marry = { uid: pr.from, name: fname, ts: t };
+      F.marry = { uid: uid, name: d.name, ts: t };
+      d.wedN = (d.wedN || 0) + 1;
+      F.wedN = (F.wedN || 0) + 1;
+      const sg = wedPreg(d, pr.from) || wedPreg(F, uid);
+      saveUser(uid, d);
+      saveUser(pr.from, F);
+      const vars = { a: fname, b: d.name };
+      const out = [`💍 ${d.name} 答应了 ${fname} 的求婚！`, '💒 ' + fill(pick(MARRY_LINES), vars), `🎊 恭喜 ${fname} 和 ${d.name} 新婚快乐！`];
+      if (sg) out.push('🤰 奉子成婚！肚子里的宝宝也来参加婚礼了：宝宝 幸运 +3');
+      const unwedKids = kidsOf(d).filter((k) => k.unwed && k.parents.indexOf(pr.from) >= 0);
+      if (unwedKids.length) out.push(`👶 ${unwedKids.map((k) => k.name).join('、')} 当了爸妈的花童，终于等到了这一天。`);
+      return out;
+    }
+    if (op === '拒绝' || op === '不要' || op === '不愿意') {
+      if (!d.prop) return '没有人向你求婚。';
+      const n = loadUser(d.prop.from).name || d.prop.name;
+      d.prop = null;
+      saveUser(uid, d);
+      return `💔 ${d.name} 把戒指轻轻推了回去：「对不起……」\n${n} 的求婚失败了。`;
+    }
+    if (!tgt || tgt.userId === uid) {
+      const m = marryOf(d);
+      if (m) return pre.concat([`💍 你已经和 ${loadUser(m.uid).name || m.name} 结婚了 → .怀孕 婚姻`]);
+      return '💍 用法：.怀孕 求婚 @某人（TA .怀孕 求婚 答应 才算）';
+    }
+    if (marryOf(d)) return pre.concat([`你已经和 ${loadUser(d.marry.uid).name || d.marry.name} 结婚了。想换人？先 .怀孕 离婚。`]);
+    const T = targetData(tgt);
+    const tm = marryOf(T.d);
+    if (tm) return `${T.name} 已经和 ${loadUser(tm.uid).name || tm.name} 结婚了。`;
+    T.d.prop = { from: uid, name: d.name, ts: t };
+    saveUser(T.uid, T.d);
+    saveUser(uid, d);
+    const ring = goldOf(d) >= 300 ? '一颗闪瞎眼的大钻戒' : goldOf(d) >= 100 ? '一枚素银戒指' : '一个用易拉罐拉环做的戒指';
+    const out = ['💍 ' + fill(pick(PROPOSE_LINES), { a: d.name, b: T.name }), `（掏出来的是${ring}）`];
+    if (T.d.preg && T.d.preg.partner === uid) out.push('🤰 ……肚子里的宝宝也在等一个名分。');
+    else if (d.preg && d.preg.partner === T.uid) out.push('🤰 ……毕竟肚子已经藏不住了。');
+    out.push(`${T.name}：.怀孕 求婚 答应 / .怀孕 求婚 拒绝（${cfg.inviteMin} 分钟内有效）`);
+    return out;
+  }
+  // .怀孕 离婚 [同意/不同意/撤回/起诉]
+  function divorce(uid, d, w) {
+    const cfg = getCfg();
+    const t = now();
+    const op = w[1] || '';
+    const pre = marryTick(uid, d);
+    if (pre.length) return pre;
+    const m = marryOf(d);
+    if (!m) return '你现在没有结婚。（想结婚：.怀孕 求婚 @某人）';
+    const O = loadUser(m.uid);
+    const oname = O.name || m.name;
+    if (op === '同意' || op === '答应' || op === '签字') {
+      if (!d.divReq) return `${oname} 没有提出离婚。想离的话：.怀孕 离婚`;
+      d.divReq = null;
+      m.cool = t + cfg.divorceCoolHours * HOUR;
+      if (O.marry) O.marry.cool = m.cool;
+      O.divAsk = 0;
+      saveUser(uid, d);
+      saveUser(m.uid, O);
+      if (cfg.divorceCoolHours <= 0) return doDivorce(uid, d, m.uid, O, 'agree');
+      return [`📝 ${d.name} 在离婚协议上签了字。`, `⏳ 离婚冷静期 ${fmtDur(cfg.divorceCoolHours * HOUR)}。到期自动离婚；这期间任何一方 .怀孕 离婚 撤回 就算和好。`];
+    }
+    if (op === '不同意' || op === '不离' || op === '拒绝') {
+      if (!d.divReq) return `${oname} 没有提出离婚。`;
+      d.divReq = null;
+      O.divAsk = 0;
+      saveUser(uid, d);
+      saveUser(m.uid, O);
+      return [`🙅 ${d.name} 把离婚协议撕成了两半：「我不同意！」`, `${oname} 如果铁了心要离，可以 .怀孕 离婚 起诉（律师费 ${SUE_COST} 金币）`];
+    }
+    if (op === '撤回' || op === '和好' || op === '复合' || op === '算了') {
+      if (!m.cool && !O.divReq) return '你们现在没有在闹离婚。';
+      m.cool = 0;
+      if (O.marry) O.marry.cool = 0;
+      O.divReq = null;
+      d.divAsk = 0;
+      saveUser(uid, d);
+      saveUser(m.uid, O);
+      return [`🫂 ${d.name} 撤回了离婚。`, pick([`${oname} 红着眼睛抱住了TA：「以后不许再说这种话了。」`, '两个人坐下来吃了一顿饭，谁都没再提这件事。', '那张离婚协议，被折成了纸飞机从窗口飞了出去。'])];
+    }
+    if (op === '起诉' || op === '打官司' || op === '强制') {
+      if (goldOf(d) < SUE_COST) return `请律师要 ${SUE_COST} 金币，你只有 ${d.gold}。`;
+      d.gold -= SUE_COST;
+      d.divAsk = 0;
+      O.divReq = null;
+      return [`⚖️ ${d.name} 请了律师，向法院起诉离婚（律师费 -${SUE_COST}）。`].concat(doDivorce(uid, d, m.uid, O, 'sue'));
+    }
+    if (m.cool) return `⏳ 你们在离婚冷静期，还剩 ${fmtDur(m.cool - t)}。想和好：.怀孕 离婚 撤回`;
+    if (d.divReq) return `${oname} 向你提出了离婚：.怀孕 离婚 同意 / 不同意`;
+    if (d.divAsk && t - d.divAsk < 24 * HOUR) return `你已经提过离婚了，在等 ${oname} 签字。等不及？.怀孕 离婚 起诉（律师费 ${SUE_COST}）｜反悔：.怀孕 离婚 撤回`;
+    d.divAsk = t;
+    O.divReq = { from: uid, ts: t };
+    saveUser(uid, d);
+    saveUser(m.uid, O);
+    return [`📄 ${d.name} 把一份离婚协议放在了 ${oname} 面前。`, pick(['「我们……还是分开吧。」', '「这日子没法过了。」', '「我想了很久了。」']), `${oname}：.怀孕 离婚 同意 / .怀孕 离婚 不同意｜${d.name} 反悔：.怀孕 离婚 撤回`];
+  }
+  // 真正离婚：分财产、定抚养权
+  function doDivorce(aUid, A, bUid, B, how) {
+    const an = A.name || '某人';
+    const bn = B.name || (A.marry && A.marry.name) || '某人';
+    const days = Math.max(1, Math.round((now() - ((A.marry && A.marry.ts) || now())) / (24 * HOUR)));
+    const out = [how === 'sue' ? `🔨 法院判决：准予 ${an} 和 ${bn} 离婚。` : `💔 冷静期到了，${an} 和 ${bn} 正式离婚。`];
+    out.push(`（这段婚姻维持了 ${days} 天）`);
+    // 财产：钱多的一方分给钱少的一方差额的 1/4（最多 300）
+    const ga = goldOf(A);
+    const gb = goldOf(B);
+    const share = Math.min(300, Math.floor(Math.abs(ga - gb) / 4));
+    if (share > 0) {
+      if (ga > gb) {
+        A.gold -= share;
+        B.gold += share;
+        out.push(`💰 财产分割：${an} 分给 ${bn} ${share} 金币`);
+      } else {
+        B.gold -= share;
+        A.gold += share;
+        out.push(`💰 财产分割：${bn} 分给 ${an} ${share} 金币`);
+      }
+    }
+    // 过错方（被配偶捉奸过）赔偿
+    [[A, aUid, B, bUid], [B, bUid, A, aUid]].forEach((x) => {
+      if (x[0].marry && x[0].marry.fault) {
+        const pay = Math.min(100, goldOf(x[0]));
+        x[0].gold -= pay;
+        x[2].gold = goldOf(x[2]) + pay;
+        out.push(`⚖️ ${x[0].name || '某人'} 出轨被抓过，判为过错方，赔偿 ${x[2].name || '某人'} ${pay} 金币`);
+      }
+    });
+    // 抚养权：没成年的共同孩子，跟和TA更亲的一方
+    const kids = kidsOf(A).filter((k) => k.parents.indexOf(bUid) >= 0 && kidAge(k) < ADULT_AGE);
+    const toA = [];
+    const toB = [];
+    kids.forEach((k) => {
+      const ca = k.close[aUid] || 0;
+      const cb = k.close[bUid] || 0;
+      const who = ca === cb ? k.parents[0] : ca > cb ? aUid : bUid;
+      k.custody = who;
+      k.divorced = 1;
+      const g = {};
+      const sd = stressDelta(k, 15);
+      if (sd) add(g, 'stress', sd);
+      applyGains(k.st, g);
+      (who === aUid ? toA : toB).push(k.name);
+      const lines = DIV_KID[stageOf(kidAge(k)).key] || DIV_KID.child;
+      out.push(`👶 ${fill(pick(lines), { kid: k.name })}`);
+      saveKid(k);
+    });
+    if (toA.length) out.push(`🏠 ${toA.join('、')} 判给 ${an} 抚养`);
+    if (toB.length) out.push(`🏠 ${toB.join('、')} 判给 ${bn} 抚养`);
+    if (kids.length) out.push(`💸 不带孩子的一方每天 .怀孕 日常 时自动付抚养费（每个孩子 ${SUPPORT_PER_KID} 金币）；探视照顾不受影响。`);
+    [[A, bUid, bn], [B, aUid, an]].forEach((x) => {
+      const D = x[0];
+      D.marry = null;
+      D.divReq = null;
+      D.divAsk = 0;
+      D.divN = (D.divN || 0) + 1;
+      if (!Array.isArray(D.exes)) D.exes = [];
+      if (D.exes.indexOf(x[1]) < 0) D.exes.push(x[1]);
+    });
+    saveUser(aUid, A);
+    saveUser(bUid, B);
+    out.push('👉 恢复单身。想复婚：.怀孕 求婚 @对方');
+    return out;
+  }
+  // .怀孕 婚姻 [@某人]
+  function marriagePage(uid, d, tgt) {
+    let U = { uid: uid, d: d, name: d.name };
+    if (tgt && tgt.userId !== uid) {
+      const T = targetData(tgt);
+      U = { uid: T.uid, d: T.d, name: T.name };
+    }
+    const pre = U.uid === uid ? marryTick(uid, d) : [];
+    const m = marryOf(U.d);
+    const out = pre.concat([`💍 ${U.name} 的婚姻状况`]);
+    if (m) {
+      const days = Math.max(1, Math.round((now() - m.ts) / (24 * HOUR)));
+      const kids = kidsOf(U.d).filter((k) => k.parents.indexOf(m.uid) >= 0);
+      out.push(`已婚：和 ${loadUser(m.uid).name || m.name}，结婚第 ${days} 天` + (kids.length ? `，一起有 ${kids.length} 个孩子` : ''));
+      if (m.cool) out.push(`⏳ 离婚冷静期中，还剩 ${fmtDur(m.cool - now())}`);
+      if (m.fault) out.push('📝 有出轨被抓的记录（离婚时是过错方）');
+    } else out.push('单身');
+    if (U.d.preg && U.d.preg.unwed) out.push('🤰 未婚先孕中');
+    const unwed = kidsOf(U.d).filter((k) => k.unwed).length;
+    if (unwed) out.push(`👶 未婚先孕生下 ${unwed} 个孩子`);
+    if (U.d.wedN || U.d.divN) out.push(`📜 结过 ${U.d.wedN || 0} 次婚，离过 ${U.d.divN || 0} 次`);
+    if (U.uid === uid) {
+      if (d.prop) out.push(`💌 ${loadUser(d.prop.from).name || d.prop.name} 向你求婚了：.怀孕 求婚 答应 / 拒绝`);
+      if (d.divReq) out.push('📄 对方提出了离婚：.怀孕 离婚 同意 / 不同意');
+      out.push(m ? '👉 .怀孕 离婚（协议离婚有冷静期）｜.怀孕 离婚 起诉' : '👉 .怀孕 求婚 @某人');
+    }
+    return out;
+  }
+  // 日常：冷静期结算、求婚/离婚提醒、抚养费、未婚先孕的闲话
+  function marryNews(uid, d, day) {
+    const cfg = getCfg();
+    const out = marryTick(uid, d);
+    const t = now();
+    if (d.prop && t - d.prop.ts <= cfg.inviteMin * MIN) out.push(`💌 ${loadUser(d.prop.from).name || d.prop.name} 向你求婚了：.怀孕 求婚 答应 / 拒绝`);
+    if (d.divReq) out.push('📄 另一半向你提出了离婚：.怀孕 离婚 同意 / 不同意');
+    const m = marryOf(d);
+    if (m && m.cool) out.push(`⏳ 离婚冷静期还剩 ${fmtDur(m.cool - t)}（.怀孕 离婚 撤回 可以和好）`);
+    if (d.preg && d.preg.unwed && d.preg.gossip !== day) {
+      d.preg.gossip = day;
+      if (Math.random() < 0.6) out.push(pick(UNWED_GOSSIP) + `（.怀孕 求婚 @${d.preg.partnerName || 'TA'} 奉子成婚）`);
+      saveUser(uid, d);
+    }
+    // 抚养费
+    if (d.supDay !== day) {
+      const owe = {};
+      kidsOf(d).forEach((k) => {
+        if (k.custody && k.custody !== uid && kidAge(k) < ADULT_AGE && k.parents.indexOf(uid) >= 0) (owe[k.custody] = owe[k.custody] || []).push(k.name);
+      });
+      const keys = Object.keys(owe);
+      if (keys.length) {
+        d.supDay = day;
+        keys.forEach((c) => {
+          const pay = Math.min(goldOf(d), owe[c].length * SUPPORT_PER_KID);
+          if (pay <= 0) return out.push(`💸 抚养费付不起了……${owe[c].join('、')} 只能先欠着。`);
+          const C = loadUser(c);
+          d.gold -= pay;
+          C.gold = goldOf(C) + pay;
+          saveUser(c, C);
+          out.push(`💸 给 ${C.name || '对方'} 付了 ${owe[c].join('、')} 的抚养费 ${pay} 金币`);
+        });
+        saveUser(uid, d);
+      }
+    }
+    return out;
+  }
+
   // ======================= 小三 · 捉奸 · 亲子鉴定 =======================
   const AFF_HOURS = 72; // 地下情持续多久（现实小时）
   const AFF_BIO_RATE = 0.35; // 地下情期间怀上，孩子其实是小三的概率
@@ -3119,6 +3419,10 @@
         if (p) set[p] = 1;
       })
     );
+    if (d.marry && d.marry.uid) set[d.marry.uid] = 1;
+    (d.exes || []).forEach((x) => {
+      if (!(d.marry && d.marry.uid === x) && !(d.preg && d.preg.partner === x) && !d.waiting.some((w) => w.uid === x)) delete set[x];
+    });
     delete set[uid];
     return Object.keys(set);
   }
@@ -3204,11 +3508,14 @@
     T.d.aff = null;
     if (Y.aff && Y.aff.uid === T.uid) Y.aff = null;
     Y.affCaught = (Y.affCaught || 0) + 1;
+    const wedFault = isWed(T.d, uid);
+    if (wedFault) T.d.marry.fault = 1;
     d.catchN = (d.catchN || 0) + 1;
     saveUser(a.uid, Y);
     saveUser(T.uid, T.d);
     saveUser(uid, d);
     const out = ['🚨 捉奸现场！', fill(pick(CATCH_LINES), { c: d.name, x: T.name, y: yname }), `💸 ${yname} 赔给 ${d.name} 精神损失费 ${fine} 金币`, `💔 ${T.name} 和 ${yname} 的地下情到此为止。`];
+    if (wedFault) out.push(`📝 婚内出轨，记录在案：以后离婚 ${T.name} 是过错方。（.怀孕 离婚）`);
     if (T.d.preg) out.push(`🤔 ……${T.name} 肚子里那个，生下来最好做个亲子鉴定（.宝宝 鉴定）。`);
     return out;
   }
@@ -3981,6 +4288,8 @@
     out.push(pmLine(k.st));
     if (k.earned || k.adv || k.rebel) out.push(`💼 打工赚了 ${k.earned || 0} 金币｜冒险 ${k.adv || 0} 次｜叛逆 ${k.rebel || 0} 次`);
     if (k.god.length) out.push(`干亲：${k.god.map((g) => g.name).join('、')}`);
+    if (k.unwed) out.push('📋 未婚先孕生下的' + (k.parents[1] && isWed(loadUser(k.parents[0]), k.parents[1]) ? '（爸妈后来结婚了）' : ''));
+    if (k.custody && age < ADULT_AGE) out.push(`🏠 爸妈离婚了，跟着 ${k.custody === uid ? '你' : loadUser(k.custody).name || '某人'} 生活`);
     if (k.dna) out.push(k.bio ? `🧬 亲子鉴定：生物学上的另一位家长是 ${loadUser(k.bio).name || k.bioName || '某人'}` : '🧬 亲子鉴定：亲生的 ✅');
     const fans = topFans(k, 3);
     if (fans.length) out.push('💕 最喜欢的群友：' + fans.map((f) => `${f.name}（${f.n}）`).join('、'));
