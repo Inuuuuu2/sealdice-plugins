@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.14.0
+// @version      1.15.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -14,7 +14,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.14.0';
+  const VERSION = '1.15.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -360,6 +360,7 @@
     seal.ext.registerIntConfig(ext, 'divorceCoolHours', 12, '协议离婚的冷静期（现实小时，0 = 签字立刻离）', '孕期');
     seal.ext.registerIntConfig(ext, 'inviteMin', 10, '.怀孕 @某人 的邀请多少分钟内有效', '孕期');
     seal.ext.registerIntConfig(ext, 'kidYearHours', 12, '孩子每长 1 岁需要的现实小时（18 岁成年）', '宝宝');
+    seal.ext.registerIntConfig(ext, 'adultYearMult', 10, '成年以后长得慢：成年后每 1 岁要花未成年时的几倍时间（10 = 默认 120 小时一岁）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareCdMin', 60, '同一个孩子，每位家长照顾的间隔（分钟）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidCareEach', 3, '同一个孩子，每位家长每天 喂/学/玩 各几次（分开算）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidActDaily', 3, '同一个孩子，每位家长每天 .宝宝 安排（上课/打工/休息…）几次', '宝宝');
@@ -420,6 +421,7 @@
       inviteMin: Math.max(1, cfgInt('inviteMin', 10)),
       divorceCoolHours: Math.max(0, cfgInt('divorceCoolHours', 12)),
       kidYearHours: Math.max(1, cfgInt('kidYearHours', 12)),
+      adultYearMult: Math.max(1, cfgInt('adultYearMult', 10)),
       kidCareCdMin: Math.max(0, cfgInt('kidCareCdMin', 60)),
       kidCareEach: Math.max(1, cfgInt('kidCareEach', 3)),
       kidActDaily: Math.max(1, cfgInt('kidActDaily', 3)),
@@ -795,8 +797,21 @@
   }
 
   // ======================= 孩子相关 =======================
+  // 成年前每 kidYearHours 小时一岁；成年后慢 adultYearMult 倍
+  function ageAt(born) {
+    const cfg = getCfg();
+    const yrs = (now() - born) / (cfg.kidYearHours * HOUR);
+    if (yrs < ADULT_AGE) return Math.max(0, Math.floor(yrs));
+    return Math.floor(ADULT_AGE + (yrs - ADULT_AGE) / cfg.adultYearMult);
+  }
+  // 满 age 岁的时刻
+  function ageTime(born, age) {
+    const cfg = getCfg();
+    const y = age <= ADULT_AGE ? age : ADULT_AGE + (age - ADULT_AGE) * cfg.adultYearMult;
+    return born + y * cfg.kidYearHours * HOUR;
+  }
   function kidAge(k) {
-    return Math.max(0, Math.floor((now() - k.born) / (getCfg().kidYearHours * HOUR)));
+    return ageAt(k.born);
   }
   function stageOf(age) {
     for (let i = 0; i < STAGES.length; i++) if (age <= STAGES[i].max) return STAGES[i];
@@ -924,6 +939,8 @@
       '.生 —— 到了预产期就生！',
       '.宝宝 —— 看孩子｜.宝宝 喂/学/玩 一起养大（三项各算各的，每项每天 3 次）',
       '.宝宝 抱/亲/摸头/举高高/讲故事/哄睡 [名字] —— 每个动作每天一次，加亲密（青春期亲密度不够会被嫌弃）',
+      '.宝宝 喝酒/催婚/旅行/红包/带娃 [名字] —— 成年孩子的互动（每样每天一次；旅行花 60 金币，红包是孩子孝敬你的，带娃是帮忙带孙辈）',
+      '.宝宝 取名 孙辈名 新名字 —— 也能给孙辈改名；孩子成年后长得慢（默认 5 天一岁）',
       '.宝宝 满足/不行 [名字] —— 回应孩子在日常里说的小愿望（花金币，加亲密和属性）',
       '.宝宝 拍照 / 相册 [名字] —— 每天拍一张存进相册；.宝宝 过生日 [名字] 每长一岁过一次生日',
       '.宝宝 学校 [名字] —— 学校、班级排名、各科成绩、班干部；.宝宝 学校 名字 社团 篮球 参加社团；期中期末自动考试，小升初、中考、高考按成绩录取',
@@ -2323,7 +2340,7 @@
     return cp ? tickCp(cp).kids : [];
   }
   function grandAge(g) {
-    return Math.max(0, Math.floor((now() - g.born) / (getCfg().kidYearHours * HOUR)));
+    return ageAt(g.born);
   }
   // 新出生的孙辈，每个家长各报一次
   function coupleNews(uid, k) {
@@ -3937,6 +3954,7 @@
         toddler: ['{kid} 张开双手扑过来：「抱抱！」整个人挂在了{call}身上。', '{kid} 抱住{call}的腿不撒手，像一只小树袋熊。'],
         child: ['{kid} 假装不在意，被抱住后却悄悄把脸埋了进来。', '{kid} 用力回抱了一下：「{call}今天是不是累了？」'],
         teen: ['{kid} 僵了一秒，然后轻轻拍了拍{call}的背：「……好啦好啦。」', '{kid} 比{call}还高了，抱起来像抱了一棵树。'],
+        adult: ['{kid} 弯下腰抱住{call}：「{call}，你好像变小了。」', '{kid} 出门前回头抱了一下{call}，什么都没说。', '{kid} 拍拍{call}的背：「放心，我过得挺好的。」'],
       },
       teenNo: ['{kid} 往后一跳：「干嘛啦！同学看到了怎么办！」', '{kid} 侧身躲开：「我都多大了……」耳朵却红了。'],
       g: { charm: 1 },
@@ -3961,6 +3979,7 @@
         toddler: ['{kid} 主动把脑袋凑过来：「还要摸！」', '{kid} 被摸了头，得意地宣布：「我是乖宝宝！」'],
         child: ['{kid} 嘟囔着「发型乱了」，却一动不动地让{call}摸完。', '{kid} 仰起脸：「我今天表现好吧？」'],
         teen: ['{kid} 低头让{call}摸了一下，又飞快地把头发理好。', '{kid} 叹了口气：「行吧，就一下。」然后多停留了一会儿。'],
+        adult: ['{kid} 都这么大了，还是乖乖低下头让{call}摸。', '{kid} 笑着说：「{call}，我都成年了！」却没躲。'],
       },
       teenNo: ['{kid} 偏头躲开：「别碰我刚做的发型！」'],
       g: { moral: 1 },
@@ -4013,14 +4032,14 @@
       list = [k];
     } else list = kidsOf(d).concat(sk.kids);
     if (!list.length) return '你还没有孩子呢。';
-    const young = list.filter((k) => kidAge(k) < ADULT_AGE);
-    if (!young.length) return (token ? `${list[0].name} 已经` : '孩子们都已经') + '长大成人啦。';
+    const young = list.filter((k) => kidAge(k) < ADULT_AGE || (T.lines.adult && k.parents.indexOf(uid) >= 0));
+    if (!young.length) return (token ? `${list[0].name} 已经` : '孩子们都已经') + '长大成人啦。（成年孩子：.宝宝 喝酒/催婚/旅行/红包/带娃）';
     const out = [`${T.icon} ${d.name}：${act}`];
     const waits = [];
     young.forEach((k) => {
       const age = kidAge(k);
       const st = stageOf(age);
-      if (age > T.max || !T.lines[st.key].length) return waits.push(`${k.name}（${age} 岁，不适合${act}了）`);
+      if ((age > T.max && !T.lines.adult) || !(T.lines[st.key] || []).length) return waits.push(`${k.name}（${age} 岁，不适合${act}了）`);
       if (!k.touch) k.touch = {};
       const tc = k.touch[uid] && k.touch[uid].day === day ? k.touch[uid] : (k.touch[uid] = { day: day, done: {} });
       if (tc.done[act]) return waits.push(`${k.name}（今天${act}过了）`);
@@ -4220,8 +4239,124 @@
     return out;
   }
 
+  // ======================= 成年孩子的互动：喝酒 · 催婚/催生 · 旅行 · 红包 · 带孙辈 =======================
+  const ADULT_ACTS = {
+    喝酒: { icon: '🍶', cl: [3, 5] },
+    催婚: { icon: '💍', cl: [-1, 2] },
+    旅行: { icon: '✈️', cl: [5, 8], cost: 60 },
+    红包: { icon: '🧧', cl: [1, 2] },
+    带娃: { icon: '👶', cl: [2, 4] },
+  };
+  const ADULT_ALIAS = { 喝一杯: '喝酒', 对酌: '喝酒', 吃饭: '喝酒', 回家吃饭: '喝酒', 催生: '催婚', 出游: '旅行', 旅游: '旅行', 孝敬: '红包', 要红包: '红包', 带孙子: '带娃', 带孙辈: '带娃', 带孙女: '带娃' };
+  const DRINK_LINES = [
+    '{kid} 给{call}满上一杯：「以前都是你给我倒水，现在换我了。」',
+    '两杯下肚，{kid} 红着脸说：「{call}，小时候你骂我那次，其实我一直记得……不过我现在懂了。」',
+    '{kid} 带了一瓶好酒回来，说是第一个月工资买的。',
+    '{call}和 {kid} 一边喝一边看老相册，笑到半夜。',
+    '{kid} 喝多了，抱着{call}说：「我好想回到小时候啊。」',
+    '{kid} 讲起了工作上的烦心事，{call}只是听着，偶尔给TA夹一筷子菜。',
+  ];
+  const RUSH_SINGLE = ['{kid} 筷子一放：「我吃饱了。」溜得比兔子还快。', '{kid} 翻了个白眼：「{call}，现在都什么年代了。」', '{kid} 支支吾吾：「其实……也不是没有喜欢的人啦。」（.宝宝 联姻 {kid} @某人）', '{kid} 掏出手机：「你看，我的猫就是我的对象。」', '{kid} 叹气：「{call}，你再说我就不回家了。」'];
+  const RUSH_WED = ['{kid} 和另一半对视了一眼，脸都红了。', '{kid}：「在努力了在努力了！」', '{kid} 无奈地笑：「{call}，你比我们还急。」'];
+  const TRIPS = ['京都看红叶', '海边看日出', '雪山泡温泉', '草原骑马', '古镇吃小吃', '游乐园坐过山车', '去月飞烧炸市的老街逛了一圈'];
+  const RED_LINES = ['{kid} 塞过来一个厚厚的红包：「{call}，买点好吃的。」', '{kid} 偷偷往{call}的口袋里塞了个红包，被发现了还装傻。', '{kid}：「这个月发奖金了！」'];
+  const GRAND_LINES = {
+    baby: ['{g} 在{call}怀里睡得香甜，{kid} 终于能喘口气了。', '{g} 抓着{call}的头发不放，{kid} 在旁边偷笑。'],
+    toddler: ['{g} 骑在{call}的脖子上：「驾！驾！」', '{g} 问{call}：「{kid}小时候也这么调皮吗？」{call}讲了一下午的黑历史。'],
+    child: ['{call}偷偷给 {g} 买了冰淇淋，叮嘱TA别告诉 {kid}。', '{g} 拉着{call}下棋，连赢三盘，得意得不得了。'],
+    teen: ['{g} 教{call}用新手机，教了三遍。', '{g} 小声问{call}：「{kid}年轻的时候谈过几个对象？」'],
+    adult: ['{g} 已经长大了，反过来给{call}剥了一盘橘子。'],
+  };
+  function adultAct(uid, d, act, token) {
+    const A = ADULT_ACTS[act];
+    const day = today();
+    let list;
+    if (token) {
+      const k = findAnyKid(uid, d, token);
+      if (!k) return `没有找到叫「${token}」的孩子。`;
+      list = [k];
+    } else list = kidsOf(d);
+    if (!list.length) return '你还没有孩子呢。';
+    const adults = list.filter((k) => kidAge(k) >= ADULT_AGE && k.parents.indexOf(uid) >= 0);
+    if (!adults.length) return (token ? `${list[0].name} 还没成年` : '还没有成年的孩子') + `，${act}要等孩子长大哦。`;
+    const out = [`${A.icon} ${d.name}：${act}`];
+    const waits = [];
+    adults.forEach((k) => {
+      if (!k.adultDo || k.adultDo.day !== day) k.adultDo = { day: day, done: {} };
+      if (!k.adultDo.done[uid]) k.adultDo.done[uid] = {};
+      const done = k.adultDo.done[uid];
+      if (done[act]) return waits.push(`${k.name}（今天${act}过了）`);
+      const call = careCall(k, uid, d.name);
+      const vars = { kid: k.name, call: call };
+      const job = k.career ? k.career.replace(/（.*）/, '') : '';
+      let line = '';
+      let extra = '';
+      if (act === '旅行') {
+        if (goldOf(d) < A.cost) return waits.push(`${k.name}（旅费要 ${A.cost}，你只有 ${d.gold}）`);
+        d.gold -= A.cost;
+        const place = pick(TRIPS);
+        line = `${call}和 ${k.name} 一起去${place}。` + pick(['一路上拍了好多照片。', `${k.name} 全程抢着付钱。`, '两个人在路边摊吃到撑。', `${k.name} 背着{call}爬完了最后一段台阶。`]).replace('{call}', call);
+        addPhoto(k, `${kidAge(k)}岁 和${call}去${place}（${d.name} 拍）`);
+        extra = `💸 -${A.cost} 金币｜📸 存进相册`;
+      } else if (act === '红包') {
+        const amt = ri(15, 30) + (job ? 10 : 0) + Math.min(20, Math.floor((k.close[uid] || 0) / 20));
+        d.gold = goldOf(d) + amt;
+        line = fill(pick(RED_LINES), vars);
+        extra = `💰 +${amt} 金币`;
+      } else if (act === '催婚') {
+        if (k.spouse) {
+          const cp = loadCp(k);
+          line = fill(pick(RUSH_WED), vars);
+          if (cp && cp.kids.length < GRAND_MAX) {
+            cp.next = Math.max(now(), cp.next - Math.round(getCfg().gestHours * HOUR * 0.25));
+            saveCp(cp);
+            extra = '👶 下一个孙辈会来得早一点';
+          } else extra = '👶 孙辈已经够热闹了';
+        } else line = fill(pick(RUSH_SINGLE), vars);
+      } else if (act === '带娃') {
+        const gs = grandsOf(k);
+        if (!gs.length) return waits.push(`${k.name}（还没有孩子可以带）`);
+        const g = pick(gs);
+        const gl = GRAND_LINES[stageOf(grandAge(g)).key] || GRAND_LINES.child;
+        line = fill(pick(gl), { g: g.name, kid: k.name, call: call });
+        extra = `${k.name}：「多亏有{call}帮忙。」`.replace('{call}', call);
+      } else {
+        line = fill(pick(DRINK_LINES), vars) + (job ? `（${k.name} 现在是${job}）` : '');
+      }
+      done[act] = 1;
+      const cl = ri(A.cl[0], A.cl[1]);
+      k.close[uid] = Math.max(0, (k.close[uid] || 0) + cl);
+      saveKid(k);
+      out.push(line);
+      out.push(`　💗 亲密 ${cl >= 0 ? '+' : ''}${cl}` + (extra ? `　${extra}` : ''));
+    });
+    saveUser(uid, d);
+    if (out.length === 1) return `没能${act}：` + waits.join('、');
+    if (waits.length) out.push('⏳ ' + waits.join('、'));
+    return out;
+  }
+  // 孙辈改名：在自己孩子的孙辈里找
+  function renameGrand(uid, d, oldName, newName) {
+    let hit = null;
+    kidsOf(d).forEach((k) => {
+      if (hit || !k.spouse) return;
+      const cp = loadCp(k);
+      if (!cp) return;
+      tickCp(cp);
+      const g = cp.kids.filter((x) => x.name === oldName)[0];
+      if (g) hit = { cp: cp, g: g, k: k };
+    });
+    if (!hit) return null;
+    if (strLen(newName) > 8) return '名字太长啦，8 个字以内吧。';
+    if (/^\d+$/.test(newName) || /[\[\]]/.test(newName) || RESERVED_NAMES.indexOf(newName) >= 0) return '这个名字不太行，换一个吧。';
+    if (hit.cp.kids.some((x) => x !== hit.g && x.name === newName)) return `${hit.k.name} 家已经有一个孩子叫这个名字了。`;
+    hit.g.name = newName;
+    saveCp(hit.cp);
+    return [`📛 孙辈 ${oldName} 改名叫「${newName}」啦！`, `${hit.k.name}：` + pick([`「{call}起的名字比我起的好听。」`, '「……行吧，听{call}的。」', '「这名字有讲究吗？」']).replace('{call}', careCall(hit.k, uid, d.name))];
+  }
+
   // ======================= .宝宝 =======================
-  const RESERVED_NAMES = ['抱', '抱抱', '亲', '亲亲', '摸头', '举高高', '讲故事', '哄睡', '满足', '不行', '拍照', '相册', '过生日', '生日', '学校', '成绩', '社团', '上学', '鉴定', '亲子鉴定', '谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
+  const RESERVED_NAMES = ['喝酒', '催婚', '催生', '旅行', '红包', '带娃', '抱', '抱抱', '亲', '亲亲', '摸头', '举高高', '讲故事', '哄睡', '满足', '不行', '拍照', '相册', '过生日', '生日', '学校', '成绩', '社团', '上学', '鉴定', '亲子鉴定', '谈心', '聊天', '选', '回答', '逗', '逗逗', '喂', '学', '玩', '取名', '改名', '起名', '称呼', '帮助', '托付', '托管', '帮带', '奶妈', '接受', '同意', '拒绝', '收回', '接回', '串门', '社交', '安排', '课表', '养成', '养法', '联姻', '结婚', '家谱', '族谱', '男孩', '女孩', '默认']
     .concat(Object.keys(KID_CARE_ALIAS))
     .concat(Object.keys(ACTS))
     .concat(Object.keys(ACT_ALIAS));
@@ -4322,10 +4457,8 @@
     const wsh = age < ADULT_AGE ? wishOf(k) : null;
     if (wsh && isParent) out.push(`🌠 ${k.name} 的小愿望：「${WISHES[wsh.stg][wsh.i][0]}」（${WISHES[wsh.stg][wsh.i][1]} 金币）→ .宝宝 满足 / 不行 ${k.name}`);
     if (isParent && bdayDue(k)) out.push(`🎂 ${age} 岁生日还没过 → .宝宝 过生日 ${k.name}`);
-    if (age < ADULT_AGE) {
-      const yearMs = cfg.kidYearHours * HOUR;
-      out.push(`🎂 还有 ${fmtDur((age + 1) * yearMs - (now() - k.born))} 满 ${age + 1} 岁`);
-    }
+    out.push(`🎂 还有 ${fmtDur(Math.max(0, ageTime(k.born, age + 1) - now()))} 满 ${age + 1} 岁` + (age >= ADULT_AGE ? '（成年后长得慢）' : ''));
+    if (isParent && age >= ADULT_AGE) out.push(`👉 .宝宝 喝酒/催婚/旅行/红包/抱 ${k.name}` + (k.spouse ? `｜.宝宝 带娃 ${k.name}` : ''));
     out.push(`💬 ${k.name}：「${kidSay(k, uid, d.name)}」`);
     grown.forEach((l) => out.push(l));
     if (c) out.push('', c);
@@ -4609,7 +4742,7 @@
     if (w.length >= 3) {
       k = findKid(d, w[1]);
       newName = w[2];
-      if (!k) return `没有找到叫「${w[1]}」的孩子。`;
+      if (!k) return renameGrand(uid, d, w[1], w[2]) || `没有找到叫「${w[1]}」的孩子（孙辈也没有）。`;
     } else if (w.length === 2) {
       newName = w[1];
       const unnamed = kids.filter((x) => !x.named);
@@ -4655,6 +4788,8 @@
       if (sub === '拍照' || sub === '拍' || sub === '合影') return takePhoto(uid, d, w[1] || '');
       if (sub === '相册' || sub === '照片') return album(uid, d, w[1] || '');
       if (sub === '过生日' || sub === '生日') return birthday(uid, d, w[1] || '');
+      const adultKey = ADULT_ACTS[sub] ? sub : ADULT_ALIAS[sub] || null;
+      if (adultKey) return adultAct(uid, d, adultKey, w[1] || '');
       const careKey = KID_CARE[sub] ? sub : KID_CARE_ALIAS[sub] || null;
       if (careKey) return careKids(uid, d, careKey, w[1] || '');
       if (sub === '取名' || sub === '改名' || sub === '起名') return renameKid(uid, d, w);
