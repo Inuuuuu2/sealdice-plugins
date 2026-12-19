@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怀孕模拟
 // @author       Inuuuuu2
-// @version      1.12.0
+// @version      1.13.0
 // @description  和群友（或随缘）怀上宝宝：.怀孕 开始，.安胎/.摸肚子 养胎，.生 生下来，.宝宝 一起养大，.怀孕排行 看本群榜单。发送 .怀孕帮助 查看玩法。
 // @timestamp    2026-12-07
 // @license      MIT
@@ -14,7 +14,7 @@
 
 (function () {
   const EXT_NAME = 'pregnancy';
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   const HOUR = 3600 * 1000;
   const MIN = 60 * 1000;
   const STAT_KEYS = ['body', 'smart', 'charm', 'luck'];
@@ -363,6 +363,7 @@
     seal.ext.registerIntConfig(ext, 'kidCareEach', 3, '同一个孩子，每位家长每天 喂/学/玩 各几次（分开算）', '宝宝');
     seal.ext.registerIntConfig(ext, 'kidActDaily', 3, '同一个孩子，每位家长每天 .宝宝 安排（上课/打工/休息…）几次', '宝宝');
     seal.ext.registerIntConfig(ext, 'sitHours', 24, '.宝宝 托付 / 奶妈 一次帮忙多少小时', '宝宝');
+    seal.ext.registerBoolConfig(ext, 'relImage', true, '.怀孕 关系图 附带一张连线图片（图片由 quickchart.io 生成，会把群友昵称发给它；关掉就只发文字）', '关系图');
     seal.ext.registerBoolConfig(ext, 'ambient', true, '群聊时偶尔冒出胎动、孩子的小动静', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientChance', 30, '每条群消息触发小动静的概率，千分比（30 = 3%）', '群聊小动静');
     seal.ext.registerIntConfig(ext, 'ambientCdMin', 120, '同一个人两次小动静至少间隔多少分钟', '群聊小动静');
@@ -422,6 +423,7 @@
       kidActDaily: Math.max(1, cfgInt('kidActDaily', 3)),
       sitHours: Math.max(1, cfgInt('sitHours', 24)),
       ambient: cfgBool('ambient', true),
+      relImage: cfgBool('relImage', true),
       ambientChance: clamp(cfgInt('ambientChance', 30), 0, 1000),
       ambientCdMin: Math.max(1, cfgInt('ambientCdMin', 120)),
       sabotage: cfgBool('sabotage', true),
@@ -529,6 +531,90 @@
     if (g.m[uid] === day) return;
     g.m[uid] = day;
     ext.storageSet('g_' + gid, JSON.stringify(g));
+  }
+
+  // ======================= 生娃关系图：谁和谁生过就连一根线 =======================
+  // 数据：本群玩过的人（g_<gid>）→ 他们的孩子 → 孩子的两位家长。图片用 quickchart.io 的 graphviz 画（可在配置里关掉，只发文字）
+  function relGraph(uid, d, tgt) {
+    const ids = {};
+    const addUser = (u) => {
+      if (u) ids[u] = 1;
+    };
+    if (CUR_GID) Object.keys(loadGroup(CUR_GID).m).forEach(addUser);
+    addUser(uid);
+    const seen = {};
+    const pairs = {}; // 'a|b' -> { a, b, kids: [] }
+    const bios = {}; // 鉴定过的“生物学家长”连线
+    const solo = {}; // 独自生的
+    Object.keys(ids).forEach((u) => {
+      const D = u === uid ? d : loadUser(u);
+      (D.kids || []).forEach((id) => {
+        if (seen[id]) return;
+        seen[id] = 1;
+        const k = loadKid(id);
+        if (!k) return;
+        const a = k.parents[0] || '';
+        const b = k.parents[1] || '';
+        if (!a) return;
+        if (!b || b === a) {
+          (solo[a] = solo[a] || []).push(k.name);
+        } else {
+          const key = [a, b].sort().join('|');
+          (pairs[key] = pairs[key] || { a: a, b: b, kids: [] }).kids.push(k.name);
+        }
+        if (k.dna && k.bio && k.bio !== b && k.bio !== a) {
+          const key = [a, k.bio].sort().join('|');
+          (bios[key] = bios[key] || { a: a, b: k.bio, kids: [] }).kids.push(k.name);
+        }
+      });
+    });
+    // 只看某人
+    let focus = '';
+    if (tgt && tgt.userId) focus = tgt.userId;
+    const keep = (p) => !focus || p.a === focus || p.b === focus;
+    const P = Object.keys(pairs).map((x) => pairs[x]).filter(keep);
+    const B = Object.keys(bios).map((x) => bios[x]).filter(keep);
+    const S = Object.keys(solo).filter((u) => !focus || u === focus);
+    const names = {};
+    const nm = (u) => names[u] || (names[u] = (u === uid ? d.name : loadUser(u).name) || '某人');
+    const fname = focus ? nm(focus) : '';
+    if (!P.length && !B.length && !S.length) return focus ? `${fname} 还没有和任何人生过孩子。` : '还没有人生过孩子，图上一根线都没有。';
+    P.sort((x, y) => y.kids.length - x.kids.length);
+    // 每个人连了几根线
+    const deg = {};
+    P.forEach((p) => {
+      deg[p.a] = (deg[p.a] || 0) + 1;
+      deg[p.b] = (deg[p.b] || 0) + 1;
+    });
+    const out = [focus ? `🕸️ ${fname} 的生娃关系图` : `🕸️ ${CUR_GID ? '本群' : '你的'}生娃关系图`];
+    if (getCfg().relImage && (P.length || B.length)) out.push(relImage(P, B, S, nm, focus));
+    const show = (list) => (list.length > 3 ? list.slice(0, 3).join('、') + ` 等 ${list.length} 个` : list.join('、'));
+    P.slice(0, 20).forEach((p) => out.push(`${nm(p.a)} ━ ${nm(p.b)}　👶×${p.kids.length}（${show(p.kids)}）`));
+    if (P.length > 20) out.push(`……还有 ${P.length - 20} 根线`);
+    B.forEach((p) => out.push(`${nm(p.a)} ┅ ${nm(p.b)}　🧬 鉴定出来的（${show(p.kids)}）`));
+    S.forEach((u) => out.push(`${nm(u)} ◯ 自己生的　👶×${solo[u].length}`));
+    const people = Object.keys(deg).length;
+    if (!P.length) return out;
+    const foot = [`${people} 个人 · ${P.length} 根线`];
+    const top = Object.keys(deg).sort((x, y) => deg[y] - deg[x])[0];
+    if (!focus && top && deg[top] >= 2) foot.push(`🌟 连线最多：${nm(top)}（${deg[top]} 根）`);
+    if (P.length && !focus) foot.push(`💞 最能生：${nm(P[0].a)} & ${nm(P[0].b)}（${P[0].kids.length} 个）`);
+    out.push(foot.join('｜'));
+    if (!focus) out.push('👉 .怀孕 关系图 @某人 只看TA的线');
+    return out;
+  }
+  function relImage(P, B, S, nm, focus) {
+    const q = (s) => '"' + String(s).replace(/["\\]/g, '') + '"';
+    const nid = {};
+    let n = 0;
+    const node = (u) => nid[u] || (nid[u] = 'n' + n++);
+    const lines = [];
+    const edge = (p, extra) => lines.push(`${node(p.a)}--${node(p.b)}[label=${q(p.kids.length + '个')},penwidth=${Math.min(1 + p.kids.length, 6)}${extra}]`);
+    P.slice(0, 40).forEach((p) => edge(p, ''));
+    B.forEach((p) => edge(p, ',style=dashed,color="#9b59b6",fontcolor="#9b59b6"'));
+    const nodes = Object.keys(nid).map((u) => `${nid[u]}[label=${q(nm(u))}${u === focus ? ',fillcolor="#ffb3cc",penwidth=2' : ''}]`);
+    const dot = `graph G{layout=${n > 2 ? 'circo' : 'dot'};rankdir=LR;pad=0.3;bgcolor="#fff7fa";node[shape=box,style="rounded,filled",fillcolor="#ffe4ec",color="#e86a92",fontsize=18,margin="0.25,0.12"];edge[color="#e86a92",fontcolor="#c0446f",fontsize=14];${nodes.join(';')};${lines.join(';')}}`;
+    return `[CQ:image,file=https://quickchart.io/graphviz?format=png&graph=${encodeURIComponent(dot)}]`;
   }
 
   // ======================= 指令框架 =======================
@@ -844,6 +930,7 @@
       '.宝宝 养法 [名字] 男孩/女孩 —— 把孩子当另一个性别来养（成年时孩子自己决定以后怎么活）',
       '.宝宝 联姻 [我家孩子] @某人 [TA家孩子] —— 成年孩子结婚，之后会有孙辈（对方 .宝宝 联姻 同意）',
       '.宝宝 家谱 [@某人] —— 看家族树',
+      '.怀孕 关系图 [@某人] —— 本群谁和谁生过孩子，连成一张图（线越粗孩子越多，虚线=亲子鉴定查出来的）',
       '.宝宝 谈心 [名字] —— 孩子说心事，你 .宝宝 选 1/2/3 回应（每个孩子每天一次）',
       '.宝宝 逗 @某人 [名字] —— 逗逗别人家的宝宝，孩子会记住最喜欢的群友（每天 3 次）',
       '.怀孕 小三 @有家室的人 —— 发展地下情（TA .怀孕 小三 接受；分手 断掉），期间怀上的孩子可能不是另一半的',
@@ -1038,6 +1125,7 @@
       if (sub === '梦醒' || sub === '醒来' || sub === '放弃') return wake(uid, d, w);
       if (sub === '快进') return fastForward(ctx, uid, d, w, tgt);
       if (sub === '排行' || sub === '排行榜' || sub === '榜') return leaderboard(uid, w.slice(1));
+      if (sub === '关系图' || sub === '连线图' || sub === '关系网' || sub === '生娃图') return relGraph(uid, d, tgt);
       if (sub === '看' || sub === '查看' || sub === '状态') {
         if (!tgt || tgt.userId === uid) return overview(uid, d);
         const T = targetData(tgt);
